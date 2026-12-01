@@ -415,6 +415,33 @@ export interface DashboardTranslations {
   newslettersRetry: string
   newslettersListLabel: string
   newslettersPublishedOn: string
+  // My interests (member page)
+  navInterests: string
+  interestsPageTitle: string
+  interestsEyebrow: string
+  interestsTitle: string
+  interestsWhy: string
+  interestsHint: string
+  interestsOtherFamily: string
+  interestsSelectedNone: string
+  interestsSelectedOne: string
+  interestsSelectedMany: string
+  interestsUnsaved: string
+  interestsSave: string
+  interestsSaving: string
+  interestsSaved: string
+  interestsUnchanged: string
+  interestsLoadError: string
+  interestsSaveError: string
+  interestsRateLimited: string
+  interestsRequired: string
+  interestsCatalogueChanged: string
+  interestsReload: string
+  interestsRetry: string
+  interestsComingSoonTitle: string
+  interestsComingSoonText: string
+  interestsContactTitle: string
+  interestsContactText: string
 }
 
 export interface ThankYouTranslations {
@@ -898,6 +925,36 @@ export const translations: Record<Language, Translations> = {
       newslettersRetry: 'Réessayer',
       newslettersListLabel: 'Liste des infolettres',
       newslettersPublishedOn: 'Publiée le {date}',
+      navInterests: "Mes centres d'intérêt",
+      interestsPageTitle: "Mes centres d'intérêt — Pavillon 46",
+      interestsEyebrow: 'Vos passions',
+      interestsTitle: "Mes centres d'intérêt",
+      interestsWhy:
+        "Le club s'en inspire pour vous convier à ce que vous aimez, et pour réunir les membres qui partagent les mêmes passions.",
+      interestsHint: 'Choisissez-en autant que vous le souhaitez ; vous pourrez les changer à tout moment.',
+      interestsOtherFamily: 'Autres',
+      interestsSelectedNone: 'Aucun choix pour le moment',
+      interestsSelectedOne: "1 centre d'intérêt choisi",
+      interestsSelectedMany: "{count} centres d'intérêt choisis",
+      interestsUnsaved: 'Modifications non enregistrées',
+      interestsSave: 'Enregistrer mes choix',
+      interestsSaving: 'Enregistrement…',
+      interestsSaved: "Vos centres d'intérêt sont enregistrés.",
+      interestsUnchanged: "Vos centres d'intérêt étaient déjà à jour.",
+      interestsLoadError: "Vos centres d'intérêt ne sont pas accessibles pour le moment. Réessayez dans un instant.",
+      interestsSaveError: "L'enregistrement n'a pas abouti. Réessayez dans un instant.",
+      interestsRateLimited: "Un instant, s'il vous plaît : réessayez dans une minute.",
+      interestsRequired: "Choisissez au moins un centre d'intérêt.",
+      interestsCatalogueChanged:
+        "La liste des centres d'intérêt vient d'être mise à jour. Rechargez-la pour retrouver vos choix.",
+      interestsReload: 'Recharger la liste',
+      interestsRetry: 'Réessayer',
+      interestsComingSoonTitle: 'Bientôt disponible',
+      interestsComingSoonText:
+        'Vous pourrez bientôt choisir ici ce que vous aimez, pour que le club vous convie aux moments qui vous ressemblent.',
+      interestsContactTitle: 'Un petit détail à régler',
+      interestsContactText:
+        "Nous n'arrivons pas encore à relier votre compte à votre fiche de membre. Écrivez-nous, nous arrangerons cela rapidement :",
     },
     thankYou: {
       title: 'Merci - Pavillon 46',
@@ -1389,6 +1446,35 @@ export const translations: Record<Language, Translations> = {
       newslettersRetry: 'Try again',
       newslettersListLabel: 'Newsletter list',
       newslettersPublishedOn: 'Published on {date}',
+      navInterests: 'My interests',
+      interestsPageTitle: 'My interests — Pavillon 46',
+      interestsEyebrow: 'What you enjoy',
+      interestsTitle: 'My interests',
+      interestsWhy:
+        'The club uses them to invite you to what you enjoy, and to bring together members who share the same passions.',
+      interestsHint: 'Choose as many as you like; you can change them at any time.',
+      interestsOtherFamily: 'Other',
+      interestsSelectedNone: 'Nothing chosen yet',
+      interestsSelectedOne: '1 interest chosen',
+      interestsSelectedMany: '{count} interests chosen',
+      interestsUnsaved: 'Unsaved changes',
+      interestsSave: 'Save my choices',
+      interestsSaving: 'Saving…',
+      interestsSaved: 'Your interests are saved.',
+      interestsUnchanged: 'Your interests were already up to date.',
+      interestsLoadError: "Your interests can't be reached right now. Please try again in a moment.",
+      interestsSaveError: 'Your choices could not be saved. Please try again in a moment.',
+      interestsRateLimited: 'Just a moment, please: try again in a minute.',
+      interestsRequired: 'Please choose at least one interest.',
+      interestsCatalogueChanged: 'The list of interests has just been updated. Reload it to see your choices again.',
+      interestsReload: 'Reload the list',
+      interestsRetry: 'Try again',
+      interestsComingSoonTitle: 'Coming soon',
+      interestsComingSoonText:
+        'You will soon be able to tell us here what you enjoy, so the club can invite you to the moments that suit you.',
+      interestsContactTitle: 'One small thing to sort out',
+      interestsContactText:
+        "We can't link your account to your membership record just yet. Write to us and we'll sort it out quickly:",
     },
     thankYou: {
       title: 'Thank You - Pavillon 46',

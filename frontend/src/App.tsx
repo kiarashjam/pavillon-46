@@ -29,6 +29,7 @@ import Referral from './pages/dashboard/Referral'
 import MyReferrals from './pages/dashboard/MyReferrals'
 import Profile from './pages/dashboard/Profile'
 import Newsletters from './pages/dashboard/Newsletters'
+import Interests from './pages/dashboard/Interests'
 
 // Loaded on demand: most visitors never open the booking page or the admin
 // Meetings section, so their code stays out of the main bundle.
@@ -81,6 +82,7 @@ export default function App() {
               <Route path="referral" element={<Referral />} />
               <Route path="referrals" element={<MyReferrals />} />
               <Route path="newsletters" element={<Newsletters />} />
+              <Route path="interests" element={<Interests />} />
               <Route path="profile" element={<Profile />} />
             </Route>
           </Routes>
