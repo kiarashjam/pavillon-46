@@ -34,6 +34,8 @@ export interface CommonTranslations {
   haveCode: string
   alreadyMember: string
   press: string
+  /** The footers' label before the publications' names ("Vu dans ELLE Suisse · Bilan"). */
+  featuredIn: string
   opensInNewTab: string
   memberPortal: string
   byInvitation: string
@@ -453,6 +455,8 @@ export interface PressTranslations {
   intro: string
   listLabel: string
   readArticle: string
+  /** Under a publication whose article cannot be read online (no link is shown). */
+  notOnline: string
   inFrench: string
   inEnglish: string
 }
@@ -623,6 +627,7 @@ export const translations: Record<Language, Translations> = {
       haveCode: "J'ai un code",
       alreadyMember: 'Déjà membre ?',
       press: 'Presse',
+      featuredIn: 'Vu dans',
       opensInNewTab: "s'ouvre dans un nouvel onglet",
       memberPortal: 'Espace membre',
       byInvitation: 'Sur invitation',
@@ -1175,11 +1180,12 @@ export const translations: Record<Language, Translations> = {
     press: {
       title: 'Presse — Pavillon 46',
       description: 'Les articles consacrés au Pavillon 46.',
-      eyebrow: 'Ils en parlent',
-      heading: 'Presse',
+      eyebrow: 'Presse',
+      heading: 'Ils parlent de nous',
       intro: 'Ce que la presse écrit sur le Pavillon 46.',
-      listLabel: 'Articles de presse',
+      listLabel: 'Parutions',
       readArticle: "Lire l'article",
+      notOnline: 'Article non disponible en ligne',
       inFrench: 'En français',
       inEnglish: 'En anglais',
     },
@@ -1192,6 +1198,7 @@ export const translations: Record<Language, Translations> = {
       haveCode: 'I have a code',
       alreadyMember: 'Already a member?',
       press: 'Press',
+      featuredIn: 'As featured in',
       opensInNewTab: 'opens in a new tab',
       memberPortal: "Member's Portal",
       byInvitation: 'By invitation',
@@ -1741,11 +1748,12 @@ export const translations: Record<Language, Translations> = {
     press: {
       title: 'Press — Pavillon 46',
       description: 'Articles about Pavillon 46.',
-      eyebrow: 'In the press',
-      heading: 'Press',
+      eyebrow: 'Press',
+      heading: 'As featured in',
       intro: 'What the press has written about Pavillon 46.',
-      listLabel: 'Press articles',
+      listLabel: 'Publications',
       readArticle: 'Read the article',
+      notOnline: 'Article not available online',
       inFrench: 'In French',
       inEnglish: 'In English',
     },
