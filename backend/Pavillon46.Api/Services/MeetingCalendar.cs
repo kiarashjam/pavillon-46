@@ -87,7 +87,7 @@ public static class MeetingCalendar
     /// <summary>
     /// Brings a stored or submitted settings record within bounds: seven
     /// weekdays, Monday first; a slot length, notice and horizon in range;
-    /// clean, unique notification addresses.
+    /// clean, unique notification addresses; at least one way to meet.
     /// </summary>
     public static MeetingSettings Normalize(MeetingSettings s)
     {
@@ -111,6 +111,10 @@ public static class MeetingCalendar
             .Where(e => e.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        // Known ways to meet only, each once, in the page's order; none left
+        // would leave nothing to book, so that means all of them.
+        var kinds = (s.MeetingTypes ?? new()).Where(MeetingKinds.IsKind).ToHashSet();
+        s.MeetingTypes = kinds.Count == 0 ? MeetingKinds.All.ToList() : MeetingKinds.All.Where(kinds.Contains).ToList();
         return s;
     }
 

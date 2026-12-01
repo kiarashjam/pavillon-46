@@ -57,11 +57,13 @@ builder.Services.AddSingleton<CadenceReporter>();
 builder.Services.AddSingleton<ICadenceReporter>(sp => sp.GetRequiredService<CadenceReporter>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<CadenceReporter>());
 builder.Services.AddSingleton<ICadenceOnboardingService, CadenceOnboardingService>();
-// Meeting booking: settings, days and bookings; the invitation-token check;
-// the emails; and the background queue that tells the CRM about each booking.
+// Meeting booking: settings, days and bookings; the invitation-token check and
+// the site's own booking links; the emails; and the background queue that
+// tells the CRM about each booking.
 builder.Services.Configure<MeetingOptions>(builder.Configuration.GetSection("Meetings"));
 builder.Services.AddSingleton<IMeetingStore, MeetingStore>();
 builder.Services.AddSingleton<IMeetingInviteService, MeetingInviteService>();
+builder.Services.AddSingleton<IMeetingLinkTokenService, MeetingLinkTokenService>();
 builder.Services.AddSingleton<IMeetingEmailService, MeetingEmailService>();
 builder.Services.AddHttpClient(MeetingCrmNotifier.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<MeetingCrmNotifier>();
@@ -160,6 +162,9 @@ await SeedInitialAdminAsync(app);
 // deploy logs at boot, rather than lying dormant until the first member clicks
 // an unsubscribe link.
 app.Services.GetRequiredService<IUnsubscribeTokenService>();
+// Likewise for booking links: a missing secret shows at boot, not on the day the
+// waitlist is put first for meetings.
+app.Services.GetRequiredService<IMeetingLinkTokenService>();
 
 app.Run();
 
@@ -336,6 +341,7 @@ static void MapLegacyEnvVars(IConfigurationManager config)
 
     // Meeting booking (MeetingsController, AdminMeetingsController).
     Map("MEETINGS_NOTIFY_EMAILS", "Meetings:NotifyEmails");
+    Map("MEETINGS_LINK_SECRET", "Meetings:LinkSecret");
     Map("CADENCE_ORGANIZATION_ID", "Cadence:OrganizationId");
     Map("CADENCE_CRM_URL", "Cadence:CrmUrl");
     Map("AZURE_STORAGE_MEETINGS_TABLE", "AzureStorage:MeetingsTableName");

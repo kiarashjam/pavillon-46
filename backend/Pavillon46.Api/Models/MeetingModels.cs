@@ -24,7 +24,33 @@ public class MeetingSettings
     // Who is told about each booking. Empty in a stored record means "nobody";
     // a store with no record yet uses MeetingOptions.NotifyEmails.
     public List<string> NotifyEmails { get; set; } = new();
+    // "Ask people to join the waitlist before they book". Off: anyone may book,
+    // as before. On: only with a CadenceE invitation or a booking link this site
+    // signed (MeetingLinkTokenService), which waitlist applicants and members get.
+    public bool WaitlistRequired { get; set; }
+    // The ways to meet the booking page offers, in this order; at least one
+    // (MeetingCalendar.Normalize). Records saved before the choice existed have
+    // none stored and get all three.
+    public List<string> MeetingTypes { get; set; } = MeetingKinds.All.ToList();
     public string UpdatedAt { get; set; } = "";
+}
+
+/// <summary>
+/// How a meeting is held. These exact strings are a contract: the booking page
+/// sends them, and CadenceE takes them as <c>meetingType</c>.
+/// </summary>
+public static class MeetingKinds
+{
+    public const string InPerson = "in_person";
+    public const string Video = "video";
+    public const string Phone = "phone";
+
+    public static readonly IReadOnlyList<string> All = new[] { InPerson, Video, Phone };
+
+    public static bool IsKind(string? value) => value is InPerson or Video or Phone;
+
+    /// <summary>A stored value as one of the three; anything else (an old row: empty) is in person.</summary>
+    public static string Of(string? value) => IsKind(value) ? value! : InPerson;
 }
 
 /// <summary>
@@ -70,6 +96,12 @@ public class MeetingBooking
     public string Phone { get; set; } = "";
     public string Message { get; set; } = "";
     public string Language { get; set; } = "fr";
+    // MeetingKinds: at the club, by video call or by phone. Rows from before the
+    // choice existed have none stored and read as in person.
+    public string MeetingType { get; set; } = MeetingKinds.InPerson;
+    // Booked with a booking link this site signed (a waitlist applicant or a
+    // member), rather than a CadenceE invitation or the open page.
+    public bool ViaBookingLink { get; set; }
     // From a valid CadenceE invitation; empty for a direct booking.
     public string CrmLeadId { get; set; } = "";
     public string CrmOrganizationId { get; set; } = "";
@@ -100,6 +132,13 @@ public class MeetingBooking
     public bool FromInvitation() => !string.IsNullOrWhiteSpace(CrmLeadId);
 }
 
+/// <summary>A verified booking link this site signed (see MeetingLinkTokenService).</summary>
+public sealed record MeetingBookingLink(
+    string Email,
+    string FirstName,
+    string LastName,
+    DateTimeOffset ExpiresAt);
+
 /// <summary>A verified CadenceE invitation token (see MeetingInviteService).</summary>
 public sealed record MeetingInvite(
     string OrganizationId,
@@ -120,14 +159,21 @@ public record MeetingBookingRequest(
     string? Phone,
     string? Message,
     string? Language,
-    string? Invite);
+    string? Invite,
+    string? MeetingType = null,
+    string? Link = null);
+
+/// <summary>"Already on the waitlist? Get your booking link."</summary>
+public record MeetingBookingLinkRequest(string? Email, string? Language);
 
 public record MeetingSettingsRequest(
     int? SlotMinutes,
     List<MeetingWeekdayRequest>? Weekdays,
     int? MinNoticeHours,
     int? HorizonDays,
-    List<string>? NotifyEmails);
+    List<string>? NotifyEmails,
+    bool? WaitlistRequired = null,
+    List<string>? MeetingTypes = null);
 
 public record MeetingWeekdayRequest(int Day, bool Open, string? From, string? To);
 
@@ -146,6 +192,8 @@ public record MeetingBookingDto(
     string Phone,
     string Message,
     string Language,
+    string MeetingType,
+    bool ViaBookingLink,
     string CrmLeadId,
     string CrmOrganizationId,
     string Code,
@@ -156,7 +204,7 @@ public record MeetingBookingDto(
 {
     public static MeetingBookingDto From(MeetingBooking b, string startsAt, MeetingCrmState crm) => new(
         b.Id, b.Date, b.Time, b.DurationMinutes, startsAt, b.FirstName, b.LastName, b.Email, b.Phone,
-        b.Message, b.Language, b.CrmLeadId, b.CrmOrganizationId, b.Code, b.Status, b.CreatedAt,
+        b.Message, b.Language, MeetingKinds.Of(b.MeetingType), b.ViaBookingLink, b.CrmLeadId, b.CrmOrganizationId, b.Code, b.Status, b.CreatedAt,
         string.IsNullOrEmpty(b.CancelledAt) ? null : b.CancelledAt, crm);
 }
 

@@ -5,7 +5,11 @@ namespace Pavillon46.Api.Services;
 public interface IEmailService
 {
     bool IsConfigured { get; }
-    Task SendWaitlistEmailsAsync(WaitlistSubmitRequest request, string lang, CancellationToken ct = default);
+    /// <summary>
+    /// The team's notification and the applicant's confirmation. With <paramref name="bookingUrl"/>
+    /// (the waitlist comes first for meetings), the confirmation offers to choose a time.
+    /// </summary>
+    Task SendWaitlistEmailsAsync(WaitlistSubmitRequest request, string lang, string? bookingUrl = null, CancellationToken ct = default);
     Task SendRawEmailAsync(string toEmail, string subject, string plainText, string html, CancellationToken ct = default);
     Task SendMemberCredentialsAsync(Member member, string plainPassword, string lang, CancellationToken ct = default);
     Task SendPasswordChangedAsync(Member member, string lang, CancellationToken ct = default);

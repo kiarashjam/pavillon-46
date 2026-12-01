@@ -15,6 +15,9 @@ public interface IMeetingEmailService
 
     /// <summary>A short note that the team cancelled the meeting. Never throws; false when it was not sent.</summary>
     Task<bool> SendCancellationAsync(MeetingBooking booking, CancellationToken ct = default);
+
+    /// <summary>The personal booking link someone asked for, in their language. Never throws; false when it was not sent.</summary>
+    Task<bool> SendBookingLinkAsync(string email, string firstName, string lang, string url, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -59,10 +62,12 @@ public class MeetingEmailService : IMeetingEmailService
         var (date, start, end) = When(booking);
         var dateText = EmailTranslations.MeetingDate(date, "fr");
         var name = $"{booking.FirstName} {booking.LastName}".Trim();
-        var origin = booking.FromInvitation() ? t.FromInvitation(booking.Code) : t.Direct;
+        var origin = booking.FromInvitation() ? t.FromInvitation(booking.Code) : booking.ViaBookingLink ? t.ViaBookingLink : t.Direct;
         var language = booking.Language == "en" ? "Anglais" : "Français";
         var duration = EmailTranslations.MeetingConfirmation("fr").Duration(booking.DurationMinutes);
-        var subject = t.Subject(name, $"{dateText} à {start}");
+        var kind = MeetingKinds.Of(booking.MeetingType);
+        var kindText = t.KindValue(kind, booking.Phone);
+        var subject = t.Subject(name, $"{dateText} à {start}") + t.KindSubject(kind);
         var adminUrl = _site.Page("admin/meetings");
 
         var rows = new List<(string Label, string Html, string Plain)>
@@ -73,6 +78,7 @@ public class MeetingEmailService : IMeetingEmailService
             (t.DateLabel, E(dateText), dateText),
             (t.TimeLabel, $"{E(start)} – {E(end)}", $"{start} – {end}"),
             (t.DurationLabel, E(duration), duration),
+            (t.KindLabel, $"<strong>{E(kindText)}</strong>", kindText),
             (t.OriginLabel, E(origin), origin),
             (t.LanguageLabel, E(language), language),
         };
@@ -116,6 +122,8 @@ public class MeetingEmailService : IMeetingEmailService
 
         var lang = EmailTranslations.NormalizeLang(booking.Language);
         var t = EmailTranslations.MeetingConfirmation(lang);
+        var k = EmailTranslations.MeetingKind(lang);
+        var kind = MeetingKinds.Of(booking.MeetingType);
         var (date, start, end) = When(booking);
         var dateText = EmailTranslations.MeetingDate(date, lang);
         var timeText = t.TimeValue(start, end);
@@ -127,13 +135,24 @@ public class MeetingEmailService : IMeetingEmailService
             (t.DateLabel, Capitalise(dateText)),
             (t.TimeLabel, timeText),
             (t.DurationLabel, duration),
-            (t.PlaceLabel, t.Address),
+            (k.Label, k.Name(kind)),
         };
+        // In person: where. By phone: the number the team will call. By video:
+        // the link comes later, from the team (the note below says so).
+        if (kind == MeetingKinds.InPerson) details.Add((t.PlaceLabel, t.Address));
+        if (kind == MeetingKinds.Phone) details.Add((k.PhoneLabel, booking.Phone));
         if (!string.IsNullOrWhiteSpace(booking.Code)) details.Add((t.CodeLabel, booking.Code));
+        var note = kind switch
+        {
+            MeetingKinds.Video => k.VideoNote,
+            MeetingKinds.Phone => k.PhoneNote(booking.Phone),
+            _ => "",
+        };
 
         var plain = $"{heading}\n\n{t.Intro}\n\n"
             // French sets a space before the colon; English does not.
             + string.Join("\n", details.Select(d => lang == "en" ? $"{d.Label}: {d.Value}" : $"{d.Label} : {d.Value}"))
+            + (note.Length > 0 ? $"\n\n{note}" : "")
             + $"\n\n{t.Contact} {ContactEmail}\n\n{t.Closing}\n{t.Team}";
 
         var rows = string.Concat(details.Select((d, i) =>
@@ -144,14 +163,17 @@ public class MeetingEmailService : IMeetingEmailService
 
         var html = Frame(lang, heading, t.Eyebrow, heading, $@"
         <p style=""margin:0 0 24px;font-size:16px;line-height:1.75;color:#3a4a42;"">{E(t.Intro)}</p>
-        <table role=""presentation"" width=""100%"" cellspacing=""0"" cellpadding=""0"" border=""0"" style=""background:#fff;border:1px solid rgba(38,86,64,0.14);border-left:3px solid #ff6e50;border-radius:12px;border-collapse:separate;"">{rows}</table>
+        <table role=""presentation"" width=""100%"" cellspacing=""0"" cellpadding=""0"" border=""0"" style=""background:#fff;border:1px solid rgba(38,86,64,0.14);border-left:3px solid #ff6e50;border-radius:12px;border-collapse:separate;"">{rows}</table>{(note.Length > 0 ? $@"
+        <p style=""margin:22px 0 0;padding:14px 18px;background:#f0ece9;border-radius:10px;font-size:15px;line-height:1.7;color:#1d2b24;"">{E(note)}</p>" : "")}
         <p style=""margin:26px 0 0;font-size:15px;line-height:1.7;color:#3a4a42;"">{E(t.Contact)} <a href=""mailto:{ContactEmail}"" style=""color:#265640;font-weight:500;"">{ContactEmail}</a>.</p>
         <p style=""margin:26px 0 4px;font-size:15px;color:#3a4a42;"">{E(t.Closing)}</p>
         <p style=""margin:0;font-size:16px;color:#265640;font-weight:500;"">{E(t.Team)}</p>");
 
         try
         {
-            await _email.SendRawEmailAsync(booking.Email, t.Subject($"{dateText}, {start}"), plain, html, ct);
+            var when = $"{dateText}, {start}";
+            var subject = kind == MeetingKinds.InPerson ? t.Subject(when) : k.Subject(kind, when);
+            await _email.SendRawEmailAsync(booking.Email, subject, plain, html, ct);
             return true;
         }
         catch (Exception ex)
@@ -196,6 +218,42 @@ public class MeetingEmailService : IMeetingEmailService
         catch (Exception ex)
         {
             _logger.LogError("meetings.email.cancellation_failed booking={Booking} error={Error}", booking.Id, ex.GetType().Name);
+            return false;
+        }
+    }
+
+    public async Task<bool> SendBookingLinkAsync(string email, string firstName, string lang, string url, CancellationToken ct = default)
+    {
+        if (!_email.IsConfigured)
+        {
+            _logger.LogWarning("meetings.email.link_skipped reason=sendgrid_not_configured");
+            return false;
+        }
+
+        lang = EmailTranslations.NormalizeLang(lang);
+        var t = EmailTranslations.MeetingLink(lang);
+        var days = (int)MeetingLinkTokenService.Lifetime.TotalDays;
+        var greeting = t.Greeting(MeetingRules.OneLine(firstName));
+        var note = t.Note(days);
+
+        var plain = $"{greeting}\n\n{t.Body}\n\n{t.Cta}{(lang == "en" ? ":" : " :")} {url}\n\n{note}\n\n{t.Contact} {ContactEmail}";
+        var html = Frame(lang, t.Subject, t.Eyebrow, t.Heading, $@"
+        <p style=""margin:0 0 14px;font-size:16px;line-height:1.75;color:#3a4a42;"">{E(greeting)}</p>
+        <p style=""margin:0 0 28px;font-size:16px;line-height:1.75;color:#3a4a42;"">{E(t.Body)}</p>
+        <div style=""text-align:center;margin:8px 0;"">
+          <a href=""{E(url)}"" style=""display:inline-block;background:#ff6e50;color:#fff;text-decoration:none;font-size:16px;font-weight:500;padding:14px 34px;border-radius:999px;"">{E(t.Cta)}</a>
+        </div>
+        <p style=""margin:26px 0 0;font-size:14px;line-height:1.7;color:#6f8079;text-align:center;"">{E(note)}</p>
+        <p style=""margin:14px 0 0;font-size:14px;line-height:1.7;color:#6f8079;text-align:center;"">{E(t.Contact)} <a href=""mailto:{ContactEmail}"" style=""color:#265640;"">{ContactEmail}</a></p>");
+
+        try
+        {
+            await _email.SendRawEmailAsync(email, t.Subject, plain, html, ct);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("meetings.email.link_failed error={Error}", ex.GetType().Name);
             return false;
         }
     }
