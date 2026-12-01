@@ -551,6 +551,14 @@
   padding: 22px 24px; box-shadow: var(--ad-shadow-sm);
 }
 .adash-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+/* A grid item is by default at least as wide as its content, and the
+   Overview's "Recent referrals" table is 640px at least, like every table in
+   the console. It pushed its panel, and the page with it, wider than the
+   screen: on any phone, and in windows around 900px and 1150px wide. A panel
+   now keeps to its column; that table, three short columns, takes the width
+   it needs and scrolls inside its panel when it has less. */
+.adash-two > * { min-width: 0; }
+.adash-two .adash-table { min-width: 0; }
 .adash-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .adash-panel-head h3 { margin: 0; font-size: 16px; font-weight: 500; }
 .adash-link { font-size: 13px; color: var(--ad-coral); text-decoration: none; font-weight: 500; cursor: pointer; background: none; border: none; }
