@@ -15,7 +15,12 @@ public record WaitlistSubmitRequest(
     string? ReferralCode = null
 );
 
-public record SendVerificationRequest(string? CountryCode, string? PhoneNumber);
+/// <summary>
+/// <c>Language</c> is the waitlist page's language, so the SMS code reads in it: "en" sends it in
+/// English, anything else (or nothing) in French. Without it, Twilio would pick the language from
+/// the number's country, which is German for every +41 number.
+/// </summary>
+public record SendVerificationRequest(string? CountryCode, string? PhoneNumber, string? Language = null);
 
 public record VerifyCodeRequest(string? CountryCode, string? PhoneNumber, string? Code);
 

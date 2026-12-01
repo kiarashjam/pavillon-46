@@ -12,7 +12,7 @@ All routes are declared in `src/App.tsx`.
 | Path | Component | Purpose |
 | --- | --- | --- |
 | `/` | `Home` | Landing page |
-| `/waitlist` | `Waitlist` | 3-step waitlist: details, how you heard of us, mobile number + SMS code (Twilio) |
+| `/waitlist` | `Waitlist` | 3-step waitlist: details, how you heard of us, mobile number + SMS code (Twilio; the code is sent in the page's language) |
 | `/thank-you` | `ThankYou` | Confirmation after joining the waitlist. While meetings ask for the waitlist first, it offers "Choose a time for your meeting" with the applicant's booking link (passed in router state by `Waitlist`) |
 | `/login` | `Login` | Member sign-in |
 | `/set-password` | `SetPassword` | Member chooses a password at first sign-in (the portal sends them here) |

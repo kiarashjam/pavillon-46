@@ -49,7 +49,7 @@ pavillon-46/
    from `/admin`). The API hashes the visitor IP with `ACTIVITY_IP_SALT`, strips personal data,
    and stores the event. The admin console reads it back through `/api/activity/report`.
 3. **Waitlist.**
-   - `POST /api/send-verification` → Twilio Verify SMS
+   - `POST /api/send-verification` → Twilio Verify SMS, in the page's language (French unless `"en"`)
    - `POST /api/verify-code` → Twilio code check
    - `POST /api/send-email` → SendGrid (admin + applicant emails) → the Applicants store (once per
      address) → ACI lead webhook. While meetings ask for the waitlist first, the answer and the

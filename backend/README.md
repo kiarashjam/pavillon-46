@@ -13,7 +13,7 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 
 | Verb | Route | Auth | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/api/send-verification` | public | Send a Twilio Verify SMS code |
+| `POST` | `/api/send-verification` | public | Send a Twilio Verify SMS code. Body `{ countryCode, phoneNumber, language? }`: the SMS is in English when `language` is `"en"`, in French otherwise (Twilio's `locale`; left to itself, Twilio writes to every +41 number in German) |
 | `POST` | `/api/verify-code` | public | Check the SMS code |
 | `POST` | `/api/send-email` | public | Waitlist submission → admin notification, applicant confirmation, ACI lead webhook; the submitter is added to the Applicants store (once per address). 5 per hour per email, 30 per hour per IP (`429 rate_limited`). While meetings ask for the waitlist first, answers `booking: { link }` and the confirmation carries the booking link — see [Waitlist first](#waitlist-first-and-booking-links) |
 | `POST` | `/api/activity/log` | public | Page views and clicks from the activity tracker (rate-limited; IP hashed) |
