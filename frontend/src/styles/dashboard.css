@@ -862,6 +862,13 @@
 .dash-table tbody tr { border-bottom: 1px solid rgba(38, 86, 64, 0.07); transition: background-color 0.2s var(--dash-ease); }
 .dash-table tbody tr:last-child { border-bottom: none; }
 .dash-table tbody tr:hover { background: rgba(38, 86, 64, 0.04); }
+/* On a phone the referral's status matters more than its contact line: drop that column so
+   name, date and status fit without scrolling sideways. */
+@media (max-width: 520px) {
+  .dash-table.dash-table-compact { min-width: 0; }
+  .dash-table.dash-table-compact th, .dash-table.dash-table-compact td { padding: 12px 10px; }
+  .dash-table.dash-table-compact .dash-col-contact { display: none; }
+}
 .dash-pill {
   display: inline-flex;
   align-items: center;
@@ -874,7 +881,9 @@
 .dash-pill.is-pending { background: rgba(224, 191, 252, 0.3); color: #6b4a8a; }
 .dash-pill.is-reviewing { background: rgba(255, 200, 80, 0.24); color: #936800; }
 .dash-pill.is-accepted { background: rgba(38, 86, 64, 0.14); color: var(--dash-green); }
-.dash-pill.is-declined { background: rgba(180, 60, 40, 0.12); color: #b23a23; }
+/* "Not retained": a referral the club did not take on, or credited to another member. Neutral,
+   not an alarm: it names nobody and blames nobody. */
+.dash-pill.is-declined { background: var(--dash-line); color: var(--dash-muted); }
 .dash-empty, .dash-muted-line { color: var(--dash-muted); font-size: 15px; padding: 18px 6px; margin: 0; }
 
 /* ---- Newsletters (member-portal /dashboard/newsletters) ----

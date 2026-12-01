@@ -75,11 +75,11 @@ export default function MyReferrals() {
             <p className="dash-empty">{t.referralsEmpty}</p>
           ) : (
             <div className="dash-table-wrap">
-              <table className="dash-table">
+              <table className="dash-table dash-table-compact">
                 <thead>
                   <tr>
                     <th>{t.colName}</th>
-                    <th>{t.colContact}</th>
+                    <th className="dash-col-contact">{t.colContact}</th>
                     <th>{t.colDate}</th>
                     <th>{t.colStatus}</th>
                   </tr>
@@ -88,7 +88,7 @@ export default function MyReferrals() {
                   {data.applicants.map((a) => (
                     <tr key={a.id}>
                       <td>{`${a.firstName} ${a.lastName}`.trim()}</td>
-                      <td>{a.email || a.phone || '—'}</td>
+                      <td className="dash-col-contact">{a.email || a.phone || '—'}</td>
                       <td>{fmtDate(a.createdAt)}</td>
                       <td><span className={`dash-pill is-${a.status}`}>{statusLabel(a.status)}</span></td>
                     </tr>

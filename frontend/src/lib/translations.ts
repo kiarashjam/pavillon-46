@@ -233,10 +233,16 @@ export interface DashboardTranslations {
   fldPhone: string
   fldCity: string
   fldMessage: string
+  fldTheirLanguage: string
+  fldTheirLanguageHint: string
   submit: string
   submitting: string
   errRequiredName: string
   errRequiredContact: string
+  errInvalidEmail: string
+  errAlreadyReferred: string
+  errReferralRateLimited: string
+  errReferralFailed: string
   successTitle: string
   successText: string
   codeLabel: string
@@ -819,10 +825,16 @@ export const translations: Record<Language, Translations> = {
       fldPhone: 'Numéro de téléphone',
       fldCity: 'Ville',
       fldMessage: 'Message (optionnel)',
+      fldTheirLanguage: 'Sa langue',
+      fldTheirLanguageHint: 'Nous lui écrirons dans cette langue.',
       submit: 'Envoyer le parrainage',
       submitting: 'Envoi…',
       errRequiredName: 'Veuillez indiquer le prénom et le nom.',
       errRequiredContact: 'Veuillez indiquer au moins un e-mail ou un téléphone.',
+      errInvalidEmail: 'Cette adresse e-mail ne semble pas valide.',
+      errAlreadyReferred: 'Vous avez déjà parrainé cette personne.',
+      errReferralRateLimited: "Vous avez envoyé de nombreux parrainages aujourd'hui. Merci de réessayer demain.",
+      errReferralFailed: "Le parrainage n'a pas pu être envoyé. Veuillez réessayer.",
       successTitle: 'Parrainage enregistré',
       successText: 'Votre recommandation a bien été transmise. Voici votre code de parrainage.',
       codeLabel: 'Code de parrainage',
@@ -848,7 +860,7 @@ export const translations: Record<Language, Translations> = {
       statusPending: 'En attente',
       statusReviewing: 'En examen',
       statusAccepted: 'Accepté',
-      statusDeclined: 'Refusé',
+      statusDeclined: 'Non retenu',
       totalLabel: 'Total',
       acceptedLabel: 'Acceptés',
       bonusLabel: 'Mois offerts',
@@ -1390,10 +1402,16 @@ export const translations: Record<Language, Translations> = {
       fldPhone: 'Phone number',
       fldCity: 'City',
       fldMessage: 'Message (optional)',
+      fldTheirLanguage: 'Their language',
+      fldTheirLanguageHint: 'We will write to them in this language.',
       submit: 'Send referral',
       submitting: 'Sending…',
       errRequiredName: 'Please provide the first and last name.',
       errRequiredContact: 'Please provide at least an email or a phone number.',
+      errInvalidEmail: 'That email address does not look right.',
+      errAlreadyReferred: 'You have already referred this person.',
+      errReferralRateLimited: 'You have sent many referrals today. Please try again tomorrow.',
+      errReferralFailed: 'The referral could not be sent. Please try again.',
       successTitle: 'Referral recorded',
       successText: 'Your recommendation has been submitted. Here is your referral code.',
       codeLabel: 'Referral code',
@@ -1419,7 +1437,7 @@ export const translations: Record<Language, Translations> = {
       statusPending: 'Pending',
       statusReviewing: 'Reviewing',
       statusAccepted: 'Accepted',
-      statusDeclined: 'Declined',
+      statusDeclined: 'Not retained',
       totalLabel: 'Total',
       acceptedLabel: 'Accepted',
       bonusLabel: 'Free months',

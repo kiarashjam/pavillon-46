@@ -134,9 +134,12 @@ the code locations.
    `POST /api/auth/forgot-password` always answers `200 {ok:true}` and pads its
    response time. Keep it that way. The waitlist is as private:
    `POST /api/meetings/booking-link` answers the same, at the same pace, for any
-   address. (The *admin* forgot-password currently does
-   reveal it — an open product decision, listed under open work. Don't copy
-   that pattern anywhere.)
+   address. So does the portal's referral form (`POST /api/members/me/referrals`):
+   a member never learns that the person they refer is already a member, on the
+   waitlist or referred by someone else, and the referred person's email goes out
+   in the background so the timing says nothing either. (The *admin*
+   forgot-password currently does reveal it — an open product decision, listed
+   under open work. Don't copy that pattern anywhere.)
 2. **Secrets fail closed.** A missing secret, or one still set to its repo
    default, must disable the feature in production — never fall back to a
    value that is public in this repository. The newsletter unsubscribe secret

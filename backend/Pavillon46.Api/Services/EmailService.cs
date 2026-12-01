@@ -100,11 +100,12 @@ public class EmailService : IEmailService
         if ((int)response.StatusCode >= 400)
         {
             var body = await response.Body.ReadAsStringAsync(ct);
-            _logger.LogError("SendGrid rejected raw email to {To}: {Status} {Body}", toEmail, response.StatusCode, body);
+            // Never the recipient's address (security rule 8): some go to people who never gave it to us.
+            _logger.LogError("SendGrid rejected an email: {Status} {Body}", response.StatusCode, body);
             throw new InvalidOperationException("SendGrid did not accept the message.");
         }
 
-        _logger.LogInformation("SendGrid accepted email to {To} subject={Subject} status={Status}", toEmail, subject, (int)response.StatusCode);
+        _logger.LogInformation("SendGrid accepted an email status={Status}", (int)response.StatusCode);
     }
 
     private sealed record CredentialsVm(
@@ -636,5 +637,38 @@ public class EmailService : IEmailService
     </table>
   </td></tr></table>
 </body></html>";
+    }
+
+    public async Task SendReferralNoticeAsync(string toEmail, string firstName, string referrerName, string lang, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail)) throw new ArgumentException("Recipient email is required");
+        var (subject, plain, html) = RenderReferralNotice(lang, firstName, referrerName);
+        await SendRawEmailAsync(toEmail, subject, plain, html, ct);
+    }
+
+    /// <summary>
+    /// The referral notice (<see cref="EmailTranslations.ReferralNotice"/>): who referred them and
+    /// that the team will be in touch. Informative only, so no button and no link. Both names were
+    /// typed by members: one line each, kept short, HTML-encoded; the referrer's also goes into the
+    /// Subject header, which a line break must never reach.
+    /// </summary>
+    internal (string Subject, string Plain, string Html) RenderReferralNotice(string lang, string firstName, string referrerName)
+    {
+        lang = EmailTranslations.NormalizeLang(lang);
+        var t = EmailTranslations.ReferralNotice(lang);
+        var referrer = OneLine(referrerName, 100);
+        if (referrer.Length == 0) referrer = lang == "en" ? "A member" : "Un membre";
+        var greeting = t.Greeting(OneLine(firstName, MeetingRules.MaxNameLength));
+        var body = t.Body(referrer);
+        var subject = t.Subject(referrer);
+
+        var plain = $"{greeting}\n\n{body}\n\n{t.Next}\n\n{t.Closing}\n{t.Team}";
+        var html = EmailFrame.Html(_site.Page("images/logo.png"), lang, subject, t.Eyebrow, t.Heading, $@"
+        <p style=""margin:0 0 16px;font-size:16px;line-height:1.75;color:#3a4a42;"">{WebUtility.HtmlEncode(greeting)}</p>
+        <p style=""margin:0 0 22px;font-size:16px;line-height:1.75;color:#3a4a42;"">{WebUtility.HtmlEncode(body)}</p>
+        <p style=""margin:0;padding:16px 18px;background:#f0ece9;border-left:3px solid #ff6e50;border-radius:8px;font-size:15px;line-height:1.7;color:#1d2b24;"">{WebUtility.HtmlEncode(t.Next)}</p>
+        <p style=""margin:28px 0 4px;font-size:15px;color:#3a4a42;"">{WebUtility.HtmlEncode(t.Closing)}</p>
+        <p style=""margin:0;font-size:16px;color:#265640;font-weight:500;"">{WebUtility.HtmlEncode(t.Team)}</p>");
+        return (subject, plain, html);
     }
 }

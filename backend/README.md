@@ -37,8 +37,8 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 | `GET` | `/api/members/me` | member | Current member |
 | `PUT` | `/api/members/me` | member | Update profile |
 | `POST` | `/api/members/me/change-password` | member | Change password → returns a fresh session; older tokens stop working |
-| `GET` | `/api/members/me/referrals` | member | The member's referrals |
-| `POST` | `/api/members/me/referrals` | member | Refer someone (creates an applicant) |
+| `GET` | `/api/members/me/referrals` | member | The member's referrals, as they referred them, newest first. A referral the club did not retain (or credited to another member) is `declined`, which the portal shows as "Not retained" |
+| `POST` | `/api/members/me/referrals` | member | Refer someone: `{ firstName, lastName, email, phone, city?, message?, language: "fr" \| "en" }` (email or phone). The same answer for any valid referral, whoever the person is — see [Referrals](#referrals). `409 already_referred` only when this member referred this address before; `400 invalid_email`; 10 per member per 24 hours (`429 referral_rate_limited`) |
 | `GET` | `/api/members/me/interests` | member | The club's interest catalogue and the member's choices, from CadenceE → `{ available, families: [{ name, options }], otherOptions, selected }`. See [Member interests](#member-interests-cadencee) |
 | `PUT` | `/api/members/me/interests` | member | `{ interests: [] }` replaces the member's interests in CadenceE → `{ result: "updated" \| "unchanged", interests }` |
 | `GET` | `/api/members/events?lang=` | member | Announcements: seeded items plus published newsletters, localised |
@@ -101,22 +101,16 @@ Events:
 - `deal.onboarding` — `payload` is `{ version: 1, onboardingId, deal { id, name, … }, contact {
   name, firstName, lastName, email, phone, … }, membership { startsOn: "yyyy-MM-dd" | null,
   startUndetermined }, language: "fr" | "en", welcomeMessage, email { subject, html } | null,
-  callback { url, token }, from { name, email, replyTo } | null, referrer { name, email } | null, … }`.
-  `referrer` is who referred the new member, as the CRM records it.
+  callback { url, token }, from { name, email, replyTo } | null, referrer { name, email, referralCode } |
+  null, … }`. `referrer` is who referred the new member, as the CRM records it ("Referred by").
 - `member.referrer` — `payload` is `{ version: 1, onboardingId, contact { name, email }, referrer {
-  name, email } }`: the CRM recorded who referred someone it handed over already. Their referral is
+  name, email, referralCode } }`: the CRM recorded who referred someone it handed over already. Their referral is
   credited as on a handoff (below); someone not a member here yet answers `200 { ok: true,
   credited: false }`, since their handoff will carry it.
 - Anything else answers `200 { ok: true, ignored: true }`, so the CRM does not retry it.
 
-**Referrals** (`ReferralLedger`). A referral is an `Applicant` naming the referring member: made from
-the member portal, by an admin, or now from the public form when a member's code is entered (pending,
-once per person and referrer). When the CRM welcomes someone (`deal.onboarding`) or names their
-referrer later (`member.referrer`), their referral is accepted and its referrer gets a successful
-referral and `REFERRAL_BONUS_POINTS`, once, however often the event is delivered. A referral
-recorded here first keeps its referrer; one only the CRM knows is made for the referrer it names
-(found by code, then email). The leads sent to the CRM carry `referredBy`, `referrerEmail` and
-`referralCode`.
+**Referrals.** A handoff or a `member.referrer` event credits the referral of the member the CRM
+names, once — see [Referrals](#referrals).
 
 What a `deal.onboarding` does (`CadenceOnboardingService`):
 
@@ -155,6 +149,56 @@ What a `deal.onboarding` does (`CadenceOnboardingService`):
    times with backoff on network errors, `408`, `429` and `5xx`. The callback must be `https`
    (plain `http` is accepted in Development only); the token is stored on the member, never
    returned by any endpoint and never logged.
+
+### Referrals
+
+**Who referred whom** (`ReferralLedger`). A referral is an `Applicant` naming the referring member:
+made from the member portal, by an admin, or from the public form when a member's code is entered
+(pending, once per person and referrer). From the portal or the public form, a person's own waitlist
+row that nobody has referred yet, still pending, becomes the referral rather than a second row.
+
+**The portal never reveals who a person is** (security rule 1 in the root `AGENTS.md`). Every valid
+referral from `POST /api/members/me/referrals` is answered the same way and shows as pending in the
+member's portal, whether the person is new, already a member, on the waitlist or referred by another
+member. When the referral takes over someone's own waitlist row, the member's portal shows what the
+member typed (`Applicant.AsReferred`), never the applicant's own row. Only a member referring the
+same address twice is told so (`409 already_referred`), which reveals nothing new.
+
+**The referred person is told once.** The first time anyone refers an address that is not a
+member's, the person gets a short email in their language — the one the member chose ("Their
+language" on the form), or their own when they signed up themselves: who referred them, that the
+team will be in touch. Informative only: no button, no link (`EmailService.RenderReferralNotice`,
+copy in `EmailTranslations.ReferralNotice`, placeholder wording until the club sends its own). It is
+sent in the background, so the answer takes as long either way, and a failure is logged by the
+applicant's id and fails nothing. Without SendGrid it is skipped (`referral.notice_skipped`).
+
+**The club's team decides who is credited**, in CadenceE ("Referred by" on the lead, then the
+conversion). When the CRM welcomes someone (`deal.onboarding`) or names their referrer later
+(`member.referrer`), the referral of the member it names is accepted — made for them when this site
+has none (their own waitlist row becomes it, if any) — else, when it names nobody who is a member
+here, the first referral recorded here. Its referrer gets a successful referral and
+`REFERRAL_BONUS_POINTS`, once, however often the event is delivered; a referral already credited is
+never credited again or moved. The other members' open referrals of that person are closed as
+`declined` ("Not retained" in their portal, naming nobody). The referrer is found by code, then email.
+
+**Referral codes** are `P46-` and three characters (`P46-7KQ`; no 0/O/1/I/L), drawn unique. Codes
+made before December 2026 start `PAV-`: they keep their characters and every lookup — the waitlist
+code and share links, the admin console's referrer, CadenceE's `referrer.referralCode` — reads
+`PAV-7KQ`, `pav-7kq` and `P46-7KQ` as the same code (`Security/ReferralCodes.cs`), so codes already
+shared keep working. Stored codes are renamed lazily: the stores hand them out as `P46-`, and the
+next save of the row writes it so; nothing is written just to rename. A new code is unique against
+old codes' characters too.
+
+**The leads webhook** (`LeadsWebhookService`, `LEADS_WEBHOOK_URL` with `X-Api-Key:
+LEADS_WEBHOOK_API_KEY`) receives a waitlist sign-up, a portal referral (every time, so CadenceE can
+record a further referrer for the team to decide) and a meetings walk-in, as JSON:
+
+| Field | Value |
+| --- | --- |
+| `name`, `email`, `phone`, `companyName` | The person (`companyName` is always empty) |
+| `source` | `"website-form"`, `"Referral from pavillon46.ch"`, or the meetings walk-in source |
+| `referredBy`, `referrerEmail`, `referralCode` | The referring member's name, email and `P46-` code, when a member referred them; else null |
+| `language` | `"fr"` or `"en"`: the visitor's on a sign-up or booking; on a referral, the person's own when this site knows them, else the one the member chose. CadenceE ignores it until it reads it |
 
 ### Meetings
 

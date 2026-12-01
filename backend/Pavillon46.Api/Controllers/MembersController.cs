@@ -19,8 +19,15 @@ public class MembersController : ControllerBase
     private readonly IEmailService _email;
     private readonly IPasswordResetTokenStore _resetTokens;
     private readonly ITokenService _tokens;
+    private readonly IReferralLedger _referrals;
+    private readonly KeyedRateLimiter _rateLimiter;
     private readonly SiteOptions _site;
     private readonly ILogger<MembersController> _logger;
+
+    // A member refers a handful of people, not dozens. This caps what the referral form can do in
+    // their name (a first referral emails the person); it says nothing about anyone referred.
+    private const int ReferralsPerMemberMax = 10;
+    private const int ReferralsPerMemberWindowMs = 24 * 60 * 60_000;
 
     public MembersController(
         IMemberStore members,
@@ -31,6 +38,8 @@ public class MembersController : ControllerBase
         IEmailService email,
         IPasswordResetTokenStore resetTokens,
         ITokenService tokens,
+        IReferralLedger referrals,
+        KeyedRateLimiter rateLimiter,
         IOptions<SiteOptions> site,
         ILogger<MembersController> logger)
     {
@@ -42,6 +51,8 @@ public class MembersController : ControllerBase
         _email = email;
         _resetTokens = resetTokens;
         _tokens = tokens;
+        _referrals = referrals;
+        _rateLimiter = rateLimiter;
         _site = site.Value;
         _logger = logger;
     }
@@ -160,7 +171,8 @@ public class MembersController : ControllerBase
         var applicants = await _applicants.ListByReferrerAsync(member.Id, ct);
         return Ok(new MemberReferralsResponse
         {
-            Applicants = applicants.Select(ApplicantDto.From).ToList(),
+            // As the member referred them, newest first (see ApplicantDto.ForReferrer).
+            Applicants = applicants.Select(ApplicantDto.ForReferrer).OrderByDescending(a => a.CreatedAt, StringComparer.Ordinal).ToList(),
             ReferralCode = member.ReferralCode,
             ShareUrl = ShareUrl(member.ReferralCode),
             Total = applicants.Count,
@@ -170,16 +182,26 @@ public class MembersController : ControllerBase
         });
     }
 
+    /// <summary>
+    /// Refer someone. Every valid referral is answered the same way, whoever the person is:
+    /// already a member, on the waitlist, or referred by another member, the member sees it
+    /// recorded and pending (security rule 1). The club's team decides in CadenceE who is
+    /// credited (ReferralLedger). Only a member referring the same address twice is told so,
+    /// which reveals nothing they did not know.
+    /// </summary>
     [HttpPost("me/referrals")]
     public async Task<IActionResult> CreateReferral([FromBody] ReferralRequest body, CancellationToken ct)
     {
         var member = await CurrentMemberAsync(ct);
         if (member is null) return Unauthorized(new { message = "Member not found." });
 
-        var firstName = body.FirstName?.Trim() ?? "";
-        var lastName = body.LastName?.Trim() ?? "";
-        var email = body.Email?.Trim() ?? "";
-        var phone = body.Phone?.Trim() ?? "";
+        var firstName = Clip(MeetingRules.OneLine(body.FirstName), MeetingRules.MaxNameLength);
+        var lastName = Clip(MeetingRules.OneLine(body.LastName), MeetingRules.MaxNameLength);
+        var email = MeetingRules.OneLine(body.Email);
+        var phone = Clip(MeetingRules.OneLine(body.Phone), 64);
+        var city = Clip(MeetingRules.OneLine(body.City), 100);
+        var message = Clip(MeetingRules.Paragraphs(body.Message), MeetingRules.MaxMessageLength);
+        var language = string.Equals(body.Language?.Trim(), "en", StringComparison.OrdinalIgnoreCase) ? "en" : "fr";
 
         if (string.IsNullOrEmpty(firstName) || string.IsNullOrEmpty(lastName))
         {
@@ -189,50 +211,37 @@ public class MembersController : ControllerBase
         {
             return BadRequest(new { message = "Provide at least an email or a phone number." });
         }
-
-        // Prevent the same person being referred twice by this member.
-        if (!string.IsNullOrEmpty(email))
+        if (email.Length > 0 && !MeetingRules.IsEmail(email))
         {
-            var existing = await _applicants.ListByReferrerAsync(member.Id, ct);
-            if (existing.Any(a => string.Equals(a.Email, email, StringComparison.OrdinalIgnoreCase)))
-            {
-                return Conflict(new { message = "You have already referred this person." });
-            }
+            return BadRequest(new { message = "That email address does not look right.", errorType = "invalid_email" });
         }
 
-        var now = DateTime.UtcNow;
-        var applicant = new Applicant
+        if (_rateLimiter.IsRateLimited("referral:member", member.Id, ReferralsPerMemberMax, ReferralsPerMemberWindowMs))
         {
-            Id = $"{now.ToUnixTimeMillisecondsSafe()}-{Guid.NewGuid()}",
-            FirstName = firstName,
-            LastName = lastName,
-            Email = email,
-            Phone = phone,
-            City = body.City?.Trim() ?? "",
-            Message = body.Message?.Trim() ?? "",
-            ReferralCode = member.ReferralCode,
-            ApplicationCode = PasswordHasher.GenerateApplicationCode(),
-            ReferrerMemberId = member.Id,
-            ReferrerName = $"{member.FirstName} {member.LastName}".Trim(),
-            ReferrerEmail = member.Email,
-            Status = "pending",
-            PreferredLanguage = string.Equals(body.Language, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "fr",
-            CreatedAt = now.ToString("o"),
-            UpdatedAt = now.ToString("o"),
-        };
+            return StatusCode(429, new { message = "You have sent many referrals today. Please try again tomorrow.", errorType = "referral_rate_limited" });
+        }
 
-        await _applicants.AddAsync(applicant, ct);
+        var result = await _referrals.RecordFromPortalAsync(member, new PortalReferral(firstName, lastName, email, phone, city, message, language), ct);
+        if (result.AlreadyReferredByYou || result.Applicant is null)
+        {
+            return Conflict(new { message = "You have already referred this person.", errorType = "already_referred" });
+        }
+        var applicant = result.Applicant;
+        var referrerName = $"{member.FirstName} {member.LastName}".Trim();
 
-        member.ReferralCount += 1;
-        member.UpdatedAt = now.ToString("o");
-        await _members.UpsertAsync(member, ct);
+        // Only the first time anyone refers this address, and never to a member: the person is
+        // told who referred them, once. A waitlist applicant is greeted as they signed up.
+        if (result.FirstReferral && email.Length > 0)
+        {
+            QueueReferralNotice(applicant.Id, applicant.Email, applicant.FirstName, referrerName, result.Language);
+        }
 
-        // Push the referred person to the CRM (Cadence) as a lead, tagged with
-        // the source and who referred them. Best-effort — a webhook failure must
-        // not fail the member's referral submission.
+        // Push the referred person to the CRM (Cadence) as a lead, tagged with the source and who
+        // referred them, every time: for someone CadenceE has already, it records this member as a
+        // further referrer for the team to decide. Best-effort: a webhook failure must not fail
+        // the member's referral submission.
         try
         {
-            var referrerName = $"{member.FirstName} {member.LastName}".Trim();
             var lead = new LeadPayload(
                 Name: $"{firstName} {lastName}".Trim(),
                 Email: email,
@@ -241,7 +250,8 @@ public class MembersController : ControllerBase
                 Source: "Referral from pavillon46.ch",
                 ReferredBy: referrerName,
                 ReferrerEmail: member.Email,
-                ReferralCode: member.ReferralCode);
+                ReferralCode: member.ReferralCode,
+                Language: result.Language);
             await _webhook.PostLeadAsync(lead, ct);
         }
         catch (Exception ex)
@@ -251,12 +261,42 @@ public class MembersController : ControllerBase
 
         return Ok(new ReferralResponse
         {
-            Applicant = ApplicantDto.From(applicant),
+            Applicant = ApplicantDto.ForReferrer(applicant),
             ReferralCode = member.ReferralCode,
             ApplicationCode = applicant.ApplicationCode,
             ShareUrl = ShareUrl(member.ReferralCode),
         });
     }
+
+    /// <summary>
+    /// Sends the referral notice in the background. The member's answer must take as long whether
+    /// or not the person is emailed, or its timing would tell them the person was known already.
+    /// A failure is logged by the applicant's record id, never the address, and fails nothing.
+    /// </summary>
+    private void QueueReferralNotice(string applicantId, string email, string firstName, string referrerName, string lang)
+    {
+        if (!_email.IsConfigured)
+        {
+            _logger.LogWarning("referral.notice_skipped applicant={ApplicantId} reason=sendgrid_not_configured", applicantId);
+            return;
+        }
+        var mailer = _email;
+        var logger = _logger;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await mailer.SendReferralNoticeAsync(email, firstName, referrerName, lang, CancellationToken.None);
+                logger.LogInformation("referral.notice_sent applicant={ApplicantId} lang={Lang}", applicantId, lang);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning("referral.notice_failed applicant={ApplicantId} error={Error}", applicantId, ex.GetType().Name);
+            }
+        });
+    }
+
+    private static string Clip(string value, int max) => value.Length <= max ? value : value[..max].Trim();
 
     [HttpGet("events")]
     public async Task<IActionResult> Events([FromQuery] string? lang, CancellationToken ct)
@@ -326,10 +366,4 @@ public class MembersController : ControllerBase
         }
         return NoContent();
     }
-}
-
-internal static class DateTimeUnixExtensions
-{
-    public static long ToUnixTimeMillisecondsSafe(this DateTime dt) =>
-        new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
 }

@@ -100,7 +100,11 @@ Monitoring.
   for any address and pads its response time on both paths — keep both. So
   does the meeting booking-link request (`MeetingsController`), for waitlist
   applicants and members alike; it answers at a set time, whatever the lookup
-  and the email take.
+  and the email take. The portal's referral form (`MembersController.CreateReferral`,
+  `ReferralLedger`) records every valid referral alike, already a member, on the
+  waitlist or referred by another member, and sends the referred person's
+  email in the background; only "you already referred this address" is said.
+  The team decides in CadenceE who is credited (`backend/README.md`, Referrals).
   Admin forgot-password currently reveals whether an email is an admin
   (`errorType: "not_admin"`); that is an open decision for the owner (root
   `AGENTS.md`, open work). Don't extend it to members, and don't remove it

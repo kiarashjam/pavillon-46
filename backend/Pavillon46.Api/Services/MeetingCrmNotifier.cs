@@ -520,7 +520,8 @@ public sealed class MeetingCrmNotifier : BackgroundService, IMeetingCrmNotifier
                 Email: booking.Email,
                 Phone: booking.Phone,
                 CompanyName: "",
-                Source: LeadSource), ct);
+                Source: LeadSource,
+                Language: booking.Language == "en" ? "en" : "fr"), ct);
             if (result.Ok)
             {
                 _logger.LogInformation("meetings.lead.sent host={Host} booking={Booking}", result.DestinationHost, booking.Id);
