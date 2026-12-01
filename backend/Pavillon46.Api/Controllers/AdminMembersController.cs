@@ -419,8 +419,9 @@ public class AdminMembersController : ControllerBase
 
     private async Task<string> GenerateUniqueReferralCodeAsync(CancellationToken ct)
     {
-        // Three characters after "PAV-" while those are plentiful; one more for each round of
-        // ten draws that all came back taken, so a crowded club still gets a code quickly.
+        // Three characters after "P46-" while those are plentiful; one more for each round of
+        // ten draws that all came back taken, so a crowded club still gets a code quickly. The
+        // lookup matches old "PAV-" codes too, so no new code takes an old one's characters.
         for (var attempt = 0; attempt < 40; attempt++)
         {
             var code = PasswordHasher.GenerateReferralCode(PasswordHasher.ReferralCodeLength + attempt / 10);
