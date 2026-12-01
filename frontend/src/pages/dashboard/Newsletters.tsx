@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTranslations } from '../../lib/translations'
 import { animationVariants } from '../../lib/constants'
+import { scrollToElement } from '../../lib/scroll'
 import {
   getMemberNewsletters,
   memberOptInNewsletters,
@@ -42,13 +43,6 @@ function formatDate(iso: string, language: 'fr' | 'en'): string {
     month: 'long',
     day: 'numeric',
   })
-}
-
-/** True when the visitor asked the OS to reduce motion. Read at call time, not
- *  cached, so a mid-session change to the setting is honoured. */
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 /** Strip the common Markdown syntax out of a body so a post starting with
@@ -230,7 +224,7 @@ export default function Newsletters() {
       // a programmatic smooth scroll is precisely what that setting is about.
       // `.dash-newsletter-detail` carries the scroll-margin that clears the
       // sticky top bar.
-      detailRef.current?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+      scrollToElement(detailRef.current)
       detailTitleRef.current?.focus({ preventScroll: true })
       return
     }

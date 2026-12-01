@@ -16,6 +16,7 @@ import AdminModal from '../../components/admin/AdminModal'
 import { AdminEmpty, AdminSkeletonRows } from '../../components/admin/adminUi'
 import { adminInitials } from '../../components/admin/adminHelpers'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
+import { useReveal } from '../../lib/scroll'
 
 const emptyForm: CreateAdminBody = { title: '', firstName: '', lastName: '', email: '', sendEmail: true }
 
@@ -30,6 +31,10 @@ export default function AdminAdminsSection({ embedded = false }: { embedded?: bo
   const [form, setForm] = useState<CreateAdminBody>(emptyForm)
   const [busy, setBusy] = useState(false)
   const [created, setCreated] = useState<CreateAdminResponse | null>(null)
+  // The credentials open above the list, and a password is reset from the row
+  // of whichever admin, however far down: each time they appear they are
+  // brought into view and focused.
+  const credsRef = useReveal<HTMLDivElement>(created)
   const [editing, setEditing] = useState<AdminDto | null>(null)
   const [editForm, setEditForm] = useState<UpdateAdminBody>({})
   const [editBusy, setEditBusy] = useState(false)
@@ -126,8 +131,8 @@ export default function AdminAdminsSection({ embedded = false }: { embedded?: bo
       {error && <p className="adash-error">{error}</p>}
 
       {created && (
-        <div className="adash-creds">
-          <h3>Admin credentials — copy now (shown once)</h3>
+        <div className="adash-creds" ref={credsRef} tabIndex={-1} role="group" aria-labelledby="adm-admin-creds">
+          <h3 id="adm-admin-creds">Admin credentials — copy now (shown once)</h3>
           <div className="adash-cred-row">
             <div><span>Email</span><strong>{created.admin.email}</strong></div>
             <button className="adash-btn adash-btn-ghost adash-btn-sm" onClick={() => copy(created.admin.email)}>Copy</button>

@@ -595,7 +595,7 @@
 .adash-check input:focus-visible, .adash-modal-close:focus-visible, .adash-pw-toggle:focus-visible,
 .adash-people-tab:focus-visible, .adash-seg button:focus-visible, .adash-kpi-link:focus-visible,
 .adash-storage-pill:focus-visible, .adash-burger:focus-visible, .adash-table a:focus-visible,
-.adash-send-summary summary:focus-visible, .adash-receipt:focus-visible {
+.adash-send-summary summary:focus-visible, .adash-receipt:focus-visible, .adash-creds:focus-visible {
   outline: 2px solid var(--ad-coral); outline-offset: 2px;
 }
 /* Coral ring on a coral fill is a coral halo. Ivory reads against both. */
@@ -692,11 +692,15 @@
 .adash-check { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--ad-text); }
 .adash-check input { width: 18px; height: 18px; accent-color: var(--ad-coral); }
 
-/* ---------- Credentials reveal ---------- */
+/* ---------- Credentials reveal ----------
+   The card opens above the list, wherever the admin is in it, and is brought
+   into view and focused then (useReveal, lib/scroll.ts). The margin is what
+   keeps it clear of the sticky top bar, 105px tall at its tallest. */
 .adash-creds {
   background: linear-gradient(140deg, rgba(255,110,80,0.12), rgba(255,255,255,0.03));
   border: 1px solid rgba(255,110,80,0.4); border-radius: var(--ad-radius); padding: 20px 22px;
   display: flex; flex-direction: column; gap: 14px;
+  scroll-margin-top: 124px;
 }
 .adash-creds h3 { margin: 0; font-size: 16px; font-weight: 500; }
 .adash-cred-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: rgba(6,16,12,0.5); border: 1px solid var(--ad-border); border-radius: 11px; padding: 11px 15px; }
