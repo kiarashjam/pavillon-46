@@ -744,6 +744,168 @@ body:has(.book-page) { height: auto; overflow: visible; }
 }
 @keyframes bookSpin { to { transform: rotate(360deg); } }
 
+/* ---------- How to meet (radio cards) ---------- */
+.book-types { margin: 0; padding: 0; border: 0; min-width: 0; }
+.book-types-legend { display: block; margin-bottom: 10px; padding: 0; }
+.book-types-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.book-type {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 16px 15px;
+  border: 1px solid var(--book-line-strong);
+  border-radius: 14px;
+  background: white;
+  cursor: pointer;
+  transition: border-color 0.2s var(--book-ease), background-color 0.2s var(--book-ease), box-shadow 0.2s var(--book-ease);
+}
+.book-type:hover { border-color: color-mix(in srgb, var(--color-green) 55%, transparent); }
+.book-type.is-selected {
+  border-color: var(--color-green);
+  background: var(--book-tint);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-green) 12%, transparent);
+}
+.book-type:has(.book-type-input:focus-visible) {
+  outline: 2px solid var(--color-coral);
+  outline-offset: 3px;
+}
+/* The real radio stays in the page for keyboards and screen readers. */
+.book-type-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.book-type-ico {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-lavender) 34%, white);
+  color: var(--color-green);
+}
+.book-type-ico svg { width: 21px; height: 21px; }
+.book-type.is-selected .book-type-ico { background: var(--color-green); color: var(--color-cream); }
+.book-type-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-right: 18px; }
+.book-type-name { font-size: 15px; font-weight: 500; color: var(--book-ink); line-height: 1.3; }
+.book-type-hint { font-size: 12.5px; line-height: 1.45; color: var(--book-muted); }
+.book-type-dot {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--book-line-strong);
+  border-radius: 50%;
+  background: white;
+}
+.book-type.is-selected .book-type-dot {
+  border-color: var(--color-green);
+  box-shadow: inset 0 0 0 4px white;
+  background: var(--color-green);
+}
+
+/* ---------- Waitlist first ---------- */
+.book-gate {
+  max-width: 680px;
+  padding: clamp(26px, 3.4vw, 44px);
+}
+.book-gate-notice { margin-bottom: 22px; }
+.book-gate .book-gate-eyebrow { justify-content: flex-start; margin-bottom: 14px; }
+.book-gate-title {
+  margin: 0;
+  max-width: 22ch;
+  font-size: clamp(27px, 2.8vw, 36px);
+  font-weight: 300;
+  line-height: 1.18;
+  color: var(--color-green);
+}
+.book-gate-title:focus { outline: none; }
+.book-gate-body {
+  max-width: 54ch;
+  margin: 16px 0 0;
+  font-size: 15.5px;
+  line-height: 1.7;
+  color: var(--book-muted);
+}
+.book-gate-join { margin-top: 26px; padding: 0 26px; }
+.book-gate-already {
+  margin-top: 34px;
+  padding-top: 28px;
+  border-top: 1px solid var(--book-line);
+}
+.book-gate-subtitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--color-green);
+}
+.book-gate-hint {
+  max-width: 54ch;
+  margin: 8px 0 18px;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--book-muted);
+}
+.book-gate-form { display: flex; flex-direction: column; gap: 7px; }
+.book-gate-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.book-gate-send { min-height: 52px; white-space: nowrap; }
+.book-gate-sent {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  border-left: 3px solid var(--color-green);
+  border-radius: 14px;
+  background: var(--book-tint);
+}
+.book-gate-sent-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: white;
+  color: var(--color-green);
+}
+.book-gate-sent-mark svg { width: 20px; height: 20px; }
+.book-gate-sent-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--book-ink);
+}
+.book-gate-sent-text:focus { outline: none; }
+.book-gate-again {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.book-gate-again:focus-visible { outline: 2px solid var(--color-coral); outline-offset: 3px; }
+
 /* ---------- Confirmation ---------- */
 .book-done {
   max-width: 640px;
@@ -873,6 +1035,14 @@ body:has(.book-page) { height: auto; overflow: visible; }
   .book-slots-card { scroll-margin-top: 16px; }
 }
 
+/* Not room for three cards side by side: each way to meet becomes a row. */
+@media (max-width: 639px), (min-width: 1024px) and (max-width: 1279px) {
+  .book-types-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .book-type { flex-direction: row; align-items: center; gap: 14px; padding: 13px 16px; }
+  .book-type-dot { top: 50%; margin-top: -9px; }
+  .book-type-text { padding-right: 28px; }
+}
+
 @media (max-width: 1023px) {
   .book-page { flex-direction: column; }
   .book-visual {
@@ -915,12 +1085,15 @@ body:has(.book-page) { height: auto; overflow: visible; }
   .book-slot-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
   .book-summary { flex-direction: column; align-items: flex-start; }
   .book-form-row { grid-template-columns: minmax(0, 1fr); }
+  .book-gate-row { grid-template-columns: minmax(0, 1fr); }
+  .book-gate-join, .book-gate-send { width: 100%; }
   .book-done-list > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .book-done-actions { flex-direction: column; }
   .book-done-actions .book-btn { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .book-type { transition: none; }
   .book-visual-media { animation: none; transform: none; }
   .book-skel-head, .book-skel-cell, .book-skel-line, .book-skel-slot { animation: none; }
   .book-spinner { animation-duration: 2.4s; }

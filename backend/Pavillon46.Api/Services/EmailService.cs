@@ -22,7 +22,7 @@ public class EmailService : IEmailService
 
     public bool IsConfigured => _sendgrid.IsConfigured();
 
-    public async Task SendWaitlistEmailsAsync(WaitlistSubmitRequest request, string lang, CancellationToken ct = default)
+    public async Task SendWaitlistEmailsAsync(WaitlistSubmitRequest request, string lang, string? bookingUrl = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(_sendgrid.ResolvedApiKey()))
             throw new InvalidOperationException("SENDGRID_API_KEY is missing.");
@@ -57,8 +57,8 @@ public class EmailService : IEmailService
         {
             From = from,
             Subject = user.Subject,
-            PlainTextContent = BuildUserPlainText(user, fullName),
-            HtmlContent = BuildUserHtml(user, fullName, lang),
+            PlainTextContent = BuildUserPlainText(user, fullName, lang, bookingUrl),
+            HtmlContent = BuildUserHtml(user, fullName, lang, bookingUrl),
         };
         userMsg.AddTo(new EmailAddress(request.EmailAddress));
 
@@ -580,13 +580,32 @@ public class EmailService : IEmailService
 </div>";
     }
 
-    private string BuildUserPlainText(EmailTranslations.UserStrings t, string fullName)
+    private static string BuildUserPlainText(EmailTranslations.UserStrings t, string fullName, string lang, string? bookingUrl)
     {
         var plainBody1 = System.Text.RegularExpressions.Regex.Replace(t.Body1, "<strong>|</strong>", "");
-        return $"{t.Greeting(fullName)}\n\n{plainBody1}\n\n{t.Body2}\n\n{t.Body3}\n\n{t.Closing}\n{t.Team}";
+        var booking = "";
+        if (!string.IsNullOrEmpty(bookingUrl))
+        {
+            var b = EmailTranslations.WaitlistBooking(lang);
+            booking = $"{b.Intro}\n{bookingUrl}\n{b.Note((int)MeetingLinkTokenService.Lifetime.TotalDays)}\n\n";
+        }
+        return $"{t.Greeting(fullName)}\n\n{plainBody1}\n\n{t.Body2}\n\n{booking}{t.Body3}\n\n{t.Closing}\n{t.Team}";
     }
 
-    private string BuildUserHtml(EmailTranslations.UserStrings t, string fullName, string lang)
+    /// <summary>The waitlist confirmation's offer to choose a time; empty without a booking link.</summary>
+    private static string BookingBlockHtml(string lang, string? bookingUrl)
+    {
+        if (string.IsNullOrEmpty(bookingUrl)) return "";
+        var b = EmailTranslations.WaitlistBooking(lang);
+        return $@"
+        <div style=""margin:28px 0;padding:24px 20px;background:#f4efe9;border-radius:8px;text-align:center;"">
+          <p style=""margin:0 0 18px 0;font-size:16px;color:#333;line-height:1.7;"">{WebUtility.HtmlEncode(b.Intro)}</p>
+          <a href=""{WebUtility.HtmlEncode(bookingUrl)}"" style=""display:inline-block;background:#265640;color:#fff;text-decoration:none;font-size:15px;font-weight:500;padding:14px 30px;border-radius:999px;"">{WebUtility.HtmlEncode(b.Cta)}</a>
+          <p style=""margin:16px 0 0 0;font-size:13px;color:#777;line-height:1.6;"">{WebUtility.HtmlEncode(b.Note((int)MeetingLinkTokenService.Lifetime.TotalDays))}</p>
+        </div>";
+    }
+
+    private string BuildUserHtml(EmailTranslations.UserStrings t, string fullName, string lang, string? bookingUrl)
     {
         var logo = _site.Page("images/logo.png");
         var year = DateTime.UtcNow.Year;
@@ -604,7 +623,7 @@ public class EmailService : IEmailService
       <tr><td style=""padding:40px 30px;background:rgba(255,255,255,0.95);"">
         <p style=""margin:0 0 20px 0;font-size:18px;color:#333;font-weight:500;"">{WebUtility.HtmlEncode(t.Greeting(fullName))}</p>
         <p style=""margin:0 0 20px 0;font-size:16px;color:#555;line-height:1.8;"">{t.Body1}</p>
-        <div style=""background:rgba(248,249,255,0.5);border-left:4px solid rgba(102,126,234,0.4);padding:20px;margin:25px 0;border-radius:4px;""><p style=""margin:0;font-size:15px;color:#444;line-height:1.8;"">{WebUtility.HtmlEncode(t.Body2)}</p></div>
+        <div style=""background:rgba(248,249,255,0.5);border-left:4px solid rgba(102,126,234,0.4);padding:20px;margin:25px 0;border-radius:4px;""><p style=""margin:0;font-size:15px;color:#444;line-height:1.8;"">{WebUtility.HtmlEncode(t.Body2)}</p></div>{BookingBlockHtml(lang, bookingUrl)}
         <p style=""margin:20px 0;font-size:16px;color:#555;line-height:1.8;"">{WebUtility.HtmlEncode(t.Body3)}</p>
         <div style=""height:1px;background:linear-gradient(to right,transparent,rgba(224,224,224,0.5),transparent);margin:35px 0;""></div>
         <p style=""margin:0 0 8px 0;font-size:16px;color:#333;"">{WebUtility.HtmlEncode(t.Closing)}</p>

@@ -97,7 +97,10 @@ Monitoring.
   in clear. The one exception is the generated seed-admin password, logged
   in Development only.
 - **Account existence.** Member forgot-password returns `200 { ok: true }`
-  for any address and pads its response time on both paths — keep both.
+  for any address and pads its response time on both paths — keep both. So
+  does the meeting booking-link request (`MeetingsController`), for waitlist
+  applicants and members alike; it answers at a set time, whatever the lookup
+  and the email take.
   Admin forgot-password currently reveals whether an email is an admin
   (`errorType: "not_admin"`); that is an open decision for the owner (root
   `AGENTS.md`, open work). Don't extend it to members, and don't remove it

@@ -16,11 +16,27 @@ public interface IMeetingService
 
     /// <summary>Sets a date's status ("open", "full", "closed", or "default" to follow its weekday again).</summary>
     Task SetDayAsync(DateOnly date, string status, CancellationToken ct = default);
+
+    /// <summary>
+    /// "Already on the waitlist? Get your booking link": emails one to a waitlist
+    /// applicant or an active member, in their language, and to nobody else.
+    /// Never throws, and its outcome is not returned: the caller answers the same
+    /// whoever the address belongs to.
+    /// </summary>
+    Task SendBookingLinkAsync(string email, string language, CancellationToken ct = default);
+
+    /// <summary>
+    /// The booking link for someone who has just joined the waitlist, while the
+    /// meeting settings ask for the waitlist first; null otherwise, or when links
+    /// cannot be signed.
+    /// </summary>
+    Task<(string Token, string Url)?> WaitlistBookingLinkAsync(string email, string firstName, string lastName, string language, CancellationToken ct = default);
 }
 
 public sealed record MeetingBookingResult(
     MeetingBooking? Booking,
-    // 400 for invalid input, 409 when the slot is not (or no longer) free.
+    // 400 for invalid input, 403 when the waitlist comes first and there is no
+    // invitation or booking link, 409 when the slot is not (or no longer) free.
     int Status,
     string? ErrorType,
     string? Message,
@@ -40,22 +56,34 @@ public class MeetingService : IMeetingService
 {
     private readonly IMeetingStore _store;
     private readonly IMeetingInviteService _invites;
+    private readonly IMeetingLinkTokenService _links;
     private readonly IMeetingEmailService _emails;
     private readonly IMeetingCrmNotifier _crm;
+    private readonly IMemberStore _members;
+    private readonly IApplicantStore _applicants;
+    private readonly SiteOptions _site;
     private readonly ILogger<MeetingService> _logger;
     private readonly SemaphoreSlim _bookingGate = new(1, 1);
 
     public MeetingService(
         IMeetingStore store,
         IMeetingInviteService invites,
+        IMeetingLinkTokenService links,
         IMeetingEmailService emails,
         IMeetingCrmNotifier crm,
+        IMemberStore members,
+        IApplicantStore applicants,
+        IOptions<SiteOptions> site,
         ILogger<MeetingService> logger)
     {
         _store = store;
         _invites = invites;
+        _links = links;
         _emails = emails;
         _crm = crm;
+        _members = members;
+        _applicants = applicants;
+        _site = site.Value;
         _logger = logger;
     }
 
@@ -81,19 +109,34 @@ public class MeetingService : IMeetingService
     {
         static MeetingBookingResult Invalid(string field, string message) => new(null, 400, "invalid_booking", message, field);
 
+        // A valid invitation links the booking to its CRM lead; a booking link
+        // this site signed vouches for a waitlist applicant or a member. Anything
+        // else (no token, a forged or expired one) books as a direct visitor —
+        // unless the waitlist comes first, when it may not book at all.
+        var invite = string.IsNullOrWhiteSpace(request.Invite) ? null : _invites.Verify(request.Invite);
+        var link = invite is null && !string.IsNullOrWhiteSpace(request.Link) ? _links.Verify(request.Link) : null;
+        var settings = await _store.GetSettingsAsync(ct);
+        if (settings.WaitlistRequired && invite is null && link is null)
+        {
+            return new MeetingBookingResult(null, 403, "waitlist_required",
+                "Meetings are for people on the waitlist. Join it, or ask for your booking link.");
+        }
+
         if (!MeetingCalendar.TryParseDate(request.Date, out var date)) return Invalid("date", "Choose a day.");
         if (!MeetingCalendar.TryParseTime(request.Time, out var time)) return Invalid("time", "Choose a time.");
 
-        // A valid invitation links the booking to its CRM lead; anything else
-        // (no token, a forged or expired one) books as a direct visitor.
-        var invite = string.IsNullOrWhiteSpace(request.Invite) ? null : _invites.Verify(request.Invite);
+        // Left out (a page from before the choice): in person, if it is offered.
+        var kind = string.IsNullOrWhiteSpace(request.MeetingType) ? MeetingKinds.InPerson : request.MeetingType.Trim().ToLowerInvariant();
+        if (!MeetingKinds.IsKind(kind) || !settings.MeetingTypes.Contains(kind)) return Invalid("meetingType", "Choose how you would like to meet.");
 
         var firstName = MeetingRules.OneLine(request.FirstName);
         var lastName = MeetingRules.OneLine(request.LastName);
-        if (firstName.Length == 0 && invite is not null) firstName = invite.FirstName;
-        if (lastName.Length == 0 && invite is not null) lastName = invite.LastName;
-        // The invitation's address is the one its lead is known by in the CRM.
-        var email = invite is { Email.Length: > 0 } ? invite.Email : MeetingRules.OneLine(request.Email);
+        if (firstName.Length == 0) firstName = invite?.FirstName ?? link?.FirstName ?? "";
+        if (lastName.Length == 0) lastName = invite?.LastName ?? link?.LastName ?? "";
+        // The invitation's address is the one its lead is known by in the CRM; a
+        // booking link's is the one it was sent to, so it books for that person only.
+        var email = invite is { Email.Length: > 0 } ? invite.Email : link?.Email ?? MeetingRules.OneLine(request.Email);
+        // Required for every booking, so a phone call always has its number.
         var phone = MeetingRules.OneLine(request.Phone);
         var message = MeetingRules.Paragraphs(request.Message);
 
@@ -108,7 +151,7 @@ public class MeetingService : IMeetingService
         await _bookingGate.WaitAsync(ct);
         try
         {
-            var (settings, days) = await PlanAsync(date, date, ct);
+            var (current, days) = await PlanAsync(date, date, ct);
             var plan = days[0];
             var slot = MeetingCalendar.FormatTime(time);
             if (!plan.FreeSlots.Contains(slot))
@@ -122,13 +165,15 @@ public class MeetingService : IMeetingService
                 Id = Guid.NewGuid().ToString("N"),
                 Date = MeetingCalendar.FormatDate(date),
                 Time = slot,
-                DurationMinutes = settings.SlotMinutes,
+                DurationMinutes = current.SlotMinutes,
                 FirstName = firstName,
                 LastName = lastName,
                 Email = email,
                 Phone = phone,
                 Message = message,
                 Language = EmailTranslations.NormalizeLang(request.Language),
+                MeetingType = kind,
+                ViaBookingLink = link is not null,
                 CrmLeadId = invite?.LeadId ?? "",
                 CrmOrganizationId = invite?.OrganizationId ?? "",
                 Code = invite?.Code ?? "",
@@ -137,15 +182,15 @@ public class MeetingService : IMeetingService
                 CreatedAt = DateTime.UtcNow.ToString("o"),
             };
             await _store.SaveBookingAsync(booking, ct);
-            notify = settings.NotifyEmails;
+            notify = current.NotifyEmails;
         }
         finally
         {
             _bookingGate.Release();
         }
 
-        _logger.LogInformation("meetings.booked booking={Booking} date={Date} time={Time} invitation={Invitation}",
-            booking.Id, booking.Date, booking.Time, booking.FromInvitation());
+        _logger.LogInformation("meetings.booked booking={Booking} date={Date} time={Time} type={Type} invitation={Invitation} link={Link}",
+            booking.Id, booking.Date, booking.Time, booking.MeetingType, booking.FromInvitation(), booking.ViaBookingLink);
 
         // Saved: from here nothing may fail the booking. The CRM is told in the
         // background (and later, by the sweep, if it cannot be reached now); the
@@ -212,4 +257,54 @@ public class MeetingService : IMeetingService
             UpdatedAt = DateTime.UtcNow.ToString("o"),
         }, ct);
     }
+
+    public async Task SendBookingLinkAsync(string email, string language, CancellationToken ct = default)
+    {
+        try
+        {
+            // An active member, else a waitlist applicant the team has not
+            // declined (the newest, when the address applied more than once).
+            string? id = null, kind = null, address = "", first = "", last = "", lang = "";
+            if (await _members.GetByEmailAsync(email, ct) is { } member
+                && string.Equals(member.Status, "active", StringComparison.OrdinalIgnoreCase))
+            {
+                (id, kind, address, first, last, lang) = (member.Id, "member", member.Email, member.FirstName, member.LastName, member.PreferredLanguage);
+            }
+            else if ((await _applicants.ListByEmailAsync(email, ct))
+                     .FirstOrDefault(a => !string.Equals(a.Status, "declined", StringComparison.OrdinalIgnoreCase)) is { } applicant)
+            {
+                (id, kind, address, first, last, lang) = (applicant.Id, "applicant", applicant.Email, applicant.FirstName, applicant.LastName, applicant.PreferredLanguage);
+            }
+            if (id is null)
+            {
+                _logger.LogInformation("meetings.link.not_found");
+                return;
+            }
+
+            lang = EmailTranslations.NormalizeLang(string.IsNullOrWhiteSpace(lang) ? language : lang);
+            var token = _links.Create(address.Trim(), first, last);
+            if (token is null)
+            {
+                _logger.LogWarning("meetings.link.unavailable {Kind}={Id}", kind, id);
+                return;
+            }
+            var sent = await _emails.SendBookingLinkAsync(address.Trim(), first, lang, LinkUrl(token, lang), ct);
+            _logger.LogInformation("meetings.link.issued {Kind}={Id} lang={Lang} emailed={Emailed}", kind, id, lang, sent);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning("meetings.link.failed error={Error}", ex.GetType().Name);
+        }
+    }
+
+    public async Task<(string Token, string Url)?> WaitlistBookingLinkAsync(string email, string firstName, string lastName, string language, CancellationToken ct = default)
+    {
+        if (!(await _store.GetSettingsAsync(ct)).WaitlistRequired) return null;
+        var token = _links.Create(email, firstName, lastName);
+        return token is null ? null : (token, LinkUrl(token, EmailTranslations.NormalizeLang(language)));
+    }
+
+    /// <summary>The booking page in this language, carrying the link token.</summary>
+    private string LinkUrl(string token, string lang) =>
+        _site.Page($"{MeetingLinkTokenService.PagePath(lang)}?link={Uri.EscapeDataString(token)}");
 }

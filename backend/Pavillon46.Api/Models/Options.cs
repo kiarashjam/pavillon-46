@@ -248,13 +248,20 @@ public class AuthOptions
 
 /// <summary>
 /// Meeting booking (MeetingsController). Populated from
-/// <c>MEETINGS_NOTIFY_EMAILS</c> in <c>Program.MapLegacyEnvVars</c>.
+/// <c>MEETINGS_NOTIFY_EMAILS</c> and <c>MEETINGS_LINK_SECRET</c> in
+/// <c>Program.MapLegacyEnvVars</c>.
 /// </summary>
 public class MeetingOptions
 {
     // Who is told about each booking until an admin saves the meeting settings,
     // which then hold their own list. Comma- or semicolon-separated.
     public string NotifyEmails { get; set; } = "info@pavillon46.ch";
+
+    // Signs the personal booking links this site emails waitlist applicants and
+    // members (MeetingLinkTokenService). No default on purpose: empty falls back
+    // to AUTH_TOKEN_SECRET, and outside Development a secret that is empty, a
+    // repo default or shorter than 32 characters signs and accepts no link.
+    public string LinkSecret { get; set; } = "";
 
     public List<string> DefaultNotifyEmails() =>
         (NotifyEmails ?? "")

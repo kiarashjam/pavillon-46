@@ -9,7 +9,7 @@ import Footer from '../components/Footer'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useTranslations } from '../lib/translations'
 import type { WaitlistTranslations } from '../lib/translations'
-import { sendVerification, verifyCode, submitWaitlist } from '../lib/api'
+import { sendVerification, verifyCode, submitWaitlist, type WaitlistSubmitResult } from '../lib/api'
 import { EASE_SOFT, EASE_SMOOTH_OUT, EASE_QUICK_OUT } from '../lib/motion'
 
 interface CountryCode {
@@ -726,6 +726,10 @@ export default function Waitlist() {
         language: languageRef.current,
       })
       if (res.ok) {
+        // While meetings ask for the waitlist first, the answer carries this
+        // applicant's booking link, which the thank-you page offers.
+        const data: WaitlistSubmitResult = await res.json().catch(() => ({}))
+        const bookingLink = typeof data.booking?.link === 'string' ? data.booking.link : ''
         setStatus('success')
         announce('submitSuccess')
         // A short beat on "Request sent" before the thank-you page.
@@ -733,11 +737,11 @@ export default function Waitlist() {
           if (cardRef.current) {
             await animate(cardRef.current, { opacity: 0, y: getReducedMotion() ? 0 : -8 }, { duration: 0.2, ease: EASE_QUICK_OUT })
           }
-          if (aliveRef.current) navigate('/thank-you')
+          if (aliveRef.current) navigate('/thank-you', bookingLink ? { state: { bookingLink } } : undefined)
         }, getReducedMotion() ? 300 : 600)
         return
       }
-      showAsyncError('errorMessage')
+      showAsyncError(res.status === 429 ? 'rateLimited' : 'errorMessage')
     } catch {
       showAsyncError('serverError')
     }

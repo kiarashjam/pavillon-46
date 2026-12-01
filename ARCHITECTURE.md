@@ -51,7 +51,9 @@ pavillon-46/
 3. **Waitlist.**
    - `POST /api/send-verification` → Twilio Verify SMS
    - `POST /api/verify-code` → Twilio code check
-   - `POST /api/send-email` → SendGrid (admin + applicant emails) → ACI lead webhook
+   - `POST /api/send-email` → SendGrid (admin + applicant emails) → the Applicants store (once per
+     address) → ACI lead webhook. While meetings ask for the waitlist first, the answer and the
+     applicant's email carry their booking link, which the thank-you page offers.
 4. **Members.** Admins create member accounts, and the member receives credentials by email.
    `POST /api/auth/login` returns a signed session token, which the SPA keeps in `localStorage`
    and sends as `Authorization: Bearer …`. `[MemberAuthorize]` checks it on every
@@ -76,15 +78,23 @@ pavillon-46/
    the members list.
 8. **Meetings.** A prospect opens `/rendez-vous` (or `/en/meeting`), often from a CadenceE email
    whose link carries a signed `?invite=` token (`GET /api/meetings/invite` checks it with
-   `CADENCE_ONBOARDING_SECRET`). The page reads free slots from `GET /api/meetings/availability`
-   (Europe/Zurich; weekly hours, day overrides, bookings, notice and horizon — `MeetingCalendar`)
-   and books with `POST /api/meetings/bookings`, which checks and saves under a lock (`409` when the
-   slot was just taken). Then `MeetingEmailService` emails the team and the person, and
+   `CADENCE_ONBOARDING_SECRET`), or from this site's own booking link, `?link=`
+   (`GET /api/meetings/booking-link`; `MeetingLinkTokenService`, `MEETINGS_LINK_SECRET`). When the
+   admin settings ask people to join the waitlist first, a visitor with neither sees the waitlist
+   instead of the calendar and can have their link emailed (`POST /api/meetings/booking-link`: the
+   same answer for any address; sent only to a waitlist applicant or a member), and the booking
+   endpoint refuses them (`403 waitlist_required`). The page reads free slots from
+   `GET /api/meetings/availability` (Europe/Zurich; weekly hours, day overrides, bookings, notice and
+   horizon — `MeetingCalendar`; also whether the waitlist comes first and the ways to meet on offer)
+   and books with `POST /api/meetings/bookings` — in person, by video call or by phone — which checks
+   and saves under a lock (`409` when the slot was just taken). Then `MeetingEmailService` emails the
+   team and the person (each told how the meeting is held), and
    `MeetingCrmNotifier` tells the CRM in the background: a signed `POST {crm}/api/public/meetings`
    for an invited lead or, with `CADENCE_ORGANIZATION_ID`/`CADENCE_CRM_URL`, a walk-in (again on
-   cancellation), else a new lead through the leads webhook. What the CRM acknowledged is stored
+   cancellation), with its `meetingType`, else a new lead through the leads webhook. What the CRM acknowledged is stored
    on the booking, and a sweep resends the rest for 7 days, across restarts. Admins set days open,
-   full or closed, the hours and rules, cancel bookings and "Send again" in `/admin/meetings`.
+   full or closed, the hours and rules, whether the waitlist comes first and the ways to meet, cancel
+   bookings and "Send again" in `/admin/meetings`.
 9. **Daily report.** `.github/workflows/activity-daily-report.yml` calls
    `POST /api/activity/daily-report` once a day, which emails an activity summary.
 10. **Monitoring.** `GET /health` reports storage, the meetings CRM sweep (alive, and bookings
@@ -101,7 +111,7 @@ Every record is stored as JSON in Azure Table Storage, one table per kind:
 | --- | --- |
 | `ActivityEvents` | Visitor activity (IP hashed) |
 | `Members` | Member accounts |
-| `Applicants` | Waitlist submitters and referrals |
+| `Applicants` | Waitlist submitters (the website form, added by hand) and referrals |
 | `Admins` | Admin accounts |
 | `PasswordResetTokens` | Hashed, single-use reset tokens |
 | `Newsletters` | Newsletters, their send history and failed recipients |

@@ -310,7 +310,11 @@ public static class EmailTranslations
         string LanguageLabel,
         Func<string, string> FromInvitation,
         string Direct,
-        string Cta
+        string Cta,
+        string KindLabel,
+        Func<string, string, string> KindValue,
+        Func<string, string> KindSubject,
+        string ViaBookingLink
     );
 
     // Internal mail to the club's team: French only.
@@ -331,7 +335,95 @@ public static class EmailTranslations
             ? "Invitation CadenceE (lead lié dans le CRM)"
             : $"Invitation CadenceE — code {code} (lead lié dans le CRM)",
         Direct: "Réservation directe sur le site (transmise au CRM comme nouveau lead)",
-        Cta: "Voir les rendez-vous");
+        Cta: "Voir les rendez-vous",
+        KindLabel: "Format",
+        // What the team has to do for each way of meeting.
+        KindValue: (kind, phone) => kind switch
+        {
+            "video" => "Appel vidéo — lien de l'appel à lui envoyer par e-mail avant le rendez-vous",
+            "phone" => $"Appel téléphonique — à appeler au {phone}",
+            _ => "Au Pavillon 46, en personne",
+        },
+        KindSubject: kind => kind switch { "video" => " (appel vidéo)", "phone" => " (appel téléphonique)", _ => "" },
+        ViaBookingLink: "Lien de réservation du site (liste d'attente ou membre)");
+
+    /// <summary>
+    /// How the meeting is held, in the person's confirmation email. <c>Subject</c>
+    /// is for a video or phone call; in person keeps MeetingConfirmation's.
+    /// </summary>
+    public record MeetingKindStrings(
+        string Label,
+        Func<string, string> Name,
+        Func<string, string, string> Subject,
+        string PhoneLabel,
+        string VideoNote,
+        Func<string, string> PhoneNote
+    );
+
+    public static MeetingKindStrings MeetingKind(string lang) => lang == "en"
+        ? new MeetingKindStrings(
+            Label: "Format",
+            Name: kind => kind switch { "video" => "Video call", "phone" => "Phone call", _ => "In person, at Pavillon 46" },
+            Subject: (kind, when) => kind == "video"
+                ? $"Your video call with Pavillon 46 is confirmed — {when}"
+                : $"Your call with Pavillon 46 is confirmed — {when}",
+            PhoneLabel: "Your number",
+            VideoNote: "We will email you the link to join the video call before the meeting.",
+            PhoneNote: phone => $"We will call you on {phone} at the time you chose.")
+        : new MeetingKindStrings(
+            Label: "Format",
+            Name: kind => kind switch { "video" => "Appel vidéo", "phone" => "Appel téléphonique", _ => "Au Pavillon 46, en personne" },
+            Subject: (kind, when) => kind == "video"
+                ? $"Votre appel vidéo avec le Pavillon 46 est confirmé — {when}"
+                : $"Votre appel avec le Pavillon 46 est confirmé — {when}",
+            PhoneLabel: "Votre numéro",
+            VideoNote: "Nous vous enverrons le lien de l'appel vidéo par e-mail avant le rendez-vous.",
+            PhoneNote: phone => $"Nous vous appellerons au {phone} à l'heure convenue.");
+
+    /// <summary>The personal booking link, sent on request from the booking page.</summary>
+    public record MeetingLinkStrings(
+        string Subject,
+        string Eyebrow,
+        string Heading,
+        Func<string, string> Greeting,
+        string Body,
+        string Cta,
+        Func<int, string> Note,
+        string Contact
+    );
+
+    public static MeetingLinkStrings MeetingLink(string lang) => lang == "en"
+        ? new MeetingLinkStrings(
+            Subject: "Your link to book a meeting — Pavillon 46",
+            Eyebrow: "Private meeting",
+            Heading: "Choose a time to meet us",
+            Greeting: name => string.IsNullOrWhiteSpace(name) ? "Hello," : $"Hello {name},",
+            Body: "Here is your personal link to book a meeting with the Pavillon 46 team, at a time that suits you.",
+            Cta: "Choose a time",
+            Note: days => $"This link is yours alone and stays valid for {days} days. If you did not ask for it, simply ignore this email.",
+            Contact: "Any question? Write to us at")
+        : new MeetingLinkStrings(
+            Subject: "Votre lien pour réserver une rencontre — Pavillon 46",
+            Eyebrow: "Rendez-vous privé",
+            Heading: "Choisissez le moment de notre rencontre",
+            Greeting: name => string.IsNullOrWhiteSpace(name) ? "Bonjour," : $"Bonjour {name},",
+            Body: "Voici votre lien personnel pour réserver une rencontre avec l'équipe du Pavillon 46, au moment qui vous convient.",
+            Cta: "Choisir un moment",
+            Note: days => $"Ce lien vous est personnel et reste valable {days} jours. Si vous ne l'avez pas demandé, ignorez simplement cet e-mail.",
+            Contact: "Une question ? Écrivez-nous à");
+
+    /// <summary>The booking link in the waitlist confirmation, while the waitlist comes first.</summary>
+    public record WaitlistBookingStrings(string Intro, string Cta, Func<int, string> Note);
+
+    public static WaitlistBookingStrings WaitlistBooking(string lang) => lang == "en"
+        ? new WaitlistBookingStrings(
+            Intro: "You can already choose a time to meet the team:",
+            Cta: "Choose a time for your meeting",
+            Note: days => $"This link is yours alone and stays valid for {days} days.")
+        : new WaitlistBookingStrings(
+            Intro: "Vous pouvez dès maintenant choisir le moment de votre rencontre avec l'équipe :",
+            Cta: "Choisir le moment de ma rencontre",
+            Note: days => $"Ce lien vous est personnel et reste valable {days} jours.");
 
     /// <summary>"vendredi 20 novembre 2026" / "Friday 20 November 2026".</summary>
     public static string MeetingDate(DateOnly date, string lang) =>

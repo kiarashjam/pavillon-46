@@ -10,6 +10,8 @@ public interface IApplicantStore
     Task<Applicant?> GetByIdAsync(string id, CancellationToken ct = default);
     Task<List<Applicant>> ListAsync(CancellationToken ct = default);
     Task<List<Applicant>> ListByReferrerAsync(string memberId, CancellationToken ct = default);
+    /// <summary>Every applicant with this email address (any case), newest first.</summary>
+    Task<List<Applicant>> ListByEmailAsync(string email, CancellationToken ct = default);
     Task DeleteAsync(string id, CancellationToken ct = default);
 }
 
@@ -47,6 +49,14 @@ public class ApplicantStore : IApplicantStore
     {
         var all = await ListAsync(ct);
         return all.Where(a => string.Equals(a.ReferrerMemberId, memberId, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    public async Task<List<Applicant>> ListByEmailAsync(string email, CancellationToken ct = default)
+    {
+        var wanted = (email ?? "").Trim();
+        if (wanted.Length == 0) return new();
+        var all = await ListAsync(ct);
+        return all.Where(a => string.Equals((a.Email ?? "").Trim(), wanted, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     public Task DeleteAsync(string id, CancellationToken ct = default) => _inner.DeleteAsync(id, ct);
