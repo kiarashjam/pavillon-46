@@ -358,6 +358,8 @@ public class AdminMembersController : ControllerBase
             var referrer = await ResolveReferrerAsync(body.ReferrerMemberId, body.ReferralCode, ct);
             if (referrer is null && (!string.IsNullOrWhiteSpace(body.ReferrerMemberId) || !string.IsNullOrWhiteSpace(body.ReferralCode)))
                 return BadRequest(new { message = "That referrer could not be found." });
+            // What the previous referrer typed is theirs; another referrer sees the row itself.
+            if (!string.Equals(applicant.ReferrerMemberId, referrer?.Id ?? "", StringComparison.Ordinal)) applicant.AsReferred = null;
             applicant.ReferrerMemberId = referrer?.Id ?? "";
             applicant.ReferrerName = referrer is null ? "" : $"{referrer.FirstName} {referrer.LastName}".Trim();
             applicant.ReferrerEmail = referrer?.Email ?? "";
