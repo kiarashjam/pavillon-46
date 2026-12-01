@@ -59,7 +59,11 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<CadenceReporter>()
 builder.Services.AddSingleton<ICadenceOnboardingService, CadenceOnboardingService>();
 // Members' interests, kept in CadenceE: read and saved while the member waits on
 // the portal page, so a short timeout (the page then offers to try again).
-builder.Services.AddHttpClient(MemberInterestsService.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddHttpClient(MemberInterestsService.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.MaxResponseContentBufferSize = MemberInterestsService.MaxReplyBytes;
+});
 builder.Services.AddSingleton<IMemberInterestsService, MemberInterestsService>();
 // Meeting booking: settings, days and bookings; the invitation-token check;
 // the emails; and the background queue that tells the CRM about each booking.

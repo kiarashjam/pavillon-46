@@ -94,7 +94,9 @@ public sealed class MemberInterestsService : IMemberInterestsService
     private const int MaxFamilies = 40;
     private const int MaxOptions = 300;
     private const int MaxOptionLength = 200;
-    private const int MaxReplyBytes = 256 * 1024;
+
+    /// <summary>The most of an answer the named client buffers (Program.cs); a bigger one fails as unreachable.</summary>
+    public const int MaxReplyBytes = 256 * 1024;
 
     // The signature is over the bytes as sent: camelCase, accents as themselves,
     // and no null identifier (CadenceE takes the first one *sent*).
@@ -300,8 +302,10 @@ public sealed class MemberInterestsService : IMemberInterestsService
             request.Headers.Accept.ParseAdd("application/json");
             request.Headers.Add("X-Cadence-Timestamp", timestamp);
             request.Headers.Add("X-Cadence-Signature-256", MeetingCrmNotifier.Sign(_cadence.OnboardingSecret, timestamp, body));
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-            var text = await ReadCappedAsync(response, ct);
+            // Buffered within the client's timeout and MaxReplyBytes, so a slow or
+            // endless answer fails like an unreachable CadenceE.
+            using var response = await client.SendAsync(request, ct);
+            var text = await response.Content.ReadAsStringAsync(ct);
             var status = (int)response.StatusCode;
             return new Reply(status, text, status is >= 400 and < 500 ? ErrorCodeOf(text) : "");
         }
@@ -315,20 +319,6 @@ public sealed class MemberInterestsService : IMemberInterestsService
             _logger.LogWarning("member.interests.unreachable host={Host} memberId={MemberId} error={Error}", url.Host, member.Id, ex.GetType().Name);
             return new Reply(0, "", "");
         }
-    }
-
-    private static async Task<string> ReadCappedAsync(HttpResponseMessage response, CancellationToken ct)
-    {
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        var buffer = new byte[MaxReplyBytes];
-        var read = 0;
-        while (read < buffer.Length)
-        {
-            var n = await stream.ReadAsync(buffer.AsMemory(read, buffer.Length - read), ct);
-            if (n == 0) break;
-            read += n;
-        }
-        return System.Text.Encoding.UTF8.GetString(buffer, 0, read);
     }
 
     /// <summary>The problem+json <c>errorCode</c>; "" when there is none (a 401 says nothing).</summary>
