@@ -1,15 +1,29 @@
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useLanguage } from '../contexts/LanguageContext'
-import { useTranslations } from '../lib/translations'
+import { useTranslations, type Language } from '../lib/translations'
 import { IMAGE_PATHS } from '../lib/constants'
 import { EASE_OUT } from '../lib/motion'
 
-export default function Header() {
+interface HeaderProps {
+  /** For a page with one address per language (the Press page): the FR/EN
+   *  switch also moves to that language's address, which decides the language. */
+  languagePaths?: Record<Language, string>
+}
+
+export default function Header({ languagePaths }: HeaderProps = {}) {
   const { language, changeLanguage } = useLanguage()
   const location = useLocation()
+  const navigate = useNavigate()
   const isHomePage = location.pathname === '/'
   const tCommon = useTranslations(language, 'common')
+
+  const switchLanguage = (next: Language) => {
+    changeLanguage(next)
+    if (languagePaths && location.pathname !== languagePaths[next]) {
+      navigate({ pathname: languagePaths[next], search: location.search }, { replace: true })
+    }
+  }
 
   return (
     <motion.header
@@ -33,7 +47,7 @@ export default function Header() {
         <div className="language-switcher" role="group" aria-label="Language switcher">
           <button
             className={`lang-button ${language === 'fr' ? 'active' : ''}`}
-            onClick={() => changeLanguage('fr')}
+            onClick={() => switchLanguage('fr')}
             aria-label="Switch to French"
           >
             FR
@@ -41,7 +55,7 @@ export default function Header() {
           <span className="lang-separator">|</span>
           <button
             className={`lang-button ${language === 'en' ? 'active' : ''}`}
-            onClick={() => changeLanguage('en')}
+            onClick={() => switchLanguage('en')}
             aria-label="Switch to English"
           >
             EN

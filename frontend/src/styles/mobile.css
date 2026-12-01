@@ -1307,6 +1307,23 @@
         font-size: 15px;
         line-height: 1.5;
     }
+
+    .thank-you-booking {
+        margin-top: 28px;
+        padding-top: 24px;
+    }
+
+    .thank-you-booking-title {
+        font-size: 21px;
+    }
+
+    .thank-you-booking-body {
+        font-size: 15px;
+    }
+
+    .thank-you-booking-cta {
+        width: 100%;
+    }
     
     /* Footer - Mobile Waitlist/Thank You (match homepage style) */
     .page-footer {
@@ -1358,10 +1375,19 @@
         height: 13px;
     }
 
-    .footer-elle-mention {
+    .footer-press {
         font-size: 10px;
+        gap: 6px;
         color: rgba(255, 255, 255, 0.9);
-        white-space: nowrap;
+    }
+
+    .footer-press-label {
+        padding: 6px 2px;
+        letter-spacing: 0.12em;
+    }
+
+    .footer-press-publication {
+        padding: 6px 2px;
     }
 
     .footer-links-container {
@@ -1752,6 +1778,38 @@
         height: 1.5px;
         margin: 20px auto 0;
     }
+
+    /* Press page */
+    .press-container {
+        margin: 0 16px;
+        width: calc(100% - 32px);
+        padding: 32px 22px;
+        border-radius: 20px;
+        max-height: calc(100vh - 150px);
+        max-height: calc(100dvh - 150px);
+    }
+
+    .press-header {
+        margin-bottom: 26px;
+    }
+
+    .press-heading {
+        font-size: 32px;
+    }
+
+    .press-intro {
+        font-size: 15px;
+    }
+
+    .press-article {
+        padding: 20px 20px 18px;
+        border-radius: 16px;
+    }
+
+    .press-title {
+        font-size: 21px;
+        margin-bottom: 14px;
+    }
 }
 
 /* Small Mobile (320px - 479px) */
@@ -1866,8 +1924,8 @@
         height: 12px;
     }
 
-    .footer-elle-mention {
-        font-size: 9px;
+    .footer-press {
+        font-size: 9.5px;
     }
 
     .invite-lang-switcher {
@@ -2247,7 +2305,7 @@
         padding: 2px 0;
     }
 
-    .footer-elle-mention {
+    .footer-press {
         font-size: 10px;
     }
     
@@ -2330,5 +2388,30 @@
         display: none !important;
         visibility: hidden !important;
         opacity: 0 !important;
+    }
+}
+
+/* The narrowest phones: the footer's Press line may wrap ("Presse" above the
+   publications) and drops its hairline, rather than crowd the legal links. */
+@media (max-width: 359px) {
+    .footer-press {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0 6px;
+        white-space: normal;
+        text-align: right;
+    }
+
+    .footer-press-rule {
+        display: none;
+    }
+
+    .footer-press-list {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+
+    .footer-press-list li {
+        white-space: nowrap;
     }
 }

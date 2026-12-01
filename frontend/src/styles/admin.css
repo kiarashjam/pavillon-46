@@ -944,6 +944,20 @@
 .adash-mtg-tel { text-decoration: none; }
 .adash-mtg-tel:hover { text-decoration: underline; }
 .adash-mtg-rules { display: flex; flex-direction: column; gap: 22px; }
+.adash-mtg-toggle span { font-size: 15px; font-weight: 500; }
+.adash-mtg-toggle-hint { margin: 8px 0 0 28px; max-width: 70ch; }
+.adash-mtg-rules .adash-mtg-warn { margin-top: 12px; }
+.adash-mtg-types { margin: 20px 0 0; padding: 16px 0 0; border: 0; border-top: 1px solid var(--ad-border); display: grid; gap: 10px; }
+.adash-mtg-types legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--ad-text); float: left; width: 100%; }
+.adash-mtg-type-option span { line-height: 1.45; }
+.adash-mtg-type-option input:disabled { cursor: not-allowed; }
+.adash-mtg-type {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--ad-text); white-space: nowrap;
+}
+.adash-mtg-type::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ad-muted); }
+.adash-mtg-type.is-video::before { background: var(--ad-lavender); }
+.adash-mtg-type.is-phone::before { background: var(--ad-coral); }
+.adash-mtg-nowrap { white-space: nowrap; }
 .adash-mtg-week { display: grid; gap: 8px; margin-bottom: 12px; }
 .adash-mtg-weekday {
   display: grid; grid-template-columns: minmax(150px, 1.2fr) minmax(110px, 1fr) auto minmax(110px, 1fr) minmax(90px, 0.8fr);

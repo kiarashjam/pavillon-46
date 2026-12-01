@@ -19,20 +19,22 @@ public class AdminMeetingsController : ControllerBase
     private readonly IMeetingService _meetings;
     private readonly IMeetingStore _store;
     private readonly IMeetingCrmNotifier _crm;
+    private readonly IMeetingLinkTokenService _links;
     private readonly ILogger<AdminMeetingsController> _logger;
 
-    public AdminMeetingsController(IMeetingService meetings, IMeetingStore store, IMeetingCrmNotifier crm, ILogger<AdminMeetingsController> logger)
+    public AdminMeetingsController(IMeetingService meetings, IMeetingStore store, IMeetingCrmNotifier crm, IMeetingLinkTokenService links, ILogger<AdminMeetingsController> logger)
     {
         _meetings = meetings;
         _store = store;
         _crm = crm;
+        _links = links;
         _logger = logger;
     }
 
     private MeetingBookingDto BookingDto(MeetingBooking b) =>
         MeetingBookingDto.From(b, MeetingCalendar.StartsAt(b.Date, b.Time), _crm.Describe(b));
 
-    private static object SettingsDto(MeetingSettings s) => new
+    private object SettingsDto(MeetingSettings s) => new
     {
         timeZone = MeetingCalendar.TimeZoneId,
         slotMinutes = s.SlotMinutes,
@@ -40,6 +42,12 @@ public class AdminMeetingsController : ControllerBase
         minNoticeHours = s.MinNoticeHours,
         horizonDays = s.HorizonDays,
         notifyEmails = s.NotifyEmails,
+        waitlistRequired = s.WaitlistRequired,
+        meetingTypes = s.MeetingTypes,
+        // False when this site cannot sign booking links (no usable secret,
+        // outside Development): with the waitlist first, only CadenceE
+        // invitations could book. Admin-only: /health must not say it.
+        bookingLinksAvailable = _links.IsAvailable,
         updatedAt = string.IsNullOrEmpty(s.UpdatedAt) ? null : s.UpdatedAt,
     };
 
@@ -113,10 +121,24 @@ public class AdminMeetingsController : ControllerBase
                 return BadRequest(Error($"\"{bad}\" is not a valid email address.", "invalid_settings"));
             settings.NotifyEmails = clean;
         }
+        if (body.WaitlistRequired is { } waitlist)
+        {
+            settings.WaitlistRequired = waitlist;
+        }
+        if (body.MeetingTypes is { } kinds)
+        {
+            var clean = kinds.Select(k => (k ?? "").Trim().ToLowerInvariant()).Distinct().ToList();
+            if (clean.Count == 0)
+                return BadRequest(Error("Offer at least one way to meet.", "invalid_settings"));
+            if (clean.FirstOrDefault(k => !MeetingKinds.IsKind(k)) is { } bad)
+                return BadRequest(Error($"\"{bad}\" is not a way to meet: use in_person, video or phone.", "invalid_settings"));
+            settings.MeetingTypes = clean;
+        }
 
         settings.UpdatedAt = DateTime.UtcNow.ToString("o");
         await _store.SaveSettingsAsync(settings, ct);
-        _logger.LogInformation("meetings.settings.saved by={Admin}", HttpContext.GetAdmin()?.MemberId);
+        _logger.LogInformation("meetings.settings.saved waitlist={Waitlist} types={Types} by={Admin}",
+            settings.WaitlistRequired, string.Join(",", settings.MeetingTypes), HttpContext.GetAdmin()?.MemberId);
         return Ok(SettingsDto(await _store.GetSettingsAsync(ct)));
     }
 

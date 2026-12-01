@@ -26,6 +26,7 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
 | `src/lib/api.ts` | **Every** call to the API, as typed functions. |
 | `src/lib/translations.ts` | All French and English copy, plus `OPENING_YEAR`. |
 | `src/lib/motion.ts` | Typed easing curves for framer-motion. |
+| `src/lib/press.ts` | The press articles: the one list behind the Press page and the footers' "Presse / Press" line. |
 | `src/lib/booking.ts` | Pure date, calendar-grid and `.ics` helpers for meetings (Zurich `YYYY-MM-DD` strings, no time-zone drift). |
 | `src/lib/errorReporter.ts` | Reports uncaught errors and unhandled rejections to `POST /api/client-errors`; installed in `main.tsx`. |
 | `src/lib/constants.ts` | App name, default language (`fr`), image paths, shared animation variants. |
@@ -78,7 +79,7 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
   and the `en` objects — TypeScript fails the build if one is missing. Read
   them with `useTranslations(language, '<section>')` and `useLanguage()`.
 - Sections: `common`, `home`, `waitlist`, `login`, `dashboard`, `thankYou`,
-  `booking`, `privacy`, `legal`. Member-portal strings go in `dashboard`.
+  `booking`, `privacy`, `legal`, `press`. Member-portal strings go in `dashboard`.
 - **The admin console is English-only, hard-coded** — except the newsletter
   pages (`AdminNewslettersSection`, `AdminNewsletterEditor`,
   `NewsletterSendConfirmModal`), which are bilingual and take their strings
@@ -98,7 +99,7 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
   | File | Prefixes | Area |
   | --- | --- | --- |
   | `globals.css` | `invite-`, `login-`, `language-`, `activity-` | Base styles, landing page, `:root` palette |
-  | `desktop.css` / `tablet.css` / `mobile.css` | `form-`, `hear-`, `legal-`, `step-`, … | Public pages, by breakpoint (≤1439 / ≤1023 / ≤767 / ≤479 px) |
+  | `desktop.css` / `tablet.css` / `mobile.css` | `form-`, `hear-`, `legal-`, `step-`, `footer-`, `press-`, … | Public pages, by breakpoint (≤1439 / ≤1023 / ≤767 / ≤479 px) |
   | `waitlist-premium.css` | `waitlist-`, `wl-` | Waitlist |
   | `auth.css` | `auth-` | Member sign-in and password pages |
   | `dashboard.css` | `dash-` | Member portal (tokens `--dash-*`) |

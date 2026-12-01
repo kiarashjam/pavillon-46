@@ -3,24 +3,11 @@ import { motion } from 'framer-motion'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useTranslations } from '../lib/translations'
 import { EASE_OUT } from '../lib/motion'
+import FooterPress from './FooterPress'
 
 export default function Footer() {
   const { language } = useLanguage()
   const t = useTranslations(language, 'common')
-
-  const renderElleMention = () => {
-    if (t.asSeenOnElle.includes('ELLE')) {
-      const [before, after] = t.asSeenOnElle.split('ELLE')
-      return (
-        <>
-          {before}
-          <span className="footer-elle-brand">ELLE</span>
-          {after}
-        </>
-      )
-    }
-    return t.asSeenOnElle
-  }
 
   return (
     <motion.footer
@@ -71,14 +58,7 @@ export default function Footer() {
         </div>
 
         <div className="footer-right-content">
-          <a
-            href="https://elle.ch/151015/lifestyle/pavillon-46-le-gout-des-instants-partages"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="footer-elle-mention"
-          >
-            {renderElleMention()}
-          </a>
+          <FooterPress />
         </div>
       </div>
     </motion.footer>

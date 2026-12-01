@@ -21,7 +21,7 @@ Monitoring.
 | Path | What lives there |
 | --- | --- |
 | `Program.cs` | Service registration, middleware order, CORS, `MapLegacyEnvVars` (env var → config), admin seeding at boot. |
-| `Controllers/` | One controller per area: `Auth` (member sign-in and password reset), `Members` (member portal), `AdminAuth`, `AdminMembers` (members and waitlist applicants), `AdminAdmins`, `AdminNewsletters`, `Newsletters` (public unsubscribe), `Activity`, `Verification` (SMS), `Email` (waitlist submission), `Meetings` (public booking), `AdminMeetings`. |
+| `Controllers/` | One controller per area: `Auth` (member sign-in and password reset), `Members` (member portal), `MemberInterests` (the portal's interests, kept in CadenceE), `AdminAuth`, `AdminMembers` (members and waitlist applicants), `AdminAdmins`, `AdminNewsletters`, `Newsletters` (public unsubscribe), `Activity`, `Verification` (SMS), `Email` (waitlist submission), `Meetings` (public booking), `AdminMeetings`. |
 | `Services/` | Stores, email, SMS, AI drafting, newsletter rendering and sending. |
 | `Security/` | `TokenService`, the `[MemberAuthorize]` / `[AdminAuthorize]` filters, `PasswordHasher`, `ResetTokenGenerator`. |
 | `Models/` | DTOs and records (`Dtos.cs`, `MemberModels.cs`, `NewsletterModels.cs`), `Options.cs` (all settings), `SiteFacts.cs`. |
@@ -97,7 +97,10 @@ Monitoring.
   in clear. The one exception is the generated seed-admin password, logged
   in Development only.
 - **Account existence.** Member forgot-password returns `200 { ok: true }`
-  for any address and pads its response time on both paths — keep both.
+  for any address and pads its response time on both paths — keep both. So
+  does the meeting booking-link request (`MeetingsController`), for waitlist
+  applicants and members alike; it answers at a set time, whatever the lookup
+  and the email take.
   Admin forgot-password currently reveals whether an email is an admin
   (`errorType: "not_admin"`); that is an open decision for the owner (root
   `AGENTS.md`, open work). Don't extend it to members, and don't remove it

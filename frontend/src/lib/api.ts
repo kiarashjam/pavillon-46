@@ -51,6 +51,15 @@ export async function verifyCode(countryCode: string, phoneNumber: string, code:
   })
 }
 
+/** The parts of a successful waitlist submission the page uses. */
+export interface WaitlistSubmitResult {
+  /** Only while the meeting settings ask for the waitlist first: this
+   *  applicant's personal booking link token (`/rendez-vous?link=…`). */
+  booking?: { link: string }
+}
+
+/** Resolves the raw response: `ok` with a {@link WaitlistSubmitResult} body,
+ *  or 429 `rate_limited`, 500 when an email could not be sent. */
 export async function submitWaitlist(body: WaitlistSubmitBody) {
   return fetch(apiUrl('/api/send-email'), {
     method: 'POST',
@@ -427,6 +436,44 @@ export async function memberOptOutNewsletters(token: string): Promise<void> {
   return emptyRequest('/api/members/newsletters/opt-out', {
     method: 'POST',
     headers: bearer(token),
+  })
+}
+
+/** One family of the club's interest catalogue. Names and options come from
+ *  CadenceE as the club typed them (English today), so they are shown as-is. */
+export interface InterestFamilyDto {
+  name: string
+  options: string[]
+}
+
+/** The member's interests page. `available` is false while CadenceE is not
+ *  set up for the site, or the club has no interests to choose from yet; the
+ *  lists are then empty. */
+export interface MemberInterestsDto {
+  available: boolean
+  families: InterestFamilyDto[]
+  otherOptions: string[]
+  selected: string[]
+}
+
+/** Rejects with `ApiError` and `errorType` `member_not_found` (404),
+ *  `member_ambiguous` (409), `crm_unavailable` (503) or `rate_limited` (429). */
+export async function getMyInterests(token: string): Promise<MemberInterestsDto> {
+  return jsonRequest<MemberInterestsDto>('/api/members/me/interests', { headers: bearer(token) })
+}
+
+/** Replaces the member's interests. `result` is `unchanged` when CadenceE
+ *  already had exactly these. Rejects with the errorTypes above, plus
+ *  `not_available` (404), `unknown_option` (400: the catalogue changed),
+ *  `interests_required` (400), `conflict` (409) and `invalid_interests` (400). */
+export async function saveMyInterests(
+  token: string,
+  interests: string[],
+): Promise<{ result: 'updated' | 'unchanged'; interests: string[] }> {
+  return jsonRequest<{ result: 'updated' | 'unchanged'; interests: string[] }>('/api/members/me/interests', {
+    method: 'PUT',
+    headers: bearer(token),
+    body: JSON.stringify({ interests }),
   })
 }
 
@@ -933,6 +980,9 @@ export async function adminDraftNewsletterWithAi(
 
 export type MeetingDayStatus = 'open' | 'full' | 'closed'
 
+/** How a meeting is held. The same strings go to CadenceE. */
+export type MeetingType = 'in_person' | 'video' | 'phone'
+
 export interface MeetingAvailabilityDay {
   date: string
   status: MeetingDayStatus
@@ -947,9 +997,15 @@ export interface MeetingAvailabilityDto {
   today: string
   /** The last bookable day (today + the booking horizon). */
   lastDate: string
+  /** "Ask people to join the waitlist before they book": without a valid
+   *  invitation or booking link, show the waitlist instead of the calendar. */
+  waitlistRequired: boolean
+  /** The ways to meet on offer, in display order; never empty. */
+  meetingTypes: MeetingType[]
   days: MeetingAvailabilityDay[]
 }
 
+/** A CadenceE invitation (`?invite=`) or this site's booking link (`?link=`), checked. */
 export interface MeetingInviteDto {
   valid: boolean
   firstName?: string
@@ -967,8 +1023,11 @@ export interface MeetingBookingBody {
   phone: string
   message: string
   language: 'fr' | 'en'
+  meetingType: MeetingType
   /** The `?invite=` token from a CadenceE invitation, when there is one. */
   invite?: string
+  /** The `?link=` token from this site's booking link, when there is one. */
+  link?: string
 }
 
 export interface MeetingBookingResponse {
@@ -978,6 +1037,7 @@ export interface MeetingBookingResponse {
   durationMinutes: number
   /** ISO 8601 with the Zurich offset, e.g. "2026-11-20T10:00:00+01:00". */
   startsAt: string
+  meetingType: MeetingType
 }
 
 /** At most 92 days per call (`errorType: "invalid_range"` beyond). */
@@ -992,9 +1052,26 @@ export async function getMeetingInvite(token: string): Promise<MeetingInviteDto>
   return jsonRequest<MeetingInviteDto>(`/api/meetings/invite?${search.toString()}`, {})
 }
 
+/** Always resolves `{ valid: false }` for a forged, expired or unknown link. */
+export async function getMeetingBookingLink(token: string): Promise<MeetingInviteDto> {
+  const search = new URLSearchParams({ token })
+  return jsonRequest<MeetingInviteDto>(`/api/meetings/booking-link?${search.toString()}`, {})
+}
+
+/** "Already on the waitlist? Get your booking link." Resolves `{ ok: true }`
+ *  for any well-formed address, known or not; rejects with 400
+ *  `invalid_email` or 429 `rate_limited`. */
+export async function requestMeetingBookingLink(email: string, language: 'fr' | 'en'): Promise<{ ok: boolean }> {
+  return jsonRequest<{ ok: boolean }>('/api/meetings/booking-link', {
+    method: 'POST',
+    body: JSON.stringify({ email, language }),
+  })
+}
+
 /** Rejects with {@link ApiError}: 409 `slot_unavailable` when the time was
  *  just taken (or is no longer bookable), 400 `invalid_booking` with the
- *  message for a field, 429 `rate_limited`. */
+ *  message for a field, 403 `waitlist_required` when the waitlist comes first
+ *  and neither an invitation nor a booking link was valid, 429 `rate_limited`. */
 export async function bookMeeting(body: MeetingBookingBody): Promise<MeetingBookingResponse> {
   return jsonRequest<MeetingBookingResponse>('/api/meetings/bookings', {
     method: 'POST',
@@ -1017,11 +1094,21 @@ export interface MeetingSettingsDto {
   minNoticeHours: number
   horizonDays: number
   notifyEmails: string[]
+  /** "Ask people to join the waitlist before they book". */
+  waitlistRequired: boolean
+  /** The ways to meet the booking page offers; at least one. */
+  meetingTypes: MeetingType[]
+  /** False when the server cannot sign booking links (no secret set): with
+   *  the waitlist first, only CadenceE invitations could book. Read-only. */
+  bookingLinksAvailable: boolean
   updatedAt?: string
 }
 
 export type UpdateMeetingSettingsBody = Partial<
-  Pick<MeetingSettingsDto, 'slotMinutes' | 'weekdays' | 'minNoticeHours' | 'horizonDays' | 'notifyEmails'>
+  Pick<
+    MeetingSettingsDto,
+    'slotMinutes' | 'weekdays' | 'minNoticeHours' | 'horizonDays' | 'notifyEmails' | 'waitlistRequired' | 'meetingTypes'
+  >
 >
 
 export interface AdminMeetingDayDto {
@@ -1059,6 +1146,9 @@ export interface MeetingBookingDto {
   phone: string
   message: string
   language: 'fr' | 'en'
+  meetingType: MeetingType
+  /** Booked with a booking link this site emailed (a waitlist applicant or a member). */
+  viaBookingLink: boolean
   crmLeadId: string
   crmOrganizationId: string
   code: string

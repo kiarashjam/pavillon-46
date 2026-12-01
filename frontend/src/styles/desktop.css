@@ -1118,44 +1118,79 @@
     height: 16px;
 }
 
-.footer-elle-mention {
-    font-family: var(--font-jost), 'Jost', sans-serif;
-    font-size: 14px;
-    color: #FFFFFF;
-    text-decoration: none;
-    text-underline-offset: 3px;
-    text-decoration-thickness: 1.2px;
-    text-decoration-color: rgba(255, 255, 255, 0.75);
-    letter-spacing: 0.01em;
+/* "Presse / Press": a link to the Press page, a hairline, then each
+   publication's name linking to its article (components/FooterPress.tsx). */
+.footer-press {
     display: inline-flex;
     align-items: center;
-    padding: 4px 8px;
+    gap: 10px;
+    font-family: var(--font-jost), 'Jost', sans-serif;
+    font-size: 14px;
+    color: white;
+    white-space: nowrap;
+}
+
+.footer-press-label,
+.footer-press-publication {
+    color: inherit;
     border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    transition: background-color 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94), text-decoration-color 0.3s ease;
 }
 
-.footer-elle-mention:hover {
-    opacity: 1;
-    background: rgba(255, 255, 255, 0.1);
-    text-decoration-color: #FFFFFF;
+.footer-press-label {
+    font-size: 0.86em;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    text-decoration: none;
+    padding: 4px 6px;
 }
 
-.footer-elle-mention:focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.75);
-    outline-offset: 2px;
+.footer-press-rule {
+    width: 1px;
+    height: 1.1em;
+    background: rgba(255, 255, 255, 0.55);
 }
 
-.footer-elle-brand {
-    margin-left: 4px;
+.footer-press-list {
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.footer-press-list li + li::before {
+    content: '·';
+    margin: 0 6px;
+    opacity: 0.7;
+}
+
+.footer-press-publication {
+    letter-spacing: 0.03em;
     text-decoration: underline;
     text-underline-offset: 3px;
     text-decoration-thickness: 1.2px;
     text-decoration-color: rgba(255, 255, 255, 0.75);
+    padding: 4px 4px;
 }
 
-.footer-elle-mention:hover .footer-elle-brand {
-    text-decoration-color: #FFFFFF;
+.footer-press-label:hover,
+.footer-press-publication:hover {
+    background: rgba(255, 255, 255, 0.1);
+    text-decoration-color: white;
+}
+
+.footer-press-label:focus-visible,
+.footer-press-publication:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.75);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .footer-press-label,
+    .footer-press-publication {
+        transition: none;
+    }
 }
 
 .footer-links-container {
@@ -1258,6 +1293,71 @@
     color: #999999;
     line-height: 1.5;
     margin: 0;
+}
+
+/* The offer to choose a meeting time, while meetings ask for the waitlist first */
+.thank-you-booking {
+    margin-top: 36px;
+    padding-top: 30px;
+    border-top: 1px solid color-mix(in srgb, var(--color-green) 14%, transparent);
+}
+
+.thank-you-booking-title {
+    font-family: var(--font-jost), 'Jost', sans-serif;
+    font-size: 24px;
+    font-weight: 400;
+    color: var(--color-green);
+    margin: 0 0 10px;
+    line-height: 1.3;
+}
+
+.thank-you-booking-body {
+    font-family: var(--font-jost), 'Jost', sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    color: color-mix(in srgb, var(--color-green) 62%, gray);
+    margin: 0 0 22px;
+}
+
+.thank-you-booking-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 50px;
+    padding: 0 28px;
+    border-radius: 999px;
+    background: var(--color-green);
+    color: var(--color-cream);
+    font-family: var(--font-jost), 'Jost', sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    text-decoration: none;
+    box-shadow: 0 14px 30px -14px color-mix(in srgb, var(--color-green) 85%, transparent);
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.thank-you-booking-cta:hover {
+    background: color-mix(in srgb, var(--color-green) 86%, black);
+    transform: translateY(-1px);
+}
+
+.thank-you-booking-cta:focus-visible {
+    outline: 2px solid var(--color-coral);
+    outline-offset: 3px;
+}
+
+.thank-you-booking-note {
+    font-family: var(--font-jost), 'Jost', sans-serif;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--color-green) 35%, gray);
+    margin: 16px 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .thank-you-booking-cta { transition: none; }
+    .thank-you-booking-cta:hover { transform: none; }
 }
 
 /* ============================================
@@ -1499,6 +1599,182 @@
 .legal-privacy-link:hover {
     color: #6B3410;
     text-decoration: underline;
+}
+
+/* ============================================
+   PRESS PAGE (/presse, /en/press — pages/Press.tsx)
+   ============================================ */
+
+.press-container {
+    background: rgba(252, 248, 247, 0.72);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-radius: 24px;
+    border: 1px solid rgba(200, 168, 130, 0.3);
+    padding: 56px 64px;
+    max-width: 760px;
+    width: 100%;
+    box-shadow:
+        0 20px 60px rgba(0, 0, 0, 0.12),
+        0 8px 24px rgba(0, 0, 0, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    font-family: var(--font-jost), 'Jost', sans-serif;
+    /* The shared footer sits at the bottom of the first screen, so a long
+       list scrolls inside the card, as on the legal pages. */
+    max-height: calc(100vh - 190px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.press-header {
+    margin-bottom: 36px;
+}
+
+.press-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 14px;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--color-green);
+}
+
+.press-eyebrow::before {
+    content: '';
+    width: 28px;
+    height: 1px;
+    background: var(--color-coral);
+}
+
+.press-heading {
+    margin: 0 0 10px;
+    font-size: 44px;
+    font-weight: 400;
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+    color: var(--color-green);
+}
+
+.press-intro {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.6;
+    color: rgba(29, 43, 36, 0.72);
+}
+
+.press-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.press-article {
+    position: relative;
+    padding: 26px 28px 24px;
+    background: rgba(255, 255, 255, 0.62);
+    border: 1px solid rgba(38, 86, 64, 0.12);
+    border-left: 3px solid var(--color-coral);
+    border-radius: 18px;
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease, background-color 0.3s ease;
+}
+
+.press-article:hover,
+.press-article:focus-within {
+    transform: translateY(-2px);
+    background: rgba(255, 255, 255, 0.86);
+    box-shadow: 0 14px 32px rgba(20, 49, 38, 0.12);
+}
+
+.press-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: rgba(29, 43, 36, 0.62);
+}
+
+.press-publication {
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-green);
+}
+
+.press-language {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(224, 191, 252, 0.4);
+    color: var(--color-green);
+    font-size: 12px;
+}
+
+.press-title {
+    margin: 0 0 16px;
+    font-size: 26px;
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--color-green);
+}
+
+.press-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.press-link:focus-visible {
+    outline: 2px solid var(--color-green);
+    outline-offset: 4px;
+    border-radius: 4px;
+}
+
+/* Stretched over the card, so the whole card opens the article. */
+.press-hit {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+
+.press-read {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--color-green);
+    border-bottom: 1px solid var(--color-coral);
+    padding-bottom: 2px;
+}
+
+.press-read svg {
+    width: 15px;
+    height: 15px;
+    transition: transform 0.3s ease;
+}
+
+.press-article:hover .press-read svg {
+    transform: translate(2px, -2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .press-article,
+    .press-read svg {
+        transition: none;
+    }
+
+    .press-article:hover,
+    .press-article:focus-within,
+    .press-article:hover .press-read svg {
+        transform: none;
+    }
 }
 
 /* Additional responsive utilities */

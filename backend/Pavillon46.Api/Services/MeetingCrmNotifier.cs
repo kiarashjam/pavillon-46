@@ -425,8 +425,8 @@ public sealed class MeetingCrmNotifier : BackgroundService, IMeetingCrmNotifier
 
     /// <summary>
     /// The exact body posted to the CRM. From an invitation: its organisation,
-    /// lead and code. A walk-in: <paramref name="walkInOrganizationId"/>, and no
-    /// lead id or code (null).
+    /// lead and code. A walk-in (a booking link included): <paramref name="walkInOrganizationId"/>,
+    /// and no lead id or code (null). <c>meetingType</c> says how it is held.
     /// </summary>
     internal static byte[] MeetingBody(MeetingBooking b, string? walkInOrganizationId = null) => JsonSerializer.SerializeToUtf8Bytes(new
     {
@@ -442,6 +442,8 @@ public sealed class MeetingCrmNotifier : BackgroundService, IMeetingCrmNotifier
         startsAt = MeetingCalendar.StartsAt(b.Date, b.Time),
         durationMinutes = b.DurationMinutes,
         language = b.Language,
+        // "in_person" | "video" | "phone", exactly as CadenceE takes them.
+        meetingType = MeetingKinds.Of(b.MeetingType),
         status = b.IsBooked() ? "booked" : "cancelled",
     }, Json);
 

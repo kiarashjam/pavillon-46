@@ -30,9 +30,12 @@ import MyReferrals from './pages/dashboard/MyReferrals'
 import Profile from './pages/dashboard/Profile'
 import Newsletters from './pages/dashboard/Newsletters'
 
-// Loaded on demand: most visitors never open the booking page or the admin
-// Meetings section, so their code stays out of the main bundle.
+// Loaded on demand: most visitors never open the booking page, the press page,
+// a member's interests or the admin Meetings section, so their code stays out
+// of the main bundle.
 const Booking = lazy(() => import('./pages/Booking'))
+const Press = lazy(() => import('./pages/Press'))
+const Interests = lazy(() => import('./pages/dashboard/Interests'))
 const AdminMeetingsSection = lazy(() => import('./pages/admin/AdminMeetingsSection'))
 
 export default function App() {
@@ -51,6 +54,8 @@ export default function App() {
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/legal" element={<LegalOrPrivacy section="legal" />} />
             <Route path="/privacy" element={<LegalOrPrivacy section="privacy" />} />
+            <Route path="/presse" element={<Suspense fallback={null}><Press lang="fr" /></Suspense>} />
+            <Route path="/en/press" element={<Suspense fallback={null}><Press lang="en" /></Suspense>} />
             <Route path="/rendez-vous" element={<Suspense fallback={null}><Booking lang="fr" /></Suspense>} />
             <Route path="/en/meeting" element={<Suspense fallback={null}><Booking lang="en" /></Suspense>} />
 
@@ -81,6 +86,7 @@ export default function App() {
               <Route path="referral" element={<Referral />} />
               <Route path="referrals" element={<MyReferrals />} />
               <Route path="newsletters" element={<Newsletters />} />
+              <Route path="interests" element={<Suspense fallback={null}><Interests /></Suspense>} />
               <Route path="profile" element={<Profile />} />
             </Route>
           </Routes>

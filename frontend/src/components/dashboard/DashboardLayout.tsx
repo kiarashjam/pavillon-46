@@ -37,6 +37,11 @@ const icons = {
       <path d="M3.5 9.5h17M8 3v4M16 3v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   ),
+  interests: (p: IconProps) => (
+    <svg viewBox="0 0 24 24" fill="none" className={p.className} aria-hidden="true">
+      <path d="M12 3.5l2.3 5.2 5.7.5-4.3 3.8 1.3 5.6L12 15.7l-5 2.9 1.3-5.6L4 9.2l5.7-.5L12 3.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  ),
   newsletter: (p: IconProps) => (
     <svg viewBox="0 0 24 24" fill="none" className={p.className} aria-hidden="true">
       <path d="M4 6h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4V6Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
@@ -94,6 +99,7 @@ export default function DashboardLayout() {
     { to: '/dashboard/newsletters', label: t.navNewsletters, icon: icons.newsletter, end: false },
     { to: '/dashboard/referral', label: t.navReferral, icon: icons.referral, end: false },
     { to: '/dashboard/referrals', label: t.navReferrals, icon: icons.referrals, end: false },
+    { to: '/dashboard/interests', label: t.navInterests, icon: icons.interests, end: false },
     { to: '/dashboard/profile', label: t.navProfile, icon: icons.profile, end: false },
   ]
 

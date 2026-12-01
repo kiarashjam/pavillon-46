@@ -30,8 +30,9 @@ Three product areas:
 
 - **Public site** — landing page, a 3-step waitlist (details; how you heard of
   us; mobile number + SMS code), meeting booking (`/rendez-vous`, `/en/meeting`),
-  legal and privacy pages.
-- **Member portal** (`/dashboard`) — profile, referrals, newsletters.
+  the press page (`/presse`, `/en/press`), legal and privacy pages.
+- **Member portal** (`/dashboard`) — profile, referrals, newsletters, and
+  interests (kept in CadenceE).
 - **Admin console** (`/admin`) — people (admins, members, waitlist
   submitters), visitor analytics, meetings (which days are open, the hours,
   the bookings), and newsletters: write or AI-draft them,
@@ -131,13 +132,15 @@ the code locations.
 
 1. **Member flows never reveal whether an account exists.**
    `POST /api/auth/forgot-password` always answers `200 {ok:true}` and pads its
-   response time. Keep it that way. (The *admin* forgot-password currently does
+   response time. Keep it that way. The waitlist is as private:
+   `POST /api/meetings/booking-link` answers the same, at the same pace, for any
+   address. (The *admin* forgot-password currently does
    reveal it — an open product decision, listed under open work. Don't copy
    that pattern anywhere.)
 2. **Secrets fail closed.** A missing secret, or one still set to its repo
    default, must disable the feature in production — never fall back to a
    value that is public in this repository. The newsletter unsubscribe secret
-   does this. **The session-token secret does not yet** — open work item 1.
+   and the meeting booking-link secret do this. **The session-token secret does not yet** — open work item 1.
 3. **Sessions follow the password.** Tokens carry the account's
    `PasswordVersion`; a password change invalidates every older token.
    Self-service changes return a fresh session.

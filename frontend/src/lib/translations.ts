@@ -33,7 +33,8 @@ export interface CommonTranslations {
   goBack: string
   haveCode: string
   alreadyMember: string
-  asSeenOnElle: string
+  press: string
+  opensInNewTab: string
   memberPortal: string
   byInvitation: string
   backToLogin: string
@@ -415,6 +416,45 @@ export interface DashboardTranslations {
   newslettersRetry: string
   newslettersListLabel: string
   newslettersPublishedOn: string
+  // My interests (member page)
+  navInterests: string
+  interestsPageTitle: string
+  interestsEyebrow: string
+  interestsTitle: string
+  interestsWhy: string
+  interestsHint: string
+  interestsOtherFamily: string
+  interestsSelectedNone: string
+  interestsSelectedOne: string
+  interestsSelectedMany: string
+  interestsUnsaved: string
+  interestsSave: string
+  interestsSaving: string
+  interestsSaved: string
+  interestsUnchanged: string
+  interestsLoadError: string
+  interestsSaveError: string
+  interestsRateLimited: string
+  interestsRequired: string
+  interestsCatalogueChanged: string
+  interestsReload: string
+  interestsRetry: string
+  interestsComingSoonTitle: string
+  interestsComingSoonText: string
+  interestsContactTitle: string
+  interestsContactText: string
+}
+
+export interface PressTranslations {
+  title: string
+  description: string
+  eyebrow: string
+  heading: string
+  intro: string
+  listLabel: string
+  readArticle: string
+  inFrench: string
+  inEnglish: string
 }
 
 export interface ThankYouTranslations {
@@ -423,6 +463,10 @@ export interface ThankYouTranslations {
   heading: string
   message1: string
   message2: string
+  bookHeading: string
+  bookBody: string
+  bookCta: string
+  bookNote: string
 }
 
 export interface LegalOrPrivacyTranslations {
@@ -525,6 +569,36 @@ export interface BookingTranslations {
   contactLine: string
   icsTitle: string
   icsDescription: string
+  meetingTypeLegend: string
+  typeInPerson: string
+  typeInPersonHint: string
+  typeVideo: string
+  typeVideoHint: string
+  typePhone: string
+  typePhoneHint: string
+  formatLabel: string
+  videoValue: string
+  phoneValue: string
+  phoneHintCall: string
+  icsTitleVideo: string
+  icsTitlePhone: string
+  icsLocationVideo: string
+  icsLocationPhone: string
+  lockedHintLink: string
+  linkInvalidOpen: string
+  waitlistLede: string
+  waitlistEyebrow: string
+  waitlistHeading: string
+  waitlistBody: string
+  waitlistJoin: string
+  waitlistAlready: string
+  waitlistAlreadyBody: string
+  waitlistSend: string
+  waitlistSending: string
+  waitlistSent: string
+  waitlistSendAgain: string
+  waitlistErrGeneric: string
+  linkInvalid: string
 }
 
 export interface Translations {
@@ -537,6 +611,7 @@ export interface Translations {
   booking: BookingTranslations
   privacy: LegalOrPrivacyTranslations
   legal: LegalOrPrivacyTranslations
+  press: PressTranslations
 }
 
 export const translations: Record<Language, Translations> = {
@@ -547,7 +622,8 @@ export const translations: Record<Language, Translations> = {
       goBack: '← Retour',
       haveCode: "J'ai un code",
       alreadyMember: 'Déjà membre ?',
-      asSeenOnElle: 'Vu dans ELLE',
+      press: 'Presse',
+      opensInNewTab: "s'ouvre dans un nouvel onglet",
       memberPortal: 'Espace membre',
       byInvitation: 'Sur invitation',
       backToLogin: 'Retour à la connexion',
@@ -898,6 +974,36 @@ export const translations: Record<Language, Translations> = {
       newslettersRetry: 'Réessayer',
       newslettersListLabel: 'Liste des infolettres',
       newslettersPublishedOn: 'Publiée le {date}',
+      navInterests: "Mes centres d'intérêt",
+      interestsPageTitle: "Mes centres d'intérêt — Pavillon 46",
+      interestsEyebrow: 'Vos passions',
+      interestsTitle: "Mes centres d'intérêt",
+      interestsWhy:
+        "Le club s'en inspire pour vous convier à ce que vous aimez, et pour réunir les membres qui partagent les mêmes passions.",
+      interestsHint: 'Choisissez-en autant que vous le souhaitez ; vous pourrez les changer à tout moment.',
+      interestsOtherFamily: 'Autres',
+      interestsSelectedNone: 'Aucun choix pour le moment',
+      interestsSelectedOne: "1 centre d'intérêt choisi",
+      interestsSelectedMany: "{count} centres d'intérêt choisis",
+      interestsUnsaved: 'Modifications non enregistrées',
+      interestsSave: 'Enregistrer mes choix',
+      interestsSaving: 'Enregistrement…',
+      interestsSaved: "Vos centres d'intérêt sont enregistrés.",
+      interestsUnchanged: "Vos centres d'intérêt étaient déjà à jour.",
+      interestsLoadError: "Vos centres d'intérêt ne sont pas accessibles pour le moment. Réessayez dans un instant.",
+      interestsSaveError: "L'enregistrement n'a pas abouti. Réessayez dans un instant.",
+      interestsRateLimited: "Un instant, s'il vous plaît : réessayez dans une minute.",
+      interestsRequired: "Choisissez au moins un centre d'intérêt.",
+      interestsCatalogueChanged:
+        "La liste des centres d'intérêt vient d'être mise à jour. Rechargez-la pour retrouver vos choix.",
+      interestsReload: 'Recharger la liste',
+      interestsRetry: 'Réessayer',
+      interestsComingSoonTitle: 'Bientôt disponible',
+      interestsComingSoonText:
+        'Vous pourrez bientôt choisir ici ce que vous aimez, pour que le club vous convie aux moments qui vous ressemblent.',
+      interestsContactTitle: 'Un petit détail à régler',
+      interestsContactText:
+        "Nous n'arrivons pas encore à relier votre compte à votre fiche de membre. Écrivez-nous, nous arrangerons cela rapidement :",
     },
     thankYou: {
       title: 'Merci - Pavillon 46',
@@ -905,6 +1011,10 @@ export const translations: Record<Language, Translations> = {
       heading: 'Merci pour votre demande',
       message1: 'Vous recevrez un e-mail de confirmation.',
       message2: 'Nous vous contacterons sous peu.',
+      bookHeading: 'Et si nous nous rencontrions ?',
+      bookBody: "Vous pouvez dès maintenant choisir le moment de votre rencontre avec l'équipe.",
+      bookCta: 'Choisir le moment de ma rencontre',
+      bookNote: "Votre lien personnel vous attend aussi dans l'e-mail de confirmation.",
     },
     booking: {
       title: 'Réservez votre rencontre — Pavillon 46',
@@ -978,6 +1088,36 @@ export const translations: Record<Language, Translations> = {
       contactLine: 'Un empêchement ? Écrivez-nous à',
       icsTitle: 'Rencontre au Pavillon 46',
       icsDescription: "Votre rendez-vous avec l'équipe du Pavillon 46. Une question ? info@pavillon46.ch",
+      meetingTypeLegend: 'Comment souhaitez-vous nous rencontrer ?',
+      typeInPerson: 'Au Pavillon 46',
+      typeInPersonHint: 'En personne, à La Croix-sur-Lutry',
+      typeVideo: 'Appel vidéo',
+      typeVideoHint: 'Nous vous envoyons le lien par e-mail',
+      typePhone: 'Appel téléphonique',
+      typePhoneHint: 'Nous vous appelons',
+      formatLabel: 'Format',
+      videoValue: 'Appel vidéo · le lien vous sera envoyé par e-mail avant le rendez-vous',
+      phoneValue: 'Appel téléphonique · nous vous appellerons au {phone}',
+      phoneHintCall: 'Nous vous appellerons à ce numéro.',
+      icsTitleVideo: 'Appel vidéo avec le Pavillon 46',
+      icsTitlePhone: 'Appel avec le Pavillon 46',
+      icsLocationVideo: 'Appel vidéo (lien envoyé par e-mail)',
+      icsLocationPhone: 'Appel téléphonique : nous vous appelons au {phone}',
+      lockedHintLink: 'Repris de votre lien de réservation.',
+      linkInvalidOpen: "Ce lien de réservation n'est plus valable. Vous pouvez tout de même réserver ci-dessous.",
+      waitlistLede: "Une rencontre avec l'équipe, pour les personnes inscrites sur notre liste d'attente.",
+      waitlistEyebrow: "Liste d'attente",
+      waitlistHeading: "Nos rencontres commencent par la liste d'attente",
+      waitlistBody: "Pour préserver l'esprit du club, nous rencontrons d'abord les personnes inscrites sur notre liste d'attente. L'inscription ne prend que quelques minutes, et vous pourrez aussitôt choisir le moment de notre rencontre.",
+      waitlistJoin: "Rejoindre la liste d'attente",
+      waitlistAlready: "Déjà sur la liste d'attente ?",
+      waitlistAlreadyBody: "Indiquez l'adresse e-mail de votre inscription, ou de votre compte membre : nous vous enverrons votre lien personnel pour réserver.",
+      waitlistSend: 'Recevoir mon lien',
+      waitlistSending: 'Envoi…',
+      waitlistSent: "Merci. Si cette adresse figure sur notre liste d'attente, votre lien de réservation arrive dans quelques instants. Pensez à regarder aussi dans vos courriers indésirables.",
+      waitlistSendAgain: 'Utiliser une autre adresse',
+      waitlistErrGeneric: "La demande n'a pas abouti. Réessayez dans un instant.",
+      linkInvalid: "Ce lien de réservation n'est plus valable. Demandez-en un nouveau ci-dessous.",
     },
     privacy: {
       title: 'Politique de confidentialité - Pavillon 46',
@@ -1032,6 +1172,17 @@ export const translations: Record<Language, Translations> = {
       contactEmail: 'contact@pavillon46.ch',
       location: 'La Croix-sur-Lutry, Suisse',
     },
+    press: {
+      title: 'Presse — Pavillon 46',
+      description: 'Les articles consacrés au Pavillon 46.',
+      eyebrow: 'Ils en parlent',
+      heading: 'Presse',
+      intro: 'Ce que la presse écrit sur le Pavillon 46.',
+      listLabel: 'Articles de presse',
+      readArticle: "Lire l'article",
+      inFrench: 'En français',
+      inEnglish: 'En anglais',
+    },
   },
   en: {
     common: {
@@ -1040,7 +1191,8 @@ export const translations: Record<Language, Translations> = {
       goBack: '← Go Back',
       haveCode: 'I have a code',
       alreadyMember: 'Already a member?',
-      asSeenOnElle: 'As seen on ELLE',
+      press: 'Press',
+      opensInNewTab: 'opens in a new tab',
       memberPortal: "Member's Portal",
       byInvitation: 'By invitation',
       backToLogin: 'Back to login',
@@ -1389,6 +1541,35 @@ export const translations: Record<Language, Translations> = {
       newslettersRetry: 'Try again',
       newslettersListLabel: 'Newsletter list',
       newslettersPublishedOn: 'Published on {date}',
+      navInterests: 'My interests',
+      interestsPageTitle: 'My interests — Pavillon 46',
+      interestsEyebrow: 'What you enjoy',
+      interestsTitle: 'My interests',
+      interestsWhy:
+        'The club uses them to invite you to what you enjoy, and to bring together members who share the same passions.',
+      interestsHint: 'Choose as many as you like; you can change them at any time.',
+      interestsOtherFamily: 'Other',
+      interestsSelectedNone: 'Nothing chosen yet',
+      interestsSelectedOne: '1 interest chosen',
+      interestsSelectedMany: '{count} interests chosen',
+      interestsUnsaved: 'Unsaved changes',
+      interestsSave: 'Save my choices',
+      interestsSaving: 'Saving…',
+      interestsSaved: 'Your interests are saved.',
+      interestsUnchanged: 'Your interests were already up to date.',
+      interestsLoadError: "Your interests can't be reached right now. Please try again in a moment.",
+      interestsSaveError: 'Your choices could not be saved. Please try again in a moment.',
+      interestsRateLimited: 'Just a moment, please: try again in a minute.',
+      interestsRequired: 'Please choose at least one interest.',
+      interestsCatalogueChanged: 'The list of interests has just been updated. Reload it to see your choices again.',
+      interestsReload: 'Reload the list',
+      interestsRetry: 'Try again',
+      interestsComingSoonTitle: 'Coming soon',
+      interestsComingSoonText:
+        'You will soon be able to tell us here what you enjoy, so the club can invite you to the moments that suit you.',
+      interestsContactTitle: 'One small thing to sort out',
+      interestsContactText:
+        "We can't link your account to your membership record just yet. Write to us and we'll sort it out quickly:",
     },
     thankYou: {
       title: 'Thank You - Pavillon 46',
@@ -1396,6 +1577,10 @@ export const translations: Record<Language, Translations> = {
       heading: 'Thank you for your inquiry',
       message1: "You'll receive a confirmation email.",
       message2: 'We will contact you shortly.',
+      bookHeading: 'Shall we meet?',
+      bookBody: 'You can already choose a time to meet the team.',
+      bookCta: 'Choose a time for your meeting',
+      bookNote: 'Your personal link is also in your confirmation email.',
     },
     booking: {
       title: 'Book your meeting — Pavillon 46',
@@ -1469,6 +1654,36 @@ export const translations: Record<Language, Translations> = {
       contactLine: 'Something came up? Write to us at',
       icsTitle: 'Meeting at Pavillon 46',
       icsDescription: 'Your meeting with the Pavillon 46 team. Any question? info@pavillon46.ch',
+      meetingTypeLegend: 'How would you like to meet?',
+      typeInPerson: 'At Pavillon 46',
+      typeInPersonHint: 'In person, at La Croix-sur-Lutry',
+      typeVideo: 'Video call',
+      typeVideoHint: 'We email you the link',
+      typePhone: 'Phone call',
+      typePhoneHint: 'We call you',
+      formatLabel: 'Format',
+      videoValue: 'Video call · we will email you the link before the meeting',
+      phoneValue: 'Phone call · we will call you on {phone}',
+      phoneHintCall: 'We will call you on this number.',
+      icsTitleVideo: 'Video call with Pavillon 46',
+      icsTitlePhone: 'Call with Pavillon 46',
+      icsLocationVideo: 'Video call (link sent by email)',
+      icsLocationPhone: 'Phone call: we call you on {phone}',
+      lockedHintLink: 'From your booking link.',
+      linkInvalidOpen: 'This booking link is no longer valid. You can still book below.',
+      waitlistLede: 'A meeting with the team, for the people on our waitlist.',
+      waitlistEyebrow: 'Waitlist',
+      waitlistHeading: 'Our meetings begin with the waitlist',
+      waitlistBody: 'To keep the spirit of the club, we first meet the people on our waitlist. Joining takes only a few minutes, and you can then choose a time to meet us straight away.',
+      waitlistJoin: 'Join the waitlist',
+      waitlistAlready: 'Already on the waitlist?',
+      waitlistAlreadyBody: "Enter the email address you joined with, or your member account's, and we will send you your personal booking link.",
+      waitlistSend: 'Get my booking link',
+      waitlistSending: 'Sending…',
+      waitlistSent: 'Thank you. If this address is on our waitlist, your booking link is on its way. Do check your spam folder too.',
+      waitlistSendAgain: 'Use another address',
+      waitlistErrGeneric: "That didn't go through. Please try again in a moment.",
+      linkInvalid: 'This booking link is no longer valid. Ask for a new one below.',
     },
     privacy: {
       title: 'Privacy Policy - Pavillon 46',
@@ -1522,6 +1737,17 @@ export const translations: Record<Language, Translations> = {
       section9Content: 'For any questions regarding these legal notices, please contact us at:',
       contactEmail: 'contact@pavillon46.ch',
       location: 'La Croix-sur-Lutry, Switzerland',
+    },
+    press: {
+      title: 'Press — Pavillon 46',
+      description: 'Articles about Pavillon 46.',
+      eyebrow: 'In the press',
+      heading: 'Press',
+      intro: 'What the press has written about Pavillon 46.',
+      listLabel: 'Press articles',
+      readArticle: 'Read the article',
+      inFrench: 'In French',
+      inEnglish: 'In English',
     },
   },
 }

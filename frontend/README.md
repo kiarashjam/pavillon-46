@@ -13,13 +13,15 @@ All routes are declared in `src/App.tsx`.
 | --- | --- | --- |
 | `/` | `Home` | Landing page |
 | `/waitlist` | `Waitlist` | 3-step waitlist: details, how you heard of us, mobile number + SMS code (Twilio) |
-| `/thank-you` | `ThankYou` | Confirmation after joining the waitlist |
+| `/thank-you` | `ThankYou` | Confirmation after joining the waitlist. While meetings ask for the waitlist first, it offers "Choose a time for your meeting" with the applicant's booking link (passed in router state by `Waitlist`) |
 | `/login` | `Login` | Member sign-in |
 | `/set-password` | `SetPassword` | Member chooses a password at first sign-in (the portal sends them here) |
 | `/forgot-password` | `ForgotPassword` | Member requests a reset link |
 | `/reset-password` | `ResetPassword` | Member sets a new password from the emailed link. With `&welcome=1` (the CadenceE welcome email) it shows welcome copy for a first password |
-| `/rendez-vous` | `Booking` (`lang="fr"`) | Book a meeting: free days, times, details, confirmation with an `.ics` download. `?invite=` takes a CadenceE invitation token (prefills and locks name and email, shows the code) |
+| `/rendez-vous` | `Booking` (`lang="fr"`) | Book a meeting: free days, times, details (with "How would you like to meet?": at the club, video call or phone call, as the admin settings offer), confirmation with an `.ics` download. `?invite=` takes a CadenceE invitation token (prefills and locks name and email, shows the code); `?link=` takes this site's booking link the same way. While the admin settings ask for the waitlist first, a visitor with neither sees a waitlist screen instead of the calendar: join the waitlist, or have the booking link emailed |
 | `/en/meeting` | `Booking` (`lang="en"`) | The same page in English. The address sets the language; its FR/EN switch moves between the two addresses and keeps the visitor's choice |
+| `/presse` | `Press` (`lang="fr"`) | Press: each article about the club (publication, headline, date when known, its language), opening the article in a new tab. The list is `src/lib/press.ts`, which also feeds the footers' "Presse / Press" line |
+| `/en/press` | `Press` (`lang="en"`) | The same page in English. As with the booking page, the address sets the language and the header's FR/EN switch moves between the two addresses |
 | `/legal` | `LegalOrPrivacy` | Legal notices |
 | `/privacy` | `LegalOrPrivacy` | Privacy policy |
 
@@ -31,6 +33,7 @@ All routes are declared in `src/App.tsx`.
 | `/dashboard/referral` | `Referral` | Refer someone |
 | `/dashboard/referrals` | `MyReferrals` | People the member has referred |
 | `/dashboard/newsletters` | `Newsletters` | Published newsletters; email opt-in / opt-out |
+| `/dashboard/interests` | `Interests` | "My interests": the club's interest catalogue from CadenceE, by family, to tick and save. "Coming soon" while CadenceE is not set up; a note to write to the club when CadenceE cannot match the member |
 | `/dashboard/profile` | `Profile` | Name, contact details and language |
 
 ### Admin sign-in
@@ -53,9 +56,9 @@ All routes are declared in `src/App.tsx`.
 | `/admin/activity` | `AdminActivitySection` | Visitor analytics |
 | `/admin/newsletters` | `AdminNewslettersSection` | Newsletter list |
 | `/admin/newsletters/:id` | `AdminNewsletterEditor` | Write, AI-draft, publish and send a newsletter |
-| `/admin/meetings` | `AdminMeetingsSection` | Meetings: a month calendar (each day open, full or closed in one click), the bookings (cancel; "Send again" for one not yet in CadenceE), weekly hours and booking rules. `?tab=calendar\|bookings\|rules` |
+| `/admin/meetings` | `AdminMeetingsSection` | Meetings: a month calendar (each day open, full or closed in one click), the bookings with how each is held (cancel; "Send again" for one not yet in CadenceE), weekly hours and booking rules, the "Ask people to join the waitlist before they book" switch and the ways to meet on offer. `?tab=calendar\|bookings\|rules` |
 
-`Booking` and `AdminMeetingsSection` are lazy-loaded (`React.lazy` in `App.tsx`).
+`Booking`, `Press`, `Interests` and `AdminMeetingsSection` are lazy-loaded (`React.lazy` in `App.tsx`).
 
 There is no catch-all route: an unknown path renders an empty page.
 

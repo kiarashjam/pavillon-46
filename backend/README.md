@@ -15,7 +15,7 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 | --- | --- | --- | --- |
 | `POST` | `/api/send-verification` | public | Send a Twilio Verify SMS code |
 | `POST` | `/api/verify-code` | public | Check the SMS code |
-| `POST` | `/api/send-email` | public | Waitlist submission → admin notification, applicant confirmation, ACI lead webhook |
+| `POST` | `/api/send-email` | public | Waitlist submission → admin notification, applicant confirmation, ACI lead webhook; the submitter is added to the Applicants store (once per address). 5 per hour per email, 30 per hour per IP (`429 rate_limited`). While meetings ask for the waitlist first, answers `booking: { link }` and the confirmation carries the booking link — see [Waitlist first](#waitlist-first-and-booking-links) |
 | `POST` | `/api/activity/log` | public | Page views and clicks from the activity tracker (rate-limited; IP hashed) |
 | `GET` | `/api/activity/report` | admin or report key | Activity report. Accepts an admin token, or the `x-report-key` header matching `ACTIVITY_REPORT_KEY` |
 | `GET` `POST` | `/api/activity/daily-report` | admin or report key | Email the daily activity summary (called by the cron workflow) |
@@ -39,6 +39,8 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 | `POST` | `/api/members/me/change-password` | member | Change password → returns a fresh session; older tokens stop working |
 | `GET` | `/api/members/me/referrals` | member | The member's referrals |
 | `POST` | `/api/members/me/referrals` | member | Refer someone (creates an applicant) |
+| `GET` | `/api/members/me/interests` | member | The club's interest catalogue and the member's choices, from CadenceE → `{ available, families: [{ name, options }], otherOptions, selected }`. See [Member interests](#member-interests-cadencee) |
+| `PUT` | `/api/members/me/interests` | member | `{ interests: [] }` replaces the member's interests in CadenceE → `{ result: "updated" \| "unchanged", interests }` |
 | `GET` | `/api/members/events?lang=` | member | Announcements: seeded items plus published newsletters, localised |
 | `GET` | `/api/members/newsletters` | member | Published and sent newsletters, newest first, localised |
 | `POST` | `/api/members/newsletters/opt-in` | member | Receive newsletter emails again |
@@ -161,9 +163,11 @@ date is `yyyy-MM-dd` and every time `HH:mm`, wall-clock **Europe/Zurich**.
 | --- | --- | --- | --- |
 | `GET` | `/api/meetings/availability?from=&to=` | public | Free slots per day, at most 92 days per call |
 | `GET` | `/api/meetings/invite?token=` | public | Checks a CadenceE invitation token. 60 per minute per IP |
-| `POST` | `/api/meetings/bookings` | public | Books a slot. 10 per 15 minutes per IP, 5 per hour per email |
-| `GET` | `/api/admin/meetings/settings` | admin | Slot length, weekly hours, notice, horizon, notification addresses |
-| `PUT` | `/api/admin/meetings/settings` | admin | Change any of them (fields left out are kept) |
+| `GET` | `/api/meetings/booking-link?token=` | public | Checks a booking link this site signed → `{ valid, firstName, lastName, email }` or `{ valid: false }`. 60 per minute per IP |
+| `POST` | `/api/meetings/booking-link` | public | "Already on the waitlist? Get your booking link": `{ email, language }` → always `200 { ok: true }` at a set pace; emails the link only to a waitlist applicant or an active member. 3 per 15 minutes per email, 20 per hour per IP (`429 rate_limited`); `400 invalid_email` |
+| `POST` | `/api/meetings/bookings` | public | Books a slot. 10 per 15 minutes per IP, 5 per hour per email. `403 waitlist_required` while the waitlist comes first and there is no valid invitation or booking link |
+| `GET` | `/api/admin/meetings/settings` | admin | Slot length, weekly hours, notice, horizon, notification addresses, waitlist first, ways to meet |
+| `PUT` | `/api/admin/meetings/settings` | admin | Change any of them (fields left out are kept): `slotMinutes`, `weekdays`, `minNoticeHours`, `horizonDays`, `notifyEmails`, `waitlistRequired` (bool), `meetingTypes` (`in_person`/`video`/`phone`, at least one, else `400 invalid_settings`). Both answers also carry the read-only `bookingLinksAvailable` |
 | `GET` | `/api/admin/meetings/days?from=&to=` | admin | Each date as the team set it and as the public sees it, with bookings and free slots |
 | `PUT` | `/api/admin/meetings/days/{date}` | admin | `{ status: "open" \| "full" \| "closed" \| "default" }` for one date |
 | `GET` | `/api/admin/meetings/bookings?from=&to=&status=` | admin | Bookings, upcoming first (soonest at the top), then past ones; `status` is `all` (default), `booked` or `cancelled` |
@@ -184,19 +188,67 @@ fall-back repeats is always its first occurrence, summer time (`+02:00`); `start
 full date and time with its offset.
 
 `GET /api/meetings/availability` answers `{ timeZone: "Europe/Zurich", slotMinutes, today,
-lastDate, days: [ { date, status: "open" | "full" | "closed", slots: ["10:00", …] } ] }` — `slots`
-are the free ones only; `today` and `lastDate` (the last bookable day) are in Zurich.
-`400 invalid_range` for a missing, reversed or longer than 92-day range.
+lastDate, waitlistRequired, meetingTypes: ["in_person", "video", "phone"], days: [ { date, status:
+"open" | "full" | "closed", slots: ["10:00", …] } ] }` — `slots` are the free ones only; `today` and
+`lastDate` (the last bookable day) are in Zurich; `meetingTypes` are the ways to meet on offer, in
+display order. `400 invalid_range` for a missing, reversed or longer than 92-day range.
 
 `POST /api/meetings/bookings` takes `{ date, time, firstName, lastName, email, phone, message,
-language: "fr" | "en", invite }` (`message` and `invite` optional) and answers `200 { id, date, time,
-durationMinutes, startsAt }`, `startsAt` being ISO 8601 with the Zurich offset
+language: "fr" | "en", meetingType: "in_person" | "video" | "phone", invite, link }` (`message`,
+`invite` and `link` optional; `meetingType` left out means in person) and answers `200 { id, date,
+time, durationMinutes, startsAt, meetingType }`, `startsAt` being ISO 8601 with the Zurich offset
 (`2026-11-20T10:00:00+01:00`). `409 slot_unavailable` when the slot is not, or no longer, free
-(checked and saved under one lock); `400 invalid_booking` with `field` for invalid input; `429
-rate_limited`. With a valid invitation the booking is linked to its lead and uses the invitation's
-email address. After it is saved, nothing can fail it: the team (the notification addresses) gets a
-"Nouveau rendez-vous" email, the person a confirmation in their language, and the CRM is told in the
-background (below).
+(checked and saved under one lock); `400 invalid_booking` with `field` for invalid input
+(`meetingType` when it is not one the settings offer); `403 waitlist_required` while the waitlist
+comes first and neither `invite` nor `link` is valid; `429 rate_limited`. The phone number is
+required for every booking, so a phone call always has its number. With a valid invitation the
+booking is linked to its lead and uses the invitation's email address; with a valid booking link it
+uses the link's address (and is marked `viaBookingLink`). After it is saved, nothing can fail it:
+the team (the notification addresses) gets a "Nouveau rendez-vous" email, the person a confirmation
+in their language, and the CRM is told in the background (below). Both emails say how the meeting is
+held: in person, the club's address; by video, that the team emails the link before the meeting (the
+team's email says to send it); by phone, the number the team will call.
+
+**The ways to meet** (`MeetingKinds`): `in_person`, `video`, `phone` — the same strings the page
+sends and CadenceE takes. Bookings from before the choice existed read as `in_person`. The admin
+settings choose which are offered (all three by default, at least one).
+
+#### Waitlist first and booking links
+
+The admin setting "Ask people to join the waitlist before they book" (`waitlistRequired`, off by
+default). Off, anyone may book, as before. On:
+
+- **The page** shows a visitor without a valid CadenceE invitation or booking link a waitlist screen
+  instead of the calendar: "Join the waitlist" (`/waitlist`), or "Already on the waitlist? Get your
+  booking link".
+- **The server** refuses `POST /api/meetings/bookings` without a valid invitation or booking link:
+  `403 waitlist_required`.
+- **Getting a link** (`POST /api/meetings/booking-link`) never reveals whether an address is on the
+  waitlist, the same guarantee as member forgot-password: every well-formed request answers
+  `200 { ok: true }` after the same randomised 600–850 ms (the lookup and the email run on their own,
+  so neither a known address nor a slow SendGrid stretches it), rate-limited per email and per IP.
+  The link is emailed, in the person's preferred language, only to an active member or to an
+  applicant in the Applicants store whose status is not `declined`; log lines carry their id, never
+  the address.
+- **Right after joining the waitlist** (`POST /api/send-email`), the response carries
+  `booking: { link }` and the applicant's confirmation email has a "Choose a time for your meeting"
+  button with the same link; the thank-you page offers it. (The page submits only after the SMS
+  check; the endpoint itself has never re-checked it, and a link only books for the address it
+  names.) Every submission is now recorded in the Applicants store — status `pending`, message
+  "Joined the waitlist on pavillon46.ch." — unless that address is there already, so the link can
+  find it and the team sees it under Submitters.
+
+**The booking link** (`MeetingLinkTokenService`) — `{site}/rendez-vous?link={token}` (or
+`/en/meeting`), the token being `base64url(UTF-8 JSON payload) + "." +
+base64url(HMAC-SHA256(key = UTF-8 bytes of the secret, data = ASCII bytes of
+"p46-meeting-link:v1." + the first part))`. The payload is `{ "v": 1, "e": "<email>", "f": "<first
+name>", "l": "<last name>", "x": <expiry, Unix seconds> }`, valid 30 days, reusable until then. The
+purpose prefix keeps it from passing for a CadenceE invitation, a session token or an unsubscribe
+link. The secret is `MEETINGS_LINK_SECRET`, else `AUTH_TOKEN_SECRET`; **it fails closed** like the
+unsubscribe secret: outside Development, a secret that is empty, a repository default or shorter
+than 32 characters signs and accepts no link and logs `CRITICAL` at startup — then, with the waitlist
+first, only CadenceE invitations can book, and the admin settings say so
+(`bookingLinksAvailable: false`). `/health` does not report it.
 
 **The invitation token** (`MeetingInviteService`) — the CRM emails a lead
 `{bookingPageUrl}?invite={token}`, where `token` is `base64url(UTF-8 JSON payload) + "." +
@@ -214,7 +266,7 @@ CadenceE in the background once it is saved:
 
 - **From a valid invitation** — `POST {u}/api/public/meetings`, `u` being the CRM URL the invitation
   carried.
-- **A walk-in** (no valid invitation), when `CADENCE_ORGANIZATION_ID` and `CADENCE_CRM_URL` are set
+- **A walk-in** (no valid invitation; a booking-link booking is one), when `CADENCE_ORGANIZATION_ID` and `CADENCE_CRM_URL` are set
   — `POST {CADENCE_CRM_URL}/api/public/meetings`, with `organizationId` from the setting and
   `leadId` and `code` null; the CRM finds the lead by email or creates one with source
   "Rendez-vous pavillon46.ch".
@@ -226,8 +278,9 @@ The posts carry `X-Cadence-Timestamp` (Unix seconds) and `X-Cadence-Signature-25
 sha256=<lowercase hex HMAC-SHA256(CADENCE_ONBOARDING_SECRET, "{timestamp}.{raw body}")>` — the
 scheme the CRM uses for its handoffs here — re-signed on every attempt. The body is `{
 "organizationId", "leadId", "code", "bookingId", "firstName", "lastName", "email", "phone",
-"message", "startsAt": "2026-11-20T10:00:00+01:00", "durationMinutes", "language", "status":
-"booked" | "cancelled" }`, always the booking's current status (a booking cancelled before the CRM
+"message", "startsAt": "2026-11-20T10:00:00+01:00", "durationMinutes", "language", "meetingType":
+"in_person" | "video" | "phone", "status": "booked" | "cancelled" }`, always the booking's current
+status (a booking cancelled before the CRM
 heard of it is sent once, as cancelled). Both CRM URLs must be `https` (plain `http` in
 Development only), with no query, fragment or user info.
 
@@ -239,6 +292,58 @@ doubling to at most 6 hours between rounds. A refusal (`4xx` other than `408`/`4
 secret, an unknown workspace or address, a body it will never take) stops the automatic resends:
 those need a fix, not a retry. The admin console marks such bookings "Not yet in CadenceE" (or
 "Refused by CadenceE", with the reason) and offers "Send again".
+
+### Member interests (CadenceE)
+
+The portal's "My interests" page (`/dashboard/interests`). CadenceE keeps each member's interests,
+and the club uses them to bring together members who share one ("clubs within the club"). This
+site only reads the catalogue and posts a member's choice (`MemberInterestsController`,
+`MemberInterestsService`, named HttpClient `cadence-interests` with an 8-second timeout); nothing
+is stored here.
+
+**Settings.** The three the meetings walk-ins use: `CADENCE_CRM_URL`, `CADENCE_ORGANIZATION_ID`
+and `CADENCE_ONBOARDING_SECRET`. With any of them empty, the secret shorter than 32 characters, or
+the URL not `https` outside Development, the feature is off: `GET` answers `available: false` and
+the page says "coming soon" (its navigation item stays).
+
+**The calls**, both anonymous POSTs signed like the meetings reports (`X-Cadence-Timestamp`, Unix
+seconds, and `X-Cadence-Signature-256: sha256=<lowercase hex HMAC-SHA256(CADENCE_ONBOARDING_SECRET,
+"{timestamp}.{raw body}")>`):
+
+- `POST {CADENCE_CRM_URL}/api/public/member-interests/catalogue` with `{ "organizationId",
+  "accountId" | "email" }` → `{ key, label, families: [{ name, options }], otherOptions, options,
+  member: { memberId, interests } }`. `label: null`, or no option at all, means the club has no
+  interests yet → `available: false`. Names and options are shown as the club typed them.
+- `POST {CADENCE_CRM_URL}/api/public/member-interests` with `{ "organizationId", "accountId" |
+  "email", "interests": [] }` → `{ result: "updated" | "unchanged", memberId, interests, added,
+  removed }`. `interests` is every option the member chose, in the catalogue's order; it replaces
+  what they had.
+
+**How the member is named.** CadenceE uses the first identifier sent, in the order `memberId`,
+`accountId`, `email`, and never falls back to the next. A member who came through a handoff
+(`Member.CrmOnboardingId` set, or `source: "cadence"`) is sent as `accountId`, their id here, as
+`CadenceReporter` reported it with `account_created` / `account_existing`. Everyone else is sent as
+`email`, which CadenceE matches when exactly one member of the club has it. Only one identifier is
+ever sent. The email is never logged: log lines carry the member id and `by=accountId|email`.
+
+**What the portal is told.** Our own `{ message, errorType }`, never CadenceE's text, and never a
+`401`, which would sign the member out:
+
+| CadenceE answers | `GET` | `PUT` |
+| --- | --- | --- |
+| `200` | `200` with the catalogue and `selected` | `200 { result, interests }` |
+| Not configured here, or `404 MemberInterests.Field.NotFound` | `200 { available: false }` | `404 not_available` |
+| `404 MemberInterests.Member.NotFound`, `400 MemberInterests.Email` | `404 member_not_found`, unless an unnamed catalogue read shows the club has no interests yet (then `available: false`) | `404 member_not_found` |
+| `409 MemberInterests.Member.Ambiguous.Conflict` | `409 member_ambiguous` | `409 member_ambiguous` |
+| `400 MemberInterests.UnknownOption` | — | `400 unknown_option`: the catalogue changed, reload it |
+| `400 CustomField.Required` | — | `400 interests_required` |
+| `409 CustomField.Values.Conflict` | — | sent once more, then `409 conflict` |
+| `401`, any other `4xx`, or a `200` it cannot read | `503 crm_unavailable`, and the `cadence.interests.refused` alert | the same |
+| `408`, `429`, `5xx`, a timeout, unreachable | `503 crm_unavailable` | `503 crm_unavailable` |
+
+`PUT` refuses a body without the list, more than 100 options or one longer than 120 characters
+(`400 invalid_interests`), and bodies over 16 KB. Both endpoints allow 30 calls a minute per member
+(`429 rate_limited`): every member shares this site's CadenceE allowance of 120 a minute.
 
 ### Admin newsletters
 
@@ -274,8 +379,8 @@ is sent. With it:
   traces, and with them every `monitoring.*` line, are never sampled out.
 - `TelemetryRedactionInitializer` runs on every item. Query values are replaced by `redacted`
   unless the parameter is a harmless filter (`lang`, `from`, `to`, `type`, `status`, `limit`,
-  `day`, `sendEmail`), which covers `/api/newsletters/unsubscribe?t=`, `/api/meetings/invite?token=`
-  and `/api/activity/report?key=`, and a SAS signature on a storage call. Path segments that look
+  `day`, `sendEmail`), which covers `/api/newsletters/unsubscribe?t=`, `/api/meetings/invite?token=`,
+  `/api/meetings/booking-link?token=` and `/api/activity/report?key=`, and a SAS signature on a storage call. Path segments that look
   like a token (40 characters or more, or a signed `a.b` token) or an email address are redacted,
   in URLs and in operation names. Log messages, exception messages and properties lose email
   addresses, phone numbers, bearer and signed tokens and `token=`-style pairs; properties named
@@ -310,6 +415,7 @@ previous line, this one included. `{Detail}` is ids and counts only.
 | --- | --- | --- |
 | `cadence.sync.failed` | The meetings sync gives up on a booking: an automatic attempt refused (`meetings.crm.refused`, a missing secret or leads key, an address it may not post to; automatic resends stop until "Send again"), or a booking still not in CadenceE leaves the 7-day resend window (`meetings.crm.dropped`) | `booking={id} reason=refused route={invitation\|cadence\|leadswebhook\|unreachable}` or `booking={id} reason=expired rounds={n}` |
 | `cadence.handoff.refused` | CadenceE refuses a report on a handoff's callback with a 4xx other than 408/429 (`cadence.report.refused`) | `event={event} status={http status} account={member id}` |
+| `cadence.interests.refused` | CadenceE refuses a member-interests call outright (`401`: the secret or workspace differs; another 4xx it does not map to a member's own situation) or answers a `200` that is not the contract (`member.interests.refused`, `member.interests.garbled`). Every member's interests page fails until it is fixed | `call={catalogue\|save} status={http status} code={errorCode\|none\|unreadable}` |
 
 **Browser errors.** `frontend/src/lib/errorReporter.ts` reports `error` and `unhandledrejection`
 events (deduplicated, at most 10 per page load, never throwing) to `POST /api/client-errors`:
@@ -359,12 +465,19 @@ Optional:
 | --- | --- | --- |
 | `MEETINGS_NOTIFY_EMAILS` | No | Who is told about each booking until an admin saves the meeting settings, which then keep their own list. Comma-separated. Default `info@pavillon46.ch` |
 | `CADENCE_ONBOARDING_SECRET` | For invitations | The CadenceE secret (above). Verifies invitation tokens and signs every post to the CRM. Without it, invitation links are not honoured and walk-ins go to the leads webhook |
-| `CADENCE_ORGANIZATION_ID` | No | The CadenceE workspace id. With `CADENCE_CRM_URL`, walk-ins are reported to the CRM itself (time, message, cancellation) |
-| `CADENCE_CRM_URL` | No | The CRM's base URL without `/api`, e.g. `https://api.cadencee.ai`. `https` only outside Development |
+| `MEETINGS_LINK_SECRET` | To put the waitlist first | Signs the booking links emailed to waitlist applicants and members (`openssl rand -base64 48`). Empty: `AUTH_TOKEN_SECRET` is used. Outside Development, a secret that is empty, a repo default or shorter than 32 characters signs and accepts no link (logged `CRITICAL` at startup) |
+| `CADENCE_ORGANIZATION_ID` | No | The CadenceE workspace id. With `CADENCE_CRM_URL`, walk-ins are reported to the CRM itself (time, message, cancellation). Also needed for [member interests](#member-interests-cadencee) |
+| `CADENCE_CRM_URL` | No | The CRM's base URL without `/api`, e.g. `https://api.cadencee.ai`. `https` only outside Development. Also needed for [member interests](#member-interests-cadencee) |
 | `LEADS_WEBHOOK_API_KEY` | For the fallback | Walk-ins go to the leads webhook when the two settings above are not set; without the key they reach the CRM not at all (marked "Not yet in CadenceE" in the console) |
 | `AZURE_STORAGE_MEETINGS_TABLE` | No | Defaults to `Meetings` (settings, day overrides and bookings, one partition each) |
 
 Emails need SendGrid; without it the booking still succeeds and the missing emails are logged.
+
+### Member interests
+
+No setting of its own: the portal's "My interests" page works once `CADENCE_CRM_URL`,
+`CADENCE_ORGANIZATION_ID` and `CADENCE_ONBOARDING_SECRET` are all set, and shows "coming soon"
+until then. See [Member interests (CadenceE)](#member-interests-cadencee).
 
 ### Monitoring
 
