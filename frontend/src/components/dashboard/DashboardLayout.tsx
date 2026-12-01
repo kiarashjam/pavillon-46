@@ -6,6 +6,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { useTranslations } from '../../lib/translations'
 import { IMAGE_PATHS } from '../../lib/constants'
 import { EASE_SMOOTH_OUT } from '../../lib/motion'
+import { scrollPageToTop } from '../../lib/scroll'
 
 type IconProps = { className?: string }
 
@@ -57,6 +58,7 @@ export default function DashboardLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const t = useTranslations(language, 'dashboard')
+  const tCommon = useTranslations(language, 'common')
   const [navOpen, setNavOpen] = useState(false)
   const [isNarrow, setIsNarrow] = useState(false)
   const sidebarRef = useRef<HTMLElement>(null)
@@ -179,10 +181,12 @@ export default function DashboardLayout() {
           </div>
 
           <div className="dash-topbar-actions">
-            <div className="dash-lang" role="group" aria-label="Language">
-              <button className={language === 'fr' ? 'is-active' : ''} onClick={() => changeLanguage('fr')}>FR</button>
-              <span>|</span>
-              <button className={language === 'en' ? 'is-active' : ''} onClick={() => changeLanguage('en')}>EN</button>
+            {/* Read out as "Français" and "English", each in its own language,
+                not as the letters F-R and E-N. */}
+            <div className="dash-lang" role="group" aria-label={tCommon.language}>
+              <button type="button" className={language === 'fr' ? 'is-active' : ''} aria-pressed={language === 'fr'} aria-label="Français" lang="fr" onClick={() => changeLanguage('fr')}>FR</button>
+              <span aria-hidden="true">|</span>
+              <button type="button" className={language === 'en' ? 'is-active' : ''} aria-pressed={language === 'en'} aria-label="English" lang="en" onClick={() => changeLanguage('en')}>EN</button>
             </div>
             <button
               type="button"
@@ -197,7 +201,10 @@ export default function DashboardLayout() {
         </header>
 
         <main className="dash-content">
-          <AnimatePresence mode="wait">
+          {/* A page starts at its top. Without this the next page opened
+              wherever the last one was scrolled to, part-way down. Done once
+              the old page has faded out, so nothing is seen to jump. */}
+          <AnimatePresence mode="wait" onExitComplete={scrollPageToTop}>
             <motion.div
               key={location.pathname}
               initial={{ opacity: 0 }}

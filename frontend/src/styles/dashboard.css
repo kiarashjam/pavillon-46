@@ -21,6 +21,12 @@
      body render at different font sizes, and a ch measure would resolve to a
      different width in each, leaving their left edges a few px apart. */
   --dash-measure: 620px;
+  /* The page runs from the sidebar to the edge of the window, less this
+     gutter, up to --dash-page-max: on a very wide monitor it stops growing
+     and centres instead. The top bar uses the same two values, so its ends
+     stay in line with the page at every width. */
+  --dash-gutter: 34px;
+  --dash-page-max: 1680px;
   --dash-shadow: 0 18px 44px rgba(20, 49, 38, 0.12);
   --dash-shadow-sm: 0 8px 22px rgba(20, 49, 38, 0.08);
   --dash-ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -184,7 +190,9 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 18px 34px;
+  /* Percentages in padding resolve against the main column's width, which is
+     also what .dash-page centres in — so this lands on the page's edges. */
+  padding: 18px max(var(--dash-gutter), calc((100% - var(--dash-page-max)) / 2));
   background: rgba(244, 239, 233, 0.82);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -205,7 +213,17 @@
 .dash-burger span { display: block; height: 2px; width: 18px; margin: 0 auto; background: var(--dash-green); border-radius: 2px; }
 .dash-topbar-copy { flex: 1; min-width: 0; }
 .dash-greeting { margin: 0; font-size: 12px; letter-spacing: 0.04em; color: var(--dash-muted); }
-.dash-membername { margin: 2px 0 0; font-size: 19px; font-weight: 500; color: var(--dash-ink); }
+/* One line, cut with an ellipsis: a long double-barrelled name used to wrap
+   to three on a phone and triple the height of the sticky bar. */
+.dash-membername {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 500;
+  color: var(--dash-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .dash-topbar-actions { display: flex; align-items: center; gap: 16px; }
 .dash-lang { display: flex; align-items: center; gap: 6px; color: var(--dash-muted); font-size: 13px; }
 .dash-lang button {
@@ -242,9 +260,21 @@
 .dash-avatar:hover { transform: translateY(-1px); box-shadow: var(--dash-shadow); }
 .dash-avatar:focus-visible { outline: 2px solid var(--dash-green); outline-offset: 2px; }
 
-/* ---- Content ---- */
-.dash-content { padding: 34px; flex: 1; }
-.dash-page { max-width: 1080px; margin: 0 auto; }
+/* ---- Content ----
+   .dash-page is a size container: every layout below that changes with the
+   room available asks it for its width (@container dash-page …), not the
+   window. The two differ by the 256px sidebar, the gutters and the scrollbar,
+   and by all of the window once the page reaches --dash-page-max, so a media
+   query would have to guess. Without container-query support a browser keeps
+   the single-column layouts, which work at any width.
+   Its width never comes from its contents (a block in normal flow), which is
+   what inline-size containment requires. */
+.dash-content { padding: var(--dash-gutter); flex: 1; }
+.dash-page {
+  max-width: var(--dash-page-max);
+  margin: 0 auto;
+  container: dash-page / inline-size;
+}
 .dash-stack { display: flex; flex-direction: column; gap: 22px; }
 .dash-pagehead h1 { margin: 0; font-size: 30px; font-weight: 500; letter-spacing: -0.01em; }
 .dash-pagehead p { margin: 6px 0 0; color: var(--dash-muted); font-size: 15px; }
@@ -343,6 +373,9 @@
 }
 .dash-section-head h2 { margin: 0; font-size: 18px; font-weight: 500; }
 .dash-section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 500;
   color: var(--dash-green);
@@ -350,6 +383,8 @@
   white-space: nowrap;
 }
 .dash-section-link:hover { text-decoration: underline; }
+.dash-section-link svg { width: 15px; height: 15px; transition: transform 0.25s var(--dash-ease); }
+.dash-section-link:hover svg { transform: translateX(3px); }
 
 /* ---- Mini lists (recent referrals / news) ---- */
 .dash-mini-list { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 0; }
@@ -435,10 +470,13 @@
   font-family: 'Courier New', monospace;
 }
 
-/* ---- Stat cards ---- */
+/* ---- Stat cards ----
+   Three across at every width, a phone included: stacked, the three figures
+   filled a screen by themselves. Where the tiles are narrow (a phone, or the
+   column beside the hero) they tighten instead — see "Compact stat tiles". */
 .dash-stat-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 .dash-stat-card {
@@ -449,6 +487,9 @@
   box-shadow: var(--dash-shadow-sm);
   display: flex;
   flex-direction: column;
+  /* The figure sits on the tile's bottom edge, so a label that wraps in one
+     tile cannot push its figure below its neighbours'. */
+  justify-content: space-between;
   gap: 10px;
   transition: transform 0.3s var(--dash-ease), box-shadow 0.3s var(--dash-ease);
 }
@@ -469,6 +510,82 @@
 .dash-membership-date { font-size: 26px; font-weight: 500; color: var(--dash-green); }
 .dash-membership-date.is-pending { color: var(--dash-coral); font-size: 20px; }
 .dash-membership-note { margin: 0; font-size: 14px; color: var(--dash-muted); }
+
+/* ---- Portal home (Overview) ----
+   One column by default: hero, membership, figures, the two ways to invite,
+   recent referrals. With room, the same five blocks sit on a two-column grid
+   so the page reads at a glance instead of down a long scroll:
+
+     from 920px    hero            | membership + figures
+                   invite (both columns)
+                   recent referrals (both columns)
+
+     from 1100px   hero            | membership + figures
+                   invite          | recent referrals
+
+   Widths are the page's own (see .dash-page): with the sidebar and a
+   scrollbar, 920px is a ~1260px window and 1100px a 1440px one. At 1100px
+   the left column is 748px, just enough for the two invite cards side by
+   side (2 x 360px and their gap); any lower and they would stack there. */
+.dash-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+.dash-overview > * { min-width: 0; }
+.dash-overview-status { display: flex; flex-direction: column; gap: 22px; }
+
+@container dash-page (min-width: 920px) {
+  .dash-overview { grid-template-columns: minmax(0, 1fr) clamp(320px, 30cqi, 420px); }
+  .dash-overview > .dash-invite,
+  .dash-overview > .dash-recent { grid-column: 1 / -1; }
+  /* The hero is as tall as the column beside it, and the other way round. */
+  .dash-overview-status { gap: 14px; }
+  .dash-overview-status > .dash-membership { flex: 1; justify-content: center; }
+  .dash-overview .dash-hero-title { font-size: 34px; }
+  /* No membership card (accounts with no start date on record): the figures
+     fill the column as three rows, label left and figure right. */
+  .dash-overview-status > .dash-stat-grid:only-child {
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dash-overview-status > .dash-stat-grid:only-child .dash-stat-card {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+@container dash-page (min-width: 1100px) {
+  .dash-overview > .dash-invite { grid-column: 1; }
+  .dash-overview > .dash-recent { grid-column: 2; }
+  .dash-overview .dash-hero-title { font-size: clamp(34px, 2.9cqi, 42px); }
+  /* The list is as tall as the invite cards beside it. With nobody referred
+     yet, its one line sits in the middle of that space, not at the top of an
+     empty card. */
+  .dash-overview > .dash-recent { display: flex; flex-direction: column; }
+  .dash-overview > .dash-recent > .dash-empty { flex: 1; display: grid; place-content: center; text-align: center; }
+}
+
+/* ---- Compact stat tiles ----
+   The same three tiles where each has ~100px to itself: the column beside
+   the hero, the row beside a page title (.dash-pagebar), and any page under
+   560px, which is a phone. 14px of side padding leaves the longest label
+   ("Free months", 69px) on one line in a 100px tile. */
+@container dash-page (min-width: 920px) {
+  .dash-overview-status .dash-stat-grid,
+  .dash-pagebar .dash-stat-grid { gap: 10px; }
+  .dash-overview-status .dash-stat-card,
+  .dash-pagebar .dash-stat-card { padding: 14px 14px 13px; gap: 6px; }
+  .dash-overview-status .dash-stat-label,
+  .dash-pagebar .dash-stat-label { font-size: 12.5px; line-height: 1.25; }
+  .dash-overview-status .dash-stat-value,
+  .dash-pagebar .dash-stat-value { font-size: 30px; }
+}
+@container dash-page (max-width: 560px) {
+  .dash-stat-grid { gap: 10px; }
+  .dash-stat-card { padding: 14px 14px 13px; gap: 6px; }
+  .dash-stat-label { font-size: 12.5px; line-height: 1.25; }
+  .dash-stat-value { font-size: 30px; }
+}
 
 /* ---- Code card ---- */
 .dash-code-card,
@@ -590,7 +707,17 @@
 .dash-invite-head h2 { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.01em; color: var(--dash-ink); }
 .dash-invite-sub { margin: 0; color: var(--dash-muted); font-size: 14.5px; line-height: 1.55; max-width: 62ch; }
 
-.dash-invite-grid { display: grid; grid-template-columns: 1.12fr 1fr; gap: 18px; align-items: stretch; }
+/* Side by side as soon as each card can be 360px wide — the least the code
+   card needs to keep the longest code and its Copy button on one line — and
+   stacked below that. It measures its own box, so it is right in a narrow window and
+   in the narrower column the wide portal home gives it alike. */
+.dash-invite-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
 .dash-invite-card {
   position: relative;
   overflow: hidden;
@@ -635,12 +762,18 @@
 
 /* code "ticket" + share link field */
 .dash-code-ticket {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  /* Wraps rather than overflows: in a card too narrow for both, the button
+     drops under the code. */
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 14px;
   padding: 16px 18px; border-radius: 14px;
   background: rgba(38, 86, 64, 0.05);
   border: 1px dashed rgba(38, 86, 64, 0.28);
 }
-.dash-code-ticket-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* The 172px basis is a code at its longest: the ten characters of an older
+   one ("P46-92UNBA") in 26px Courier; new codes are shorter. The label above
+   it may wrap, but it is the code that decides whether the button still fits
+   beside it. */
+.dash-code-ticket-info { display: flex; flex-direction: column; gap: 4px; flex: 1 1 172px; min-width: 0; }
 .dash-code-ticket .dash-code-value { margin: 0; }
 .dash-code-copybtn {
   flex-shrink: 0;
@@ -667,9 +800,10 @@
   font-size: 12.5px; color: var(--dash-muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-@media (max-width: 900px) { .dash-invite-grid { grid-template-columns: 1fr; } }
 @media (max-width: 480px) {
-  .dash-code-ticket { flex-direction: column; align-items: stretch; gap: 12px; }
+  .dash-code-ticket { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 12px; }
+  /* In a column the 172px basis would be a height. */
+  .dash-code-ticket-info { flex: none; }
   .dash-code-ticket .dash-code-copybtn { width: 100%; }
 }
 
@@ -774,7 +908,15 @@
 }
 .dash-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .dash-field { display: flex; flex-direction: column; gap: 7px; }
-.dash-field-full { grid-column: 1 / -1; }
+.dash-field-full,
+.dash-field-wide { grid-column: 1 / -1; }
+/* The profile's seven fields in two rows of four on a wide page, the email
+   (.dash-field-wide) taking two of them, rather than four rows of inputs a
+   whole screen wide. */
+@container dash-page (min-width: 1100px) {
+  .dash-form-grid--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dash-form-grid--four > .dash-field-wide { grid-column: span 2; }
+}
 .dash-field > span { font-size: 13px; color: var(--dash-muted); letter-spacing: 0.01em; }
 .dash-field-hint { font-size: 12px; color: var(--dash-muted); opacity: 0.85; }
 .dash-input {
@@ -805,6 +947,39 @@
 }
 .dash-form-actions { display: flex; align-items: center; gap: 16px; }
 .dash-saved-flash { color: var(--dash-green); font-size: 14px; font-weight: 500; }
+/* A full-width submit button is for thumbs; past phone width it is only as
+   wide as it needs to be. */
+@container dash-page (min-width: 620px) {
+  .dash-form > .dash-btn-block { width: auto; min-width: 240px; align-self: flex-start; }
+}
+
+/* ---- Refer someone (/dashboard/referral) ----
+   The reward above the form; beside it once the page is wide enough for the
+   form to keep two comfortable columns of fields. The reward comes first in
+   the markup and has nothing to focus, so placing it second on screen leaves
+   the tab order alone. */
+.dash-refer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.dash-refer > * { min-width: 0; }
+@container dash-page (min-width: 1000px) {
+  .dash-refer {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 30cqi, 420px);
+    align-items: start;
+  }
+  .dash-refer > .dash-form { grid-column: 1; grid-row: 1; }
+  .dash-refer > .dash-reward { grid-column: 2; grid-row: 1; }
+  /* The two "1 month free" pills do not fit side by side in the column. */
+  .dash-refer > .dash-reward .dash-reward-split { flex-direction: column; }
+}
+
+/* ---- A page title with its figures beside it (/dashboard/referrals) ----
+   Stacked by default; on a wide page the three tiles move up beside the title
+   and the table below them gets the height back. */
+.dash-pagebar { display: flex; flex-direction: column; gap: 22px; }
+@container dash-page (min-width: 920px) {
+  .dash-pagebar { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 32px; }
+  .dash-pagebar > .dash-pagehead { flex: 1 1 auto; min-width: 0; }
+  .dash-pagebar > .dash-stat-grid { flex: 0 0 clamp(360px, 36cqi, 480px); }
+}
 
 /* ---- Referral success ---- */
 .dash-success-card {
@@ -884,13 +1059,20 @@
 /* "Not retained": a referral the club did not take on, or credited to another member. Neutral,
    not an alarm: it names nobody and blames nobody. */
 .dash-pill.is-declined { background: var(--dash-line); color: var(--dash-muted); }
+/* A status never breaks in two ("En / attente"). Beside a long name in the
+   home page's list it is the name that wraps; in the referrals table the
+   status column keeps the pill's width and the name column gives way. */
+.dash-mini-row > .dash-pill { flex-shrink: 0; }
+.dash-mini-row > .dash-pill,
+.dash-table .dash-pill { white-space: nowrap; }
 .dash-empty, .dash-muted-line { color: var(--dash-muted); font-size: 15px; padding: 18px 6px; margin: 0; }
 
 /* ---- Newsletters (member-portal /dashboard/newsletters) ----
    The feed is an editorial grid rather than a blog stack: the newest issue
    leads full-width with a taller cover and a larger title, and the back
    catalogue falls into a two-up rhythm that collapses to one column as soon
-   as the content column can no longer hold two comfortable cards. Each card
+   as the content column can no longer hold two comfortable cards (and opens
+   to three on a wide page — "The feed on a wide page", below). Each card
    carries a cover, a tag pill, a date, a linked title, a short excerpt and a
    "Read" affordance; the title link is the card's only tab stop and its
    stretched overlay keeps the whole card clickable. Following a card swaps
@@ -901,10 +1083,11 @@
   /* auto-fit measures the *container*, so the feed goes two-up exactly when
      the content column fits two 320px cards and drops to one below that — no
      breakpoint has to guess whether the 256px sidebar is on screen. The 48%
-     floor caps it at two: three 345px cards on a 1080px page would read as a
-     tile wall, and any odd count would leave a hole in the last row. The
-     outer min() gives the 320px floor up below that, so a 288px container
-     gets a 288px card rather than one hanging 32px over the edge. */
+     floor caps it at two: three cards of 320px or so would read as a tile
+     wall. A third column waits for a page wide enough to give each card
+     380px (the container query below). The outer min() gives the 320px
+     floor up below that, so a 288px container gets a 288px card rather than
+     one hanging 32px over the edge. */
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(320px, 48%)), 1fr));
   gap: 22px;
 }
@@ -1016,12 +1199,57 @@
 }
 .dash-newsletter-read svg { width: 16px; height: 16px; }
 
+/* The feed on a wide page. Stretched across it, the lead card's cover turned
+   into a thin band and its excerpt into one very long line, so from 1000px
+   the lead is a split card — cover on the left, text on the right — and from
+   1180px the back catalogue runs three across (380px cards and up).
+   The split uses implicit columns on purpose: an issue with no cover, or one
+   whose cover failed to load (hidden by Newsletters.tsx), has a single item,
+   so a single column, and the text takes the whole card. */
+@container dash-page (min-width: 1000px) {
+  .dash-newsletter-grid > .dash-newsletter-card:first-child {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+  /* 340px sets the card's height; min-height lets the cover follow the card
+     when a long title makes the text taller than that. */
+  .dash-newsletter-grid > .dash-newsletter-card:first-child .dash-newsletter-cover {
+    height: 340px;
+    min-height: 100%;
+  }
+  .dash-newsletter-grid > .dash-newsletter-card:first-child .dash-newsletter-card-body {
+    justify-content: center;
+    gap: 12px;
+    padding: 36px 40px;
+  }
+  .dash-newsletter-grid > .dash-newsletter-card:first-child .dash-newsletter-title { font-size: 30px; line-height: 1.22; }
+  /* Only bites on a coverless lead, whose text has the whole card to itself. */
+  .dash-newsletter-grid > .dash-newsletter-card:first-child .dash-newsletter-excerpt { max-width: 76ch; }
+  .dash-newsletter-grid > .dash-newsletter-card:first-child .dash-newsletter-read { margin-top: 6px; }
+}
+@container dash-page (min-width: 1180px) {
+  .dash-newsletter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 /* Detail state — same visual language, with the title block and the body
    sharing one centred reading column so their left edges line up and the
    cover stays full-bleed behind them. overflow:hidden stays (it clips the
    cover to the card radius), which is exactly why every wide child below
    owns either its own scroll container or a scale-down rule. */
 .dash-newsletter-detail {
+  /* An article is the one thing in the portal that should not fill a wide
+     page: the cover is 5:2, so at full width it alone is taller than most
+     screens, with the title under the fold. 960px keeps cover, title and the
+     first lines together. width:100% because the auto margins that centre it
+     would otherwise shrink it to its contents. */
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+  /* Opening an issue scrolls it into view (Newsletters.tsx); this clears the
+     sticky top bar (84px) with room to spare. 16px of it is used up at once:
+     the card is measured part-way through sliding up into place. */
+  scroll-margin-top: 116px;
   background: var(--dash-card);
   border: 1px solid var(--dash-line);
   border-radius: var(--dash-radius);
@@ -1065,7 +1293,7 @@
      below), so this is the whole gap under the title. */
   padding: 24px 28px 0;
   /* The measure has to be centred, or 68ch of text hugs the left edge of a
-     1080px card with ~460px of dead space beside it. */
+     960px card with ~340px of dead space beside it. */
   max-width: var(--dash-measure);
   margin-inline: auto;
   color: var(--dash-ink);
@@ -1215,6 +1443,9 @@
   background: transparent;
   border: none;
   color: var(--dash-green);
+  /* A <button> does not inherit the page's font; without this "Back" was the
+     one label in the portal set in the browser's default face. */
+  font-family: var(--font-primary);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -1305,6 +1536,13 @@
 .dash-interests-head p { max-width: 62ch; line-height: 1.6; }
 .dash-interests-form { display: flex; flex-direction: column; gap: 16px; }
 .dash-interests-hint { margin: 0; font-size: 14px; color: var(--dash-muted); }
+/* Families side by side when each can be 480px wide, so a wide page shows
+   the whole catalogue and the save bar together instead of one long column. */
+.dash-interest-families {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  gap: 16px;
+}
 .dash-interest-family { display: flex; flex-direction: column; gap: 14px; }
 .dash-interest-family-head {
   display: flex;
@@ -1549,21 +1787,21 @@
     backdrop-filter: blur(2px);
   }
   .dash-burger { display: flex; }
+  :root { --dash-gutter: 16px; }
   .dash-topbar {
-    padding: 16px 18px;
+    padding-block: 16px;
     /* iOS Safari janks hard when a sticky bar repaints a backdrop-filter blur on
        every scroll frame — use a near-opaque solid bar on mobile instead. */
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: rgba(244, 239, 233, 0.96);
   }
-  .dash-content { padding: 22px 16px; }
+  .dash-content { padding-block: 22px; }
   .dash-two-col { grid-template-columns: 1fr; }
   .adm-form-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 620px) {
-  .dash-stat-grid { grid-template-columns: 1fr; }
   .dash-form-grid { grid-template-columns: 1fr; }
   .adm-form-grid { grid-template-columns: 1fr; }
   .dash-pagehead h1 { font-size: 25px; }
@@ -1572,7 +1810,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dash-nav-link, .dash-stat-card, .dash-event-card, .dash-btn, .dash-sidebar, .dash-news-row { transition: none; }
+  .dash-nav-link, .dash-stat-card, .dash-event-card, .dash-btn, .dash-sidebar, .dash-news-row, .dash-section-link svg { transition: none; }
+  .dash-section-link:hover svg { transform: none; }
   .dash-nav-link:hover { transform: none; }
   .dash-news-row:hover { padding-left: 0; }
   .dash-newsletter-card { transition: none; }

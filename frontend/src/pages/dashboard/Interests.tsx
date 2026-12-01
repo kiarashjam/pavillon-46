@@ -241,56 +241,58 @@ export default function Interests() {
         <motion.form variants={animationVariants.item} className="dash-interests-form" onSubmit={handleSave}>
           <p className="dash-interests-hint">{t.interestsHint}</p>
 
-          {groups.map((g) => {
-            const chosenHere = g.options.filter((o) => selected.has(o)).length
-            const headingId = `dash-int-${g.id}`
-            const heading = g.name === null ? t.interestsOtherFamily : g.name
-            return (
-              <section
-                key={g.id}
-                className="dash-panel dash-interest-family"
-                role="group"
-                aria-labelledby={heading ? headingId : undefined}
-                aria-label={heading ? undefined : t.interestsTitle}
-              >
-                {heading && (
-                  <h2 className="dash-interest-family-head" id={headingId}>
-                    <span>{heading}</span>
-                    {chosenHere > 0 && (
-                      <span className="dash-interest-count" aria-hidden="true">
-                        {chosenHere}
-                      </span>
-                    )}
-                  </h2>
-                )}
-                <div className="dash-interest-chips">
-                  {g.options.map((option) => {
-                    const checked = selected.has(option)
-                    return (
-                      <label key={option} className={`dash-interest-chip${checked ? ' is-checked' : ''}`}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggle(option)}
-                          disabled={saving}
-                        />
-                        <span className="dash-interest-chip-face">
-                          <svg className="dash-interest-chip-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                            {checked ? (
-                              <path d="m3.5 8.5 3 3 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                            ) : (
-                              <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                            )}
-                          </svg>
-                          {option}
+          <div className="dash-interest-families">
+            {groups.map((g) => {
+              const chosenHere = g.options.filter((o) => selected.has(o)).length
+              const headingId = `dash-int-${g.id}`
+              const heading = g.name === null ? t.interestsOtherFamily : g.name
+              return (
+                <section
+                  key={g.id}
+                  className="dash-panel dash-interest-family"
+                  role="group"
+                  aria-labelledby={heading ? headingId : undefined}
+                  aria-label={heading ? undefined : t.interestsTitle}
+                >
+                  {heading && (
+                    <h2 className="dash-interest-family-head" id={headingId}>
+                      <span>{heading}</span>
+                      {chosenHere > 0 && (
+                        <span className="dash-interest-count" aria-hidden="true">
+                          {chosenHere}
                         </span>
-                      </label>
-                    )
-                  })}
-                </div>
-              </section>
-            )
-          })}
+                      )}
+                    </h2>
+                  )}
+                  <div className="dash-interest-chips">
+                    {g.options.map((option) => {
+                      const checked = selected.has(option)
+                      return (
+                        <label key={option} className={`dash-interest-chip${checked ? ' is-checked' : ''}`}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggle(option)}
+                            disabled={saving}
+                          />
+                          <span className="dash-interest-chip-face">
+                            <svg className="dash-interest-chip-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                              {checked ? (
+                                <path d="m3.5 8.5 3 3 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                              ) : (
+                                <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                              )}
+                            </svg>
+                            {option}
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </section>
+              )
+            })}
+          </div>
 
           {/* Sticks to the bottom of the screen, so the outcome of a save,
               good or bad, shows right where the member pressed the button. */}

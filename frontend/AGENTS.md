@@ -29,6 +29,7 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
 | `src/lib/press.ts` | The press coverage: the one list behind the Press page ("Ils parlent de nous" / "As featured in") and the footers' "Vu dans / As featured in" line. An entry may have no article online (then no link is shown) and an optional logo in `public/press/` (`frontend/README.md`, Press logos); without one, `components/PressWordmark.tsx` sets the name in Jost. |
 | `src/lib/booking.ts` | Pure date, calendar-grid and `.ics` helpers for meetings (Zurich `YYYY-MM-DD` strings, no time-zone drift). |
 | `src/lib/errorReporter.ts` | Reports uncaught errors and unhandled rejections to `POST /api/client-errors`; installed in `main.tsx`. |
+| `src/lib/scroll.ts` | `scrollPageToTop()`. Most pages scroll inside `<body>`, not the document — see Gotchas. |
 | `src/lib/constants.ts` | App name, default language (`fr`), image paths, shared animation variants. |
 | `public/` | Fonts, images, favicons. |
 
@@ -68,6 +69,11 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
 - Failures throw `ApiError` with `status`, `message` and an optional
   `errorType`. **Branch on `status` and `errorType`, never on `message`** — the
   message wording is the backend's and can change.
+- **Never show `message` to a member or a visitor.** The API's messages are
+  English only (and a network failure's is the browser's own), so a French
+  page would answer in English. Pick a key from `translations.ts` by `status`
+  or `errorType`, and `console.error` the raw error for us. The admin console,
+  English-only, may show it.
 - Send the token with `headers: bearer(token)`.
 - `apiUrl()` prefixes `VITE_API_BASE_URL` in production builds. In development
   it's empty and Vite's proxy handles `/api/*`.
@@ -87,7 +93,17 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
   convention the file you're editing already uses.
 - Write natural French, not a word-for-word translation of the English, and
   match the punctuation of the strings around it (the copy mostly uses
-  straight apostrophes).
+  straight apostrophes). Traps the member portal's copy fell into: English
+  singular "their" is `son` / `sa` / `ses` (not `leurs`); "optional" on a
+  field is `facultatif`; and a sentence about the member must not need to
+  know their gender (`Vous ne recevez plus…`, not `Vous vous êtes désabonné`).
+- In French, write the space before `?` `!` `:` `;` and inside `« »` as
+  `\u00a0`, so the mark never starts a line on a narrow screen. The member
+  portal and the sign-in pages do; older strings on the public pages mostly
+  have a plain space still.
+- Names the club uses, as in its welcome letter: "Founding Member" and
+  "Members Portal" in English, capitals included; `membre fondateur` and
+  `espace membre` in French.
 - To state the opening year, interpolate `OPENING_YEAR`; never type the year.
 
 ## Styling
@@ -111,7 +127,16 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
   add hex literals. Existing hard-coded greens are a known issue (root
   `AGENTS.md`, open work).
 - Font: Jost (`var(--font-primary)`), self-hosted in `public/fonts`.
-- Check every UI change at phone width.
+- **The member portal fills the width beside its sidebar**, up to
+  `--dash-page-max`, with `--dash-gutter` on each side (both in
+  `dashboard.css`). Its layouts respond to the width of the page itself, not
+  of the window: `.dash-page` is a size container, so write
+  `@container dash-page (min-width: …)`, not a media query, for anything that
+  depends on the room a page has. Each page stays one column by default and
+  spreads out as that width allows. An article (a newsletter) is the one
+  thing kept to a reading width.
+- Check every UI change at phone width — and, in the member portal, on a wide
+  screen (1700px and up) too.
 
 ## Motion
 
@@ -138,6 +163,15 @@ Existing patterns to follow:
 
 ## Gotchas
 
+- **Most pages scroll inside `<body>`, not the document.** `globals.css`
+  gives `<body>` a fixed height and its own overflow, so `window.scrollTo()`
+  does nothing there and `window.scrollY` is always `0`. (The waitlist, from
+  768px, and the booking page opt out in their own stylesheets.) To go back
+  to the top, call `scrollPageToTop()` from `src/lib/scroll.ts`; to bring
+  something into view, use `element.scrollIntoView()`. Both work whichever
+  element scrolls. Give the element a `scroll-margin-top` if a sticky bar
+  would cover it. `DashboardLayout` puts the page back at its top when the
+  member moves to another page; no other layout does.
 - **`public/staticwebapp.config.json` is overwritten at deploy.** The workflow
   `.github/workflows/azure-static-web-app.yml` writes the real file (including
   the `/api/*` forwarding and the security headers) from a heredoc. Change

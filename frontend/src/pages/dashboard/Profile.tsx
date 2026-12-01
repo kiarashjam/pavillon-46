@@ -41,7 +41,10 @@ export default function Profile() {
       setSaved(true)
       window.setTimeout(() => setSaved(false), 2400)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.loadError)
+      // Localized copy for the member, the raw error for us: the API's own
+      // message is English only (and a network failure's is the browser's).
+      console.error('[profile] save failed', err)
+      setError(t.profileSaveError)
     } finally {
       setSaving(false)
     }
@@ -55,31 +58,32 @@ export default function Profile() {
       </motion.header>
 
       <motion.form variants={animationVariants.item} className="dash-form" onSubmit={handleSubmit}>
-        <div className="dash-form-grid">
+        <div className="dash-form-grid dash-form-grid--four">
           <label className="dash-field">
             <span>{t.fldFirstName}</span>
-            <input value={form.firstName} onChange={update('firstName')} className="dash-input" />
+            <input value={form.firstName} onChange={update('firstName')} className="dash-input" autoComplete="given-name" />
           </label>
           <label className="dash-field">
             <span>{t.fldLastName}</span>
-            <input value={form.lastName} onChange={update('lastName')} className="dash-input" />
+            <input value={form.lastName} onChange={update('lastName')} className="dash-input" autoComplete="family-name" />
           </label>
-          <label className="dash-field dash-field-full">
+          <label className="dash-field dash-field-wide">
             <span>{t.fldEmail}</span>
             <input value={member.email} className="dash-input" disabled readOnly />
             <small className="dash-field-hint">{t.emailReadonly}</small>
           </label>
           <label className="dash-field">
             <span>{t.fldPhone}</span>
-            <input value={form.phone} onChange={update('phone')} className="dash-input" />
+            {/* type="tel" brings up the number pad on a phone. */}
+            <input type="tel" value={form.phone} onChange={update('phone')} className="dash-input" autoComplete="tel" />
           </label>
           <label className="dash-field">
             <span>{t.fldCity}</span>
-            <input value={form.city} onChange={update('city')} className="dash-input" />
+            <input value={form.city} onChange={update('city')} className="dash-input" autoComplete="address-level2" />
           </label>
           <label className="dash-field">
             <span>{t.fldCountry}</span>
-            <input value={form.country} onChange={update('country')} className="dash-input" />
+            <input value={form.country} onChange={update('country')} className="dash-input" autoComplete="country-name" />
           </label>
           <label className="dash-field">
             <span>{t.fldLanguage}</span>
@@ -94,7 +98,7 @@ export default function Profile() {
           </label>
         </div>
 
-        {error && <p className="dash-error">{error}</p>}
+        {error && <p className="dash-error" role="alert">{error}</p>}
 
         <div className="dash-form-actions">
           <button type="submit" className="dash-btn dash-btn-primary" disabled={saving}>

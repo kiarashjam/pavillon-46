@@ -51,14 +51,6 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-/** Scroll the page back to the top when moving into a newsletter — animated,
- *  unless the visitor asked for reduced motion, in which case a programmatic
- *  smooth scroll is precisely the movement that setting is about. */
-function scrollToPageTop(): void {
-  if (typeof window === 'undefined') return
-  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
-}
-
 /** Strip the common Markdown syntax out of a body so a post starting with
  *  `## Titre` or `**Gras**` doesn't leak literal markers into the card preview.
  *
@@ -170,6 +162,7 @@ export default function Newsletters() {
   // Focus bookkeeping for the list <-> detail transition. Both are read from an
   // effect after the commit that swapped the two views, so the target element
   // already exists.
+  const detailRef = useRef<HTMLElement | null>(null)
   const detailTitleRef = useRef<HTMLHeadingElement | null>(null)
   const cardLinkRefs = useRef(new Map<string, HTMLAnchorElement>())
   // Seeded with the id present on mount, so arriving straight at ?id=... (a
@@ -230,7 +223,14 @@ export default function Newsletters() {
     if (activeId) {
       // Opening (or switching issues): scroll the article into view ourselves
       // and put focus on its heading, so the next Tab starts inside the piece.
-      scrollToPageTop()
+      // The article, not the top of the page: a card opened from far down the
+      // list used to leave the reader that far down the article, its title
+      // above the screen (window.scrollTo does nothing here — see
+      // lib/scroll.ts). Animated, unless the visitor asked for reduced motion:
+      // a programmatic smooth scroll is precisely what that setting is about.
+      // `.dash-newsletter-detail` carries the scroll-margin that clears the
+      // sticky top bar.
+      detailRef.current?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
       detailTitleRef.current?.focus({ preventScroll: true })
       return
     }
@@ -339,7 +339,12 @@ export default function Newsletters() {
 
       {!loading && !error && active ? (
         // Detail view — full markdown body.
-        <motion.article variants={animationVariants.item} className="dash-newsletter-detail" aria-labelledby="dash-nl-detail-title">
+        <motion.article
+          ref={detailRef}
+          variants={animationVariants.item}
+          className="dash-newsletter-detail"
+          aria-labelledby="dash-nl-detail-title"
+        >
           <button type="button" className="dash-newsletter-back" onClick={backToList}>
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M15 6l-6 6 6 6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
