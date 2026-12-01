@@ -93,7 +93,17 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
   convention the file you're editing already uses.
 - Write natural French, not a word-for-word translation of the English, and
   match the punctuation of the strings around it (the copy mostly uses
-  straight apostrophes).
+  straight apostrophes). Traps the member portal's copy fell into: English
+  singular "their" is `son` / `sa` / `ses` (not `leurs`); "optional" on a
+  field is `facultatif`; and a sentence about the member must not need to
+  know their gender (`Vous ne recevez plus…`, not `Vous vous êtes désabonné`).
+- In French, write the space before `?` `!` `:` `;` and inside `« »` as
+  `\u00a0`, so the mark never starts a line on a narrow screen. The member
+  portal and the sign-in pages do; older strings on the public pages mostly
+  have a plain space still.
+- Names the club uses, as in its welcome letter: "Founding Member" and
+  "Members Portal" in English, capitals included; `membre fondateur` and
+  `espace membre` in French.
 - To state the opening year, interpolate `OPENING_YEAR`; never type the year.
 
 ## Styling

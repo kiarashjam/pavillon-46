@@ -73,7 +73,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <main className="auth-panel">
         <header className="auth-panel-top">
           <Link to="/" className="auth-back">{tCommon.goBack}</Link>
-          <div className="auth-lang" role="group" aria-label="Language switcher">
+          <div className="auth-lang" role="group" aria-label={tCommon.language}>
             <button
               type="button"
               className={language === 'fr' ? 'is-active' : ''}
