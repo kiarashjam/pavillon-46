@@ -111,7 +111,16 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
   add hex literals. Existing hard-coded greens are a known issue (root
   `AGENTS.md`, open work).
 - Font: Jost (`var(--font-primary)`), self-hosted in `public/fonts`.
-- Check every UI change at phone width.
+- **The member portal fills the width beside its sidebar**, up to
+  `--dash-page-max`, with `--dash-gutter` on each side (both in
+  `dashboard.css`). Its layouts respond to the width of the page itself, not
+  of the window: `.dash-page` is a size container, so write
+  `@container dash-page (min-width: …)`, not a media query, for anything that
+  depends on the room a page has. Each page stays one column by default and
+  spreads out as that width allows. An article (a newsletter) is the one
+  thing kept to a reading width.
+- Check every UI change at phone width — and, in the member portal, on a wide
+  screen (1700px and up) too.
 
 ## Motion
 

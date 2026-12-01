@@ -55,7 +55,7 @@ export default function Profile() {
       </motion.header>
 
       <motion.form variants={animationVariants.item} className="dash-form" onSubmit={handleSubmit}>
-        <div className="dash-form-grid">
+        <div className="dash-form-grid dash-form-grid--four">
           <label className="dash-field">
             <span>{t.fldFirstName}</span>
             <input value={form.firstName} onChange={update('firstName')} className="dash-input" />
@@ -64,7 +64,7 @@ export default function Profile() {
             <span>{t.fldLastName}</span>
             <input value={form.lastName} onChange={update('lastName')} className="dash-input" />
           </label>
-          <label className="dash-field dash-field-full">
+          <label className="dash-field dash-field-wide">
             <span>{t.fldEmail}</span>
             <input value={member.email} className="dash-input" disabled readOnly />
             <small className="dash-field-hint">{t.emailReadonly}</small>

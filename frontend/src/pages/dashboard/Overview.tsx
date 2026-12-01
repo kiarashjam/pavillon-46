@@ -94,7 +94,7 @@ export default function Overview() {
   })()
 
   return (
-    <motion.div variants={animationVariants.container} initial="hidden" animate="visible" className="dash-stack">
+    <motion.div variants={animationVariants.container} initial="hidden" animate="visible" className="dash-overview">
       {/* Welcome hero */}
       <motion.section variants={animationVariants.item} className="dash-hero">
         <div className="dash-hero-media" aria-hidden="true" />
@@ -109,37 +109,40 @@ export default function Overview() {
         </div>
       </motion.section>
 
-      {/* Membership start */}
-      {hasStart && (
-        <motion.section variants={animationVariants.item} className="dash-panel dash-membership" aria-labelledby="dash-membership-h">
-          <span className="dash-card-eyebrow">{t.membershipEyebrow}</span>
-          <div className="dash-membership-row">
-            <h2 id="dash-membership-h" className="dash-membership-label">{t.membershipStartLabel}</h2>
-            <strong className={`dash-membership-date${startDate ? '' : ' is-pending'}`}>
-              {startDate ?? t.membershipStartUndetermined}
-            </strong>
-          </div>
-          <p className="dash-membership-note">
-            {startDate ? t.membershipStartNote : t.membershipStartUndeterminedNote}
-          </p>
-        </motion.section>
-      )}
+      {/* Membership start and the three figures. A plain wrapper, so the two
+          still fade in one after the other: on a wide page it is the column
+          beside the hero (see .dash-overview in dashboard.css). */}
+      <div className="dash-overview-status">
+        {hasStart && (
+          <motion.section variants={animationVariants.item} className="dash-panel dash-membership" aria-labelledby="dash-membership-h">
+            <span className="dash-card-eyebrow">{t.membershipEyebrow}</span>
+            <div className="dash-membership-row">
+              <h2 id="dash-membership-h" className="dash-membership-label">{t.membershipStartLabel}</h2>
+              <strong className={`dash-membership-date${startDate ? '' : ' is-pending'}`}>
+                {startDate ?? t.membershipStartUndetermined}
+              </strong>
+            </div>
+            <p className="dash-membership-note">
+              {startDate ? t.membershipStartNote : t.membershipStartUndeterminedNote}
+            </p>
+          </motion.section>
+        )}
 
-      {/* Stats */}
-      <motion.div variants={animationVariants.item} className="dash-stat-grid">
-        <div className="dash-stat-card">
-          <span className="dash-stat-label">{t.statReferrals}</span>
-          <strong className="dash-stat-value">{total}</strong>
-        </div>
-        <div className="dash-stat-card">
-          <span className="dash-stat-label">{t.statusPending}</span>
-          <strong className="dash-stat-value">{pending}</strong>
-        </div>
-        <div className="dash-stat-card">
-          <span className="dash-stat-label">{t.statBonus}</span>
-          <strong className="dash-stat-value">{freeMonths}</strong>
-        </div>
-      </motion.div>
+        <motion.div variants={animationVariants.item} className="dash-stat-grid">
+          <div className="dash-stat-card">
+            <span className="dash-stat-label">{t.statReferrals}</span>
+            <strong className="dash-stat-value">{total}</strong>
+          </div>
+          <div className="dash-stat-card">
+            <span className="dash-stat-label">{t.statusPending}</span>
+            <strong className="dash-stat-value">{pending}</strong>
+          </div>
+          <div className="dash-stat-card">
+            <span className="dash-stat-label">{t.statBonus}</span>
+            <strong className="dash-stat-value">{freeMonths}</strong>
+          </div>
+        </motion.div>
+      </div>
 
       {/* Two ways to invite */}
       <motion.section variants={animationVariants.item} className="dash-invite">
@@ -209,7 +212,7 @@ export default function Overview() {
       </motion.section>
 
       {/* Recent referrals */}
-      <motion.section variants={animationVariants.item} className="dash-panel" aria-labelledby="dash-recent-h">
+      <motion.section variants={animationVariants.item} className="dash-panel dash-recent" aria-labelledby="dash-recent-h">
         <div className="dash-section-head">
           <h2 id="dash-recent-h">{t.referralsTitle}</h2>
           <Link to="/dashboard/referrals" className="dash-section-link">{t.totalLabel} · {total}</Link>

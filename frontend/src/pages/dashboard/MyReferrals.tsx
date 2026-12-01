@@ -53,18 +53,22 @@ export default function MyReferrals() {
 
   return (
     <motion.div variants={animationVariants.container} initial="hidden" animate="visible" className="dash-stack">
-      <motion.header variants={animationVariants.item} className="dash-pagehead">
-        <h1>{t.referralsTitle}</h1>
-        <p>{t.referralsSubtitle}</p>
-      </motion.header>
+      {/* The title, with the three figures beside it on a wide page
+          (.dash-pagebar in dashboard.css). */}
+      <div className="dash-pagebar">
+        <motion.header variants={animationVariants.item} className="dash-pagehead">
+          <h1>{t.referralsTitle}</h1>
+          <p>{t.referralsSubtitle}</p>
+        </motion.header>
 
-      {data && (
-        <motion.div variants={animationVariants.item} className="dash-stat-grid">
-          <div className="dash-stat-card"><span className="dash-stat-label">{t.totalLabel}</span><strong className="dash-stat-value">{data.total}</strong></div>
-          <div className="dash-stat-card"><span className="dash-stat-label">{t.statusPending}</span><strong className="dash-stat-value">{data.pending}</strong></div>
-          <div className="dash-stat-card"><span className="dash-stat-label">{t.acceptedLabel}</span><strong className="dash-stat-value">{data.accepted}</strong></div>
-        </motion.div>
-      )}
+        {data && (
+          <motion.div variants={animationVariants.item} className="dash-stat-grid">
+            <div className="dash-stat-card"><span className="dash-stat-label">{t.totalLabel}</span><strong className="dash-stat-value">{data.total}</strong></div>
+            <div className="dash-stat-card"><span className="dash-stat-label">{t.statusPending}</span><strong className="dash-stat-value">{data.pending}</strong></div>
+            <div className="dash-stat-card"><span className="dash-stat-label">{t.acceptedLabel}</span><strong className="dash-stat-value">{data.accepted}</strong></div>
+          </motion.div>
+        )}
+      </div>
 
       {loading && <p className="dash-muted-line">{t.loading}</p>}
       {error && <p className="dash-error">{error}</p>}
