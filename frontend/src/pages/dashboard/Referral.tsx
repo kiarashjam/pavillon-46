@@ -132,21 +132,24 @@ export default function Referral() {
 
         <motion.form variants={animationVariants.item} className="dash-form" onSubmit={handleSubmit}>
           <div className="dash-form-grid">
+            {/* autoComplete off: these are someone else's details, and the
+                browser would otherwise offer the member's own. */}
             <label className="dash-field">
               <span>{t.fldFirstName}</span>
-              <input value={form.firstName} onChange={update('firstName')} className="dash-input" />
+              <input value={form.firstName} onChange={update('firstName')} className="dash-input" autoComplete="off" />
             </label>
             <label className="dash-field">
               <span>{t.fldLastName}</span>
-              <input value={form.lastName} onChange={update('lastName')} className="dash-input" />
+              <input value={form.lastName} onChange={update('lastName')} className="dash-input" autoComplete="off" />
             </label>
             <label className="dash-field">
               <span>{t.fldEmail}</span>
-              <input type="email" value={form.email} onChange={update('email')} className="dash-input" />
+              <input type="email" value={form.email} onChange={update('email')} className="dash-input" autoComplete="off" />
             </label>
             <label className="dash-field">
               <span>{t.fldPhone}</span>
-              <input value={form.phone} onChange={update('phone')} className="dash-input" />
+              {/* type="tel" brings up the number pad on a phone. */}
+              <input type="tel" value={form.phone} onChange={update('phone')} className="dash-input" autoComplete="off" />
             </label>
             <label className="dash-field">
               <span>{t.fldTheirLanguage}</span>

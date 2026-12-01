@@ -71,7 +71,7 @@ export default function MyReferrals() {
       </div>
 
       {loading && <p className="dash-muted-line">{t.loading}</p>}
-      {error && <p className="dash-error">{error}</p>}
+      {error && <p className="dash-error" role="alert">{error}</p>}
 
       {!loading && !error && data && (
         <motion.div variants={animationVariants.item} className="dash-table-card">

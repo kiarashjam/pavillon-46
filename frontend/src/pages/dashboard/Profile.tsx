@@ -58,11 +58,11 @@ export default function Profile() {
         <div className="dash-form-grid dash-form-grid--four">
           <label className="dash-field">
             <span>{t.fldFirstName}</span>
-            <input value={form.firstName} onChange={update('firstName')} className="dash-input" />
+            <input value={form.firstName} onChange={update('firstName')} className="dash-input" autoComplete="given-name" />
           </label>
           <label className="dash-field">
             <span>{t.fldLastName}</span>
-            <input value={form.lastName} onChange={update('lastName')} className="dash-input" />
+            <input value={form.lastName} onChange={update('lastName')} className="dash-input" autoComplete="family-name" />
           </label>
           <label className="dash-field dash-field-wide">
             <span>{t.fldEmail}</span>
@@ -71,15 +71,16 @@ export default function Profile() {
           </label>
           <label className="dash-field">
             <span>{t.fldPhone}</span>
-            <input value={form.phone} onChange={update('phone')} className="dash-input" />
+            {/* type="tel" brings up the number pad on a phone. */}
+            <input type="tel" value={form.phone} onChange={update('phone')} className="dash-input" autoComplete="tel" />
           </label>
           <label className="dash-field">
             <span>{t.fldCity}</span>
-            <input value={form.city} onChange={update('city')} className="dash-input" />
+            <input value={form.city} onChange={update('city')} className="dash-input" autoComplete="address-level2" />
           </label>
           <label className="dash-field">
             <span>{t.fldCountry}</span>
-            <input value={form.country} onChange={update('country')} className="dash-input" />
+            <input value={form.country} onChange={update('country')} className="dash-input" autoComplete="country-name" />
           </label>
           <label className="dash-field">
             <span>{t.fldLanguage}</span>
@@ -94,7 +95,7 @@ export default function Profile() {
           </label>
         </div>
 
-        {error && <p className="dash-error">{error}</p>}
+        {error && <p className="dash-error" role="alert">{error}</p>}
 
         <div className="dash-form-actions">
           <button type="submit" className="dash-btn dash-btn-primary" disabled={saving}>
