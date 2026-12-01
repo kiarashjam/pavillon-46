@@ -355,6 +355,7 @@ export default function Waitlist() {
   const stepChangedAtRef = useRef(-Infinity)
   // verify() → submitWaitlistForm() runs from the closure of the render in which
   // the code was typed; read the language at send time, not from that closure.
+  // The SMS code is sent in it too.
   const languageRef = useRef(language)
   languageRef.current = language
 
@@ -656,7 +657,7 @@ export default function Waitlist() {
     setAsyncError(null)
     announce('sendingCode')
     try {
-      const res = await sendVerification(n.country.code, n.national)
+      const res = await sendVerification(n.country.code, n.national, languageRef.current)
       if (res.ok) {
         lastSentToRef.current = key
         setVerificationCode('')
@@ -689,7 +690,7 @@ export default function Waitlist() {
     setAsyncError(null)
     setAsyncInfo(null)
     try {
-      const res = await sendVerification(formData.countryCode, formData.phoneNumber)
+      const res = await sendVerification(formData.countryCode, formData.phoneNumber, languageRef.current)
       if (res.ok) {
         lastSentToRef.current = phoneKey
         setCooldown(RESEND_COOLDOWN_S)

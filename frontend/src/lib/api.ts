@@ -35,11 +35,13 @@ export interface WaitlistSubmitBody {
   language: 'fr' | 'en'
 }
 
-export async function sendVerification(countryCode: string, phoneNumber: string) {
+/** `language` is the page's: the SMS code is written in it (French unless
+ *  `'en'`), instead of the language Twilio would guess from the number. */
+export async function sendVerification(countryCode: string, phoneNumber: string, language: 'fr' | 'en') {
   return fetch(apiUrl('/api/send-verification'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ countryCode, phoneNumber }),
+    body: JSON.stringify({ countryCode, phoneNumber, language }),
   })
 }
 

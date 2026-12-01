@@ -353,9 +353,21 @@
         height: 15px;
     }
 
+    /* Tablets and phones: the label sits above the publications, both
+       right-aligned, so the line takes the height of the legal links rather
+       than their width (mobile.css narrows it further). */
     .footer-press {
         font-size: 12px;
-        gap: 8px;
+    }
+
+    .footer-press-link {
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+    }
+
+    .footer-press-rule {
+        display: none;
     }
 
     /* ============================================

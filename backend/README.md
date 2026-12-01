@@ -13,7 +13,7 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 
 | Verb | Route | Auth | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/api/send-verification` | public | Send a Twilio Verify SMS code |
+| `POST` | `/api/send-verification` | public | Send a Twilio Verify SMS code. Body `{ countryCode, phoneNumber, language? }`: the SMS is in English when `language` is `"en"`, in French otherwise (Twilio's `locale`; left to itself, Twilio writes to every +41 number in German) |
 | `POST` | `/api/verify-code` | public | Check the SMS code |
 | `POST` | `/api/send-email` | public | Waitlist submission → admin notification, applicant confirmation, ACI lead webhook; the submitter is added to the Applicants store (once per address). 5 per hour per email, 30 per hour per IP (`429 rate_limited`). While meetings ask for the waitlist first, answers `booking: { link }` and the confirmation carries the booking link — see [Waitlist first](#waitlist-first-and-booking-links) |
 | `POST` | `/api/activity/log` | public | Page views and clicks from the activity tracker (rate-limited; IP hashed) |
@@ -141,7 +141,9 @@ What a `deal.onboarding` does (`CadenceOnboardingService`):
    send for; any other domain would be refused or fail the recipient's DMARC check, so the email
    goes from `FROM_EMAIL` under the organisation's name, with that address as Reply-To instead.
    A ready design for Founding Members, built on these placeholders and on inline styles only, is in
-   `docs/cadence/founders-letter.en.html`: paste it into CadenceE's Settings › Welcome & portal.
+   `docs/cadence/founders-letter.en.html`: paste it into CadenceE's Settings › Welcome & portal. Its
+   French version, `docs/cadence/founders-letter.fr.html` (same structure and placeholders), is our
+   translation and a draft until the club sends its final French text.
 5. **The answer:** `200 { accountId, status: "created" | "existing" }`. A handoff that can never be
    valid (no email, an unknown version) answers `200 { status: "rejected", message }` and is
    reported as `failed`, so the CRM stops retrying it; without a callback it answers `400`.

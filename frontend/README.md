@@ -12,7 +12,7 @@ All routes are declared in `src/App.tsx`.
 | Path | Component | Purpose |
 | --- | --- | --- |
 | `/` | `Home` | Landing page |
-| `/waitlist` | `Waitlist` | 3-step waitlist: details, how you heard of us, mobile number + SMS code (Twilio) |
+| `/waitlist` | `Waitlist` | 3-step waitlist: details, how you heard of us, mobile number + SMS code (Twilio; the code is sent in the page's language) |
 | `/thank-you` | `ThankYou` | Confirmation after joining the waitlist. While meetings ask for the waitlist first, it offers "Choose a time for your meeting" with the applicant's booking link (passed in router state by `Waitlist`) |
 | `/login` | `Login` | Member sign-in |
 | `/set-password` | `SetPassword` | Member chooses a password at first sign-in (the portal sends them here) |
@@ -20,8 +20,8 @@ All routes are declared in `src/App.tsx`.
 | `/reset-password` | `ResetPassword` | Member sets a new password from the emailed link. With `&welcome=1` (the CadenceE welcome email) it shows welcome copy for a first password |
 | `/rendez-vous` | `Booking` (`lang="fr"`) | Book a meeting: free days, times, details (with "How would you like to meet?": at the club, video call or phone call, as the admin settings offer), confirmation with an `.ics` download. `?invite=` takes a CadenceE invitation token (prefills and locks name and email, shows the code); `?link=` takes this site's booking link the same way. While the admin settings ask for the waitlist first, a visitor with neither sees a waitlist screen instead of the calendar: join the waitlist, or have the booking link emailed |
 | `/en/meeting` | `Booking` (`lang="en"`) | The same page in English. The address sets the language; its FR/EN switch moves between the two addresses and keeps the visitor's choice |
-| `/presse` | `Press` (`lang="fr"`) | Press: each article about the club (publication, headline, date when known, its language), opening the article in a new tab. The list is `src/lib/press.ts`, which also feeds the footers' "Presse / Press" line |
-| `/en/press` | `Press` (`lang="en"`) | The same page in English. As with the booking page, the address sets the language and the header's FR/EN switch moves between the two addresses |
+| `/presse` | `Press` (`lang="fr"`) | Press, "Ils parlent de nous": each publication that has written about the club, under its wordmark (or logo — see [Press logos](#press-logos)). One with an article online shows the headline, date when known and language, and opens it in a new tab (ELLE Suisse); one without shows "Article non disponible en ligne" and no link (Bilan). The list is `src/lib/press.ts`, which also feeds the footers' "Vu dans / As featured in" line: one link to this page |
+| `/en/press` | `Press` (`lang="en"`) | The same page in English, "As featured in". As with the booking page, the address sets the language and the header's FR/EN switch moves between the two addresses |
 | `/legal` | `LegalOrPrivacy` | Legal notices |
 | `/privacy` | `LegalOrPrivacy` | Privacy policy |
 
@@ -61,6 +61,21 @@ All routes are declared in `src/App.tsx`.
 `Booking`, `Press`, `Interests` and `AdminMeetingsSection` are lazy-loaded (`React.lazy` in `App.tsx`).
 
 There is no catch-all route: an unknown path renders an empty page.
+
+## Press logos
+
+The Press page and the footers show each publication in `src/lib/press.ts` by its logo when the
+entry has one, and otherwise by its name set as a wordmark in the site's own type (Jost, capitals,
+wide tracking), never an imitation of the magazine's lettering. There are no logo files yet. To add
+one:
+
+1. Get the file from the publication or the club's press kit (never copy one from the web): a
+   one-colour SVG, or a transparent PNG, dark on transparent, cropped tight.
+2. Put it in `public/press/` (create the folder with the first file), e.g. `public/press/bilan.svg`.
+3. Set `logo: '/press/bilan.svg'` on that publication's entry in `src/lib/press.ts`.
+
+The Press page shows it 30 px tall (26 px on phones), as it is; the footers show it about the
+height of their text, turned white. A file that fails to load falls back to the name.
 
 ## Run locally
 
