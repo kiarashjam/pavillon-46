@@ -115,11 +115,34 @@ public class Applicant
     public string ReferrerMemberId { get; set; } = "";
     public string ReferrerName { get; set; } = "";
     public string ReferrerEmail { get; set; } = "";
-    public string Status { get; set; } = "pending"; // pending | reviewing | accepted | declined
+    // pending | reviewing | accepted | declined. "declined" is also how a referral ends when the
+    // club credits another member's referral of the same person (ReferralLedger); the referring
+    // member's portal shows it as "Not retained", naming nobody.
+    public string Status { get; set; } = "pending";
     public bool BonusAwarded { get; set; }
     public string PreferredLanguage { get; set; } = "fr";
+    // Set when a member's referral was attached to a waitlist applicant who had signed up on
+    // their own: what the member typed, which is all their portal shows of this row.
+    public ReferralAsTyped? AsReferred { get; set; }
     public string CreatedAt { get; set; } = "";
     public string UpdatedAt { get; set; } = "";
+}
+
+/// <summary>
+/// A referral as the referring member typed it, kept on a waitlist applicant's own row when the
+/// referral is attached to it. The member's portal shows this instead of the row, so the
+/// referral looks exactly like one that made a new row: the form never reveals that the person
+/// was already known (security rule 1).
+/// </summary>
+public class ReferralAsTyped
+{
+    public string FirstName { get; set; } = "";
+    public string LastName { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Message { get; set; } = "";
+    public string ReferredAt { get; set; } = "";
 }
 
 // ---------------------------------------------------------------------------
@@ -365,6 +388,26 @@ public class ApplicantDto
         BonusAwarded = a.BonusAwarded,
         CreatedAt = a.CreatedAt,
     };
+
+    /// <summary>
+    /// The row as the referring member may see it in their portal: what they typed, when the
+    /// referral was attached to someone's own waitlist row (<see cref="Applicant.AsReferred"/>).
+    /// </summary>
+    public static ApplicantDto ForReferrer(Applicant a)
+    {
+        var dto = From(a);
+        if (a.AsReferred is { } typed)
+        {
+            dto.FirstName = typed.FirstName;
+            dto.LastName = typed.LastName;
+            dto.Email = typed.Email;
+            dto.Phone = typed.Phone;
+            dto.City = typed.City;
+            dto.Message = typed.Message;
+            dto.CreatedAt = typed.ReferredAt;
+        }
+        return dto;
+    }
 }
 
 public class ReferralResponse

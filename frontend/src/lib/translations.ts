@@ -34,6 +34,8 @@ export interface CommonTranslations {
   haveCode: string
   alreadyMember: string
   press: string
+  /** The footers' label before the publications' names ("Vu dans ELLE Suisse · Bilan"). */
+  featuredIn: string
   opensInNewTab: string
   memberPortal: string
   byInvitation: string
@@ -231,10 +233,16 @@ export interface DashboardTranslations {
   fldPhone: string
   fldCity: string
   fldMessage: string
+  fldTheirLanguage: string
+  fldTheirLanguageHint: string
   submit: string
   submitting: string
   errRequiredName: string
   errRequiredContact: string
+  errInvalidEmail: string
+  errAlreadyReferred: string
+  errReferralRateLimited: string
+  errReferralFailed: string
   successTitle: string
   successText: string
   codeLabel: string
@@ -453,6 +461,8 @@ export interface PressTranslations {
   intro: string
   listLabel: string
   readArticle: string
+  /** Under a publication whose article cannot be read online (no link is shown). */
+  notOnline: string
   inFrench: string
   inEnglish: string
 }
@@ -623,6 +633,7 @@ export const translations: Record<Language, Translations> = {
       haveCode: "J'ai un code",
       alreadyMember: 'Déjà membre ?',
       press: 'Presse',
+      featuredIn: 'Vu dans',
       opensInNewTab: "s'ouvre dans un nouvel onglet",
       memberPortal: 'Espace membre',
       byInvitation: 'Sur invitation',
@@ -814,10 +825,16 @@ export const translations: Record<Language, Translations> = {
       fldPhone: 'Numéro de téléphone',
       fldCity: 'Ville',
       fldMessage: 'Message (optionnel)',
+      fldTheirLanguage: 'Sa langue',
+      fldTheirLanguageHint: 'Nous lui écrirons dans cette langue.',
       submit: 'Envoyer le parrainage',
       submitting: 'Envoi…',
       errRequiredName: 'Veuillez indiquer le prénom et le nom.',
       errRequiredContact: 'Veuillez indiquer au moins un e-mail ou un téléphone.',
+      errInvalidEmail: 'Cette adresse e-mail ne semble pas valide.',
+      errAlreadyReferred: 'Vous avez déjà parrainé cette personne.',
+      errReferralRateLimited: "Vous avez envoyé de nombreux parrainages aujourd'hui. Merci de réessayer demain.",
+      errReferralFailed: "Le parrainage n'a pas pu être envoyé. Veuillez réessayer.",
       successTitle: 'Parrainage enregistré',
       successText: 'Votre recommandation a bien été transmise. Voici votre code de parrainage.',
       codeLabel: 'Code de parrainage',
@@ -843,7 +860,7 @@ export const translations: Record<Language, Translations> = {
       statusPending: 'En attente',
       statusReviewing: 'En examen',
       statusAccepted: 'Accepté',
-      statusDeclined: 'Refusé',
+      statusDeclined: 'Non retenu',
       totalLabel: 'Total',
       acceptedLabel: 'Acceptés',
       bonusLabel: 'Mois offerts',
@@ -1175,11 +1192,12 @@ export const translations: Record<Language, Translations> = {
     press: {
       title: 'Presse — Pavillon 46',
       description: 'Les articles consacrés au Pavillon 46.',
-      eyebrow: 'Ils en parlent',
-      heading: 'Presse',
+      eyebrow: 'Presse',
+      heading: 'Ils parlent de nous',
       intro: 'Ce que la presse écrit sur le Pavillon 46.',
-      listLabel: 'Articles de presse',
+      listLabel: 'Parutions',
       readArticle: "Lire l'article",
+      notOnline: 'Article non disponible en ligne',
       inFrench: 'En français',
       inEnglish: 'En anglais',
     },
@@ -1192,8 +1210,9 @@ export const translations: Record<Language, Translations> = {
       haveCode: 'I have a code',
       alreadyMember: 'Already a member?',
       press: 'Press',
+      featuredIn: 'As featured in',
       opensInNewTab: 'opens in a new tab',
-      memberPortal: "Member's Portal",
+      memberPortal: 'Members Portal',
       byInvitation: 'By invitation',
       backToLogin: 'Back to login',
     },
@@ -1282,9 +1301,9 @@ export const translations: Record<Language, Translations> = {
     },
     login: {
       title: 'Member Login - Pavillon 46',
-      description: 'Sign in to the Pavillon 46 member area',
+      description: 'Sign in to the Pavillon 46 Members Portal',
       heading: 'Member Login',
-      subtitle: 'Sign in to access your private member space.',
+      subtitle: 'Sign in to access your private Members Portal.',
       logoAlt: 'PAVILLON 46',
       accountPlaceholder: 'Account or email',
       passwordPlaceholder: 'Password',
@@ -1330,7 +1349,7 @@ export const translations: Record<Language, Translations> = {
       methodForm: 'By their details',
       methodCode: 'With your code',
       welcomeHeading: 'Welcome to Pavillon 46,',
-      welcomeSub: 'Your private member space. Refer someone you trust.',
+      welcomeSub: 'Your private Members Portal. Refer someone you trust.',
       setPwTitle: 'Set your password',
       setPwSubtitle: 'For your security, choose a new password before continuing.',
       newPassword: 'New password',
@@ -1354,12 +1373,12 @@ export const translations: Record<Language, Translations> = {
       resetPwPageDescription: 'Choose a new password for your Pavillon 46 account.',
       welcomePwEyebrow: 'Welcome',
       welcomePwTitle: 'Welcome to Pavillon 46',
-      welcomePwSubtitle: 'Choose your password to open your member area.',
+      welcomePwSubtitle: 'Choose your password to open your Members Portal.',
       welcomePwSubmit: 'Set this password',
       welcomePwSuccess: 'Your password is set. Welcome! You can now sign in.',
       welcomePwInvalidToken: 'This welcome link has expired or was already used. Request a new one with “Forgot password”.',
       welcomePwPageTitle: 'Welcome — Pavillon 46',
-      overviewTitle: 'Your member area',
+      overviewTitle: 'Your Members Portal',
       overviewSubtitle: 'Welcome to the private circle of Pavillon 46.',
       statReferrals: 'Referrals',
       statAccepted: 'Accepted',
@@ -1383,10 +1402,16 @@ export const translations: Record<Language, Translations> = {
       fldPhone: 'Phone number',
       fldCity: 'City',
       fldMessage: 'Message (optional)',
+      fldTheirLanguage: 'Their language',
+      fldTheirLanguageHint: 'We will write to them in this language.',
       submit: 'Send referral',
       submitting: 'Sending…',
       errRequiredName: 'Please provide the first and last name.',
       errRequiredContact: 'Please provide at least an email or a phone number.',
+      errInvalidEmail: 'That email address does not look right.',
+      errAlreadyReferred: 'You have already referred this person.',
+      errReferralRateLimited: 'You have sent many referrals today. Please try again tomorrow.',
+      errReferralFailed: 'The referral could not be sent. Please try again.',
       successTitle: 'Referral recorded',
       successText: 'Your recommendation has been submitted. Here is your referral code.',
       codeLabel: 'Referral code',
@@ -1412,7 +1437,7 @@ export const translations: Record<Language, Translations> = {
       statusPending: 'Pending',
       statusReviewing: 'Reviewing',
       statusAccepted: 'Accepted',
-      statusDeclined: 'Declined',
+      statusDeclined: 'Not retained',
       totalLabel: 'Total',
       acceptedLabel: 'Accepted',
       bonusLabel: 'Free months',
@@ -1741,11 +1766,12 @@ export const translations: Record<Language, Translations> = {
     press: {
       title: 'Press — Pavillon 46',
       description: 'Articles about Pavillon 46.',
-      eyebrow: 'In the press',
-      heading: 'Press',
+      eyebrow: 'Press',
+      heading: 'As featured in',
       intro: 'What the press has written about Pavillon 46.',
-      listLabel: 'Press articles',
+      listLabel: 'Publications',
       readArticle: 'Read the article',
+      notOnline: 'Article not available online',
       inFrench: 'In French',
       inEnglish: 'In English',
     },

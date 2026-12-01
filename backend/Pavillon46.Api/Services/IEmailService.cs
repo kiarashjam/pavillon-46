@@ -19,6 +19,12 @@ public interface IEmailService
     Task SendAdminCredentialsAsync(Admin admin, string plainPassword, CancellationToken ct = default);
     Task<CadenceSender> SendCadenceWelcomeAsync(Member member, CadenceWelcome welcome, CancellationToken ct = default);
 
+    /// <summary>
+    /// Tells someone a member referred them, in <paramref name="lang"/>: informative only, no
+    /// button and no link. Throws when SendGrid is not configured or refuses it.
+    /// </summary>
+    Task SendReferralNoticeAsync(string toEmail, string firstName, string referrerName, string lang, CancellationToken ct = default);
+
     /// <summary>Who email goes out from by default: FROM_NAME and FROM_EMAIL.</summary>
     (string Name, string Email) DefaultSender { get; }
 }

@@ -5,15 +5,19 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { useTranslations } from '../../lib/translations'
 import { animationVariants } from '../../lib/constants'
 import { EASE_BOUNCE } from '../../lib/motion'
-import { submitReferral } from '../../lib/api'
+import { ApiError, submitReferral } from '../../lib/api'
 
 const emptyForm = { firstName: '', lastName: '', email: '', phone: '', message: '' }
+type Lang = 'fr' | 'en'
 
 export default function Referral() {
   const { token } = useAuth()
   const { language } = useLanguage()
   const t = useTranslations(language, 'dashboard')
   const [form, setForm] = useState(emptyForm)
+  // The referred person's language: the email we send them and how the team writes to them.
+  // Starts as the page's; a choice the member made sticks until they refer someone else.
+  const [theirLanguage, setTheirLanguage] = useState<Lang | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [referredName, setReferredName] = useState<string | null>(null)
@@ -41,11 +45,15 @@ export default function Referral() {
         email: form.email.trim(),
         phone: form.phone.trim(),
         message: form.message.trim(),
-        language,
+        language: theirLanguage ?? language,
       })
       setReferredName(`${form.firstName.trim()} ${form.lastName.trim()}`.trim())
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.loadError)
+      // Every valid referral succeeds, whoever the person is; only these few come back.
+      if (err instanceof ApiError && err.errorType === 'already_referred') setError(t.errAlreadyReferred)
+      else if (err instanceof ApiError && err.errorType === 'referral_rate_limited') setError(t.errReferralRateLimited)
+      else if (err instanceof ApiError && err.errorType === 'invalid_email') setError(t.errInvalidEmail)
+      else setError(t.errReferralFailed)
     } finally {
       setSubmitting(false)
     }
@@ -53,6 +61,7 @@ export default function Referral() {
 
   const reset = () => {
     setForm(emptyForm)
+    setTheirLanguage(null)
     setReferredName(null)
     setError(null)
   }
@@ -136,6 +145,19 @@ export default function Referral() {
             <span>{t.fldPhone}</span>
             <input value={form.phone} onChange={update('phone')} className="dash-input" />
           </label>
+          <label className="dash-field">
+            <span>{t.fldTheirLanguage}</span>
+            <select
+              value={theirLanguage ?? language}
+              onChange={(e) => setTheirLanguage(e.target.value as Lang)}
+              className="dash-input"
+              aria-describedby="dash-their-language-hint"
+            >
+              <option value="fr">Français</option>
+              <option value="en">English</option>
+            </select>
+            <small id="dash-their-language-hint" className="dash-field-hint">{t.fldTheirLanguageHint}</small>
+          </label>
           <label className="dash-field dash-field-full">
             <span>{t.fldMessage}</span>
             <textarea
@@ -147,7 +169,7 @@ export default function Referral() {
           </label>
         </div>
 
-        {error && <p className="dash-error">{error}</p>}
+        {error && <p className="dash-error" role="alert">{error}</p>}
 
         <button type="submit" className="dash-btn dash-btn-primary dash-btn-block" disabled={submitting}>
           {submitting ? t.submitting : t.submit}

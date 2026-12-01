@@ -1,4 +1,5 @@
 using System.Net;
+using Pavillon46.Api.Models;
 
 namespace Pavillon46.Api.Localization;
 
@@ -180,10 +181,10 @@ public static class EmailTranslations
 
     public static WelcomeStrings Welcome(string lang) => lang == "en"
         ? new WelcomeStrings(
-            Subject: "Welcome to Pavillon 46 — your member area",
+            Subject: "Welcome to Pavillon 46 — your Members Portal",
             Heading: "Welcome to Pavillon 46",
             Greeting: name => $"Hello {name},",
-            Intro: "Your member area is ready. Choose your password to open it.",
+            Intro: "Your Members Portal is ready. Choose your password to open it.",
             LoginLine: email => $"You sign in with: {email}",
             StartLabel: "Your membership starts",
             StartUndetermined: "to be confirmed",
@@ -424,6 +425,42 @@ public static class EmailTranslations
             Intro: "Vous pouvez dès maintenant choisir le moment de votre rencontre avec l'équipe :",
             Cta: "Choisir le moment de ma rencontre",
             Note: days => $"Ce lien vous est personnel et reste valable {days} jours.");
+
+    // -----------------------------------------------------------------------
+    // Referral notice — sent once to a person a member referred from the portal
+    // (MembersController.CreateReferral). Informative only: no button, no link.
+    // PLACEHOLDER WORDING: the club will send its final text; replace it here.
+    // -----------------------------------------------------------------------
+    public record ReferralNoticeStrings(
+        Func<string, string> Subject,
+        string Eyebrow,
+        string Heading,
+        Func<string, string> Greeting,
+        Func<string, string> Body,
+        string Next,
+        string Closing,
+        string Team
+    );
+
+    public static ReferralNoticeStrings ReferralNotice(string lang) => lang == "en"
+        ? new ReferralNoticeStrings(
+            Subject: referrer => $"{referrer} has referred you to Pavillon 46",
+            Eyebrow: "Pavillon 46 · Private members' club",
+            Heading: "A personal recommendation",
+            Greeting: name => string.IsNullOrWhiteSpace(name) ? "Hello," : $"Hello {name},",
+            Body: referrer => $"{referrer} has referred you to Pavillon 46, the private members' club opening in {SiteFacts.OpeningYear} at La Croix-sur-Lutry, above Lake Geneva.",
+            Next: "Someone from our team will be in touch with you shortly. We look forward to getting to know you.",
+            Closing: "With warm regards,",
+            Team: "The Pavillon 46 team")
+        : new ReferralNoticeStrings(
+            Subject: referrer => $"{referrer} vous recommande auprès du Pavillon 46",
+            Eyebrow: "Pavillon 46 · Club privé",
+            Heading: "Une recommandation personnelle",
+            Greeting: name => string.IsNullOrWhiteSpace(name) ? "Bonjour," : $"Bonjour {name},",
+            Body: referrer => $"{referrer} a souhaité vous recommander auprès du Pavillon 46, le club privé qui ouvrira ses portes en {SiteFacts.OpeningYear} à La Croix-sur-Lutry, au-dessus du lac Léman.",
+            Next: "Une personne de notre équipe prendra contact avec vous très prochainement. Nous nous réjouissons de faire votre connaissance.",
+            Closing: "Avec nos meilleures salutations,",
+            Team: "L'équipe du Pavillon 46");
 
     /// <summary>"vendredi 20 novembre 2026" / "Friday 20 November 2026".</summary>
     public static string MeetingDate(DateOnly date, string lang) =>

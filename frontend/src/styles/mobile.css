@@ -1375,19 +1375,27 @@
         height: 13px;
     }
 
+    /* Stacked, as on tablets (tablet.css), and smaller. */
     .footer-press {
         font-size: 10px;
-        gap: 6px;
         color: rgba(255, 255, 255, 0.9);
     }
 
+    .footer-press-link {
+        padding: 4px 2px;
+    }
+
     .footer-press-label {
-        padding: 6px 2px;
         letter-spacing: 0.12em;
     }
 
-    .footer-press-publication {
-        padding: 6px 2px;
+    .footer-press-dot {
+        margin: 0 5px;
+    }
+
+    .footer-press-wordmark {
+        letter-spacing: 0.14em;
+        margin-right: -0.14em;
     }
 
     .footer-links-container {
@@ -1809,6 +1817,23 @@
     .press-title {
         font-size: 21px;
         margin-bottom: 14px;
+    }
+
+    .press-masthead {
+        margin-bottom: 12px;
+    }
+
+    .press-wordmark {
+        font-size: 18px;
+        letter-spacing: 0.22em;
+    }
+
+    .press-wordmark--logo img {
+        height: 26px;
+    }
+
+    .press-offline {
+        font-size: 14px;
     }
 }
 
@@ -2388,30 +2413,5 @@
         display: none !important;
         visibility: hidden !important;
         opacity: 0 !important;
-    }
-}
-
-/* The narrowest phones: the footer's Press line may wrap ("Presse" above the
-   publications) and drops its hairline, rather than crowd the legal links. */
-@media (max-width: 359px) {
-    .footer-press {
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0 6px;
-        white-space: normal;
-        text-align: right;
-    }
-
-    .footer-press-rule {
-        display: none;
-    }
-
-    .footer-press-list {
-        flex-wrap: wrap;
-        justify-content: flex-end;
-    }
-
-    .footer-press-list li {
-        white-space: nowrap;
     }
 }

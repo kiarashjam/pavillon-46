@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Pavillon46.Api.Localization;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Services;
 
@@ -25,7 +26,8 @@ public class VerificationController : ControllerBase
 
         try
         {
-            var result = await _verify.SendCodeAsync(body.CountryCode!, body.PhoneNumber!, ct);
+            var result = await _verify.SendCodeAsync(
+                body.CountryCode!, body.PhoneNumber!, EmailTranslations.NormalizeLang(body.Language), ct);
             if (!result.Ok)
             {
                 return StatusCode(500, new

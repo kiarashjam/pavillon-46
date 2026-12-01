@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Pavillon46.Api.Models;
+using Pavillon46.Api.Security;
 
 namespace Pavillon46.Api.Services;
 
@@ -36,30 +37,52 @@ public class MemberStore : IMemberStore
         return member;
     }
 
-    public Task<Member?> GetByIdAsync(string id, CancellationToken ct = default) =>
-        _inner.GetByIdAsync(id, ct);
+    public async Task<Member?> GetByIdAsync(string id, CancellationToken ct = default) =>
+        Read(await _inner.GetByIdAsync(id, ct));
 
     public async Task<Member?> GetByEmailAsync(string email, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(email)) return null;
         var needle = email.Trim().ToLowerInvariant();
-        var all = await _inner.ListAsync(ct);
+        var all = await ListAsync(ct);
         return all.FirstOrDefault(m => m.Email.Trim().ToLowerInvariant() == needle);
     }
 
+    /// <summary>
+    /// The member with this code: "P46-7KQ" and an old "PAV-7KQ" are the same code, in any case
+    /// (<see cref="ReferralCodes"/>).
+    /// </summary>
     public async Task<Member?> GetByReferralCodeAsync(string code, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(code)) return null;
-        var needle = code.Trim().ToUpperInvariant();
         var all = await _inner.ListAsync(ct);
-        return all.FirstOrDefault(m => m.ReferralCode.Trim().ToUpperInvariant() == needle);
+        var matches = all.Where(m => ReferralCodes.Same(m.ReferralCode, code)).ToList();
+        // Two rows sharing characters could only come from an old instance still drawing "PAV-"
+        // codes while a new one drew "P46-" ones, during a deploy. The code exactly as typed wins.
+        var match = matches.Count > 1
+            ? matches.FirstOrDefault(m => string.Equals(m.ReferralCode.Trim(), code.Trim(), StringComparison.OrdinalIgnoreCase)) ?? matches[0]
+            : matches.FirstOrDefault();
+        return Read(match);
     }
 
-    public Task<List<Member>> ListAsync(CancellationToken ct = default) => _inner.ListAsync(ct);
+    public async Task<List<Member>> ListAsync(CancellationToken ct = default)
+    {
+        var all = await _inner.ListAsync(ct);
+        foreach (var m in all) Read(m);
+        return all;
+    }
 
     public Task DeleteAsync(string id, CancellationToken ct = default) => _inner.DeleteAsync(id, ct);
 
     public Task<string> ProbeAsync(CancellationToken ct = default) => _inner.ProbeAsync(ct);
+
+    // Every member leaves the store with their referral code in its P46- form; the next save of
+    // the row writes it so. See ReferralCodes for why codes are renamed this way.
+    private static Member? Read(Member? member)
+    {
+        if (member is not null) member.ReferralCode = ReferralCodes.Canonical(member.ReferralCode);
+        return member;
+    }
 
     private sealed class InnerStore : JsonTableStore<Member>
     {

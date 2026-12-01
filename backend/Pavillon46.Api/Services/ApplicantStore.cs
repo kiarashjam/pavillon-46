@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Pavillon46.Api.Models;
+using Pavillon46.Api.Security;
 
 namespace Pavillon46.Api.Services;
 
@@ -37,12 +38,12 @@ public class ApplicantStore : IApplicantStore
         return applicant;
     }
 
-    public Task<Applicant?> GetByIdAsync(string id, CancellationToken ct = default) => _inner.GetByIdAsync(id, ct);
+    public async Task<Applicant?> GetByIdAsync(string id, CancellationToken ct = default) => Read(await _inner.GetByIdAsync(id, ct));
 
     public async Task<List<Applicant>> ListAsync(CancellationToken ct = default)
     {
         var all = await _inner.ListAsync(ct);
-        return all.OrderByDescending(a => a.CreatedAt, StringComparer.Ordinal).ToList();
+        return all.Select(a => Read(a)!).OrderByDescending(a => a.CreatedAt, StringComparer.Ordinal).ToList();
     }
 
     public async Task<List<Applicant>> ListByReferrerAsync(string memberId, CancellationToken ct = default)
@@ -60,6 +61,13 @@ public class ApplicantStore : IApplicantStore
     }
 
     public Task DeleteAsync(string id, CancellationToken ct = default) => _inner.DeleteAsync(id, ct);
+
+    // The referrer's code in its P46- form, as the member store gives it (see ReferralCodes).
+    private static Applicant? Read(Applicant? applicant)
+    {
+        if (applicant is not null) applicant.ReferralCode = ReferralCodes.Canonical(applicant.ReferralCode);
+        return applicant;
+    }
 
     private sealed class InnerStore : JsonTableStore<Applicant>
     {

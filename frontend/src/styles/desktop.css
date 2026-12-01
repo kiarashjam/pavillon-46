@@ -1118,31 +1118,34 @@
     height: 16px;
 }
 
-/* "Presse / Press": a link to the Press page, a hairline, then each
-   publication's name linking to its article (components/FooterPress.tsx). */
+/* "Vu dans / As featured in": the label, a hairline, then each publication's
+   wordmark (or logo), all one link to the Press page
+   (components/FooterPress.tsx, components/PressWordmark.tsx). */
 .footer-press {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
+    display: flex;
+    justify-content: flex-end;
     font-family: var(--font-jost), 'Jost', sans-serif;
     font-size: 14px;
     color: white;
-    white-space: nowrap;
 }
 
-.footer-press-label,
-.footer-press-publication {
+.footer-press-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 6px;
     color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
     border-radius: 6px;
-    transition: background-color 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94), text-decoration-color 0.3s ease;
+    transition: background-color 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
 .footer-press-label {
     font-size: 0.86em;
     letter-spacing: 0.16em;
     text-transform: uppercase;
-    text-decoration: none;
-    padding: 4px 6px;
+    opacity: 0.82;
 }
 
 .footer-press-rule {
@@ -1154,41 +1157,56 @@
 .footer-press-list {
     display: inline-flex;
     align-items: center;
-    margin: 0;
-    padding: 0;
-    list-style: none;
 }
 
-.footer-press-list li + li::before {
-    content: '·';
-    margin: 0 6px;
+.footer-press-dot {
+    margin: 0 8px;
     opacity: 0.7;
 }
 
-.footer-press-publication {
-    letter-spacing: 0.03em;
+/* The publication's name in the site's own type, not the magazine's lettering. */
+.footer-press-wordmark {
+    font-size: 0.9em;
+    font-weight: 500;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    /* Tracking trails the last letter; pull it back so the dots sit centred. */
+    margin-right: -0.2em;
     text-decoration: underline;
-    text-underline-offset: 3px;
-    text-decoration-thickness: 1.2px;
-    text-decoration-color: rgba(255, 255, 255, 0.75);
-    padding: 4px 4px;
+    text-decoration-color: transparent;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+    transition: text-decoration-color 0.3s ease;
 }
 
-.footer-press-label:hover,
-.footer-press-publication:hover {
+.footer-press-wordmark--logo {
+    margin-right: 0;
+}
+
+/* A logo file is shown in white, like the rest of the footer. */
+.footer-press-wordmark--logo img {
+    display: block;
+    height: 1.2em;
+    width: auto;
+    filter: brightness(0) invert(1);
+}
+
+.footer-press-link:hover {
     background: rgba(255, 255, 255, 0.1);
-    text-decoration-color: white;
 }
 
-.footer-press-label:focus-visible,
-.footer-press-publication:focus-visible {
+.footer-press-link:hover .footer-press-wordmark {
+    text-decoration-color: rgba(255, 255, 255, 0.75);
+}
+
+.footer-press-link:focus-visible {
     outline: 2px solid rgba(255, 255, 255, 0.75);
     outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .footer-press-label,
-    .footer-press-publication {
+    .footer-press-link,
+    .footer-press-wordmark {
         transition: none;
     }
 }
@@ -1684,11 +1702,39 @@
     transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease, background-color 0.3s ease;
 }
 
-.press-article:hover,
-.press-article:focus-within {
+/* Only a card that opens an article reacts to the pointer; one without
+   (no article online) must not look clickable. */
+.press-article--linked:hover,
+.press-article--linked:focus-within {
     transform: translateY(-2px);
     background: rgba(255, 255, 255, 0.86);
     box-shadow: 0 14px 32px rgba(20, 49, 38, 0.12);
+}
+
+.press-masthead {
+    margin: 0 0 14px;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: 1;
+}
+
+/* The publication's name, set in the site's own type (Jost, capitals, wide
+   tracking) — never an imitation of the magazine's own lettering. A logo
+   file, once lib/press.ts names one, takes its place at the same height. */
+.press-wordmark {
+    display: inline-block;
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--color-green);
+}
+
+.press-wordmark--logo img {
+    display: block;
+    height: 30px;
+    width: auto;
+    max-width: 100%;
 }
 
 .press-meta {
@@ -1699,13 +1745,6 @@
     margin: 0 0 10px;
     font-size: 13px;
     color: rgba(29, 43, 36, 0.62);
-}
-
-.press-publication {
-    font-weight: 600;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--color-green);
 }
 
 .press-language {
@@ -1722,6 +1761,13 @@
     font-weight: 400;
     line-height: 1.3;
     color: var(--color-green);
+}
+
+.press-offline {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: rgba(29, 43, 36, 0.62);
 }
 
 .press-link {
@@ -1760,7 +1806,7 @@
     transition: transform 0.3s ease;
 }
 
-.press-article:hover .press-read svg {
+.press-article--linked:hover .press-read svg {
     transform: translate(2px, -2px);
 }
 
@@ -1770,9 +1816,9 @@
         transition: none;
     }
 
-    .press-article:hover,
-    .press-article:focus-within,
-    .press-article:hover .press-read svg {
+    .press-article--linked:hover,
+    .press-article--linked:focus-within,
+    .press-article--linked:hover .press-read svg {
         transform: none;
     }
 }

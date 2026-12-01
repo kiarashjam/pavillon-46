@@ -150,7 +150,8 @@ public class EmailController : ControllerBase
             Source: source,
             ReferredBy: referredBy,
             ReferrerEmail: referrerEmail,
-            ReferralCode: referrerCode);
+            ReferralCode: referrerCode,
+            Language: lang);
 
         var webhookResult = await _webhook.PostLeadAsync(lead, ct);
 

@@ -35,11 +35,13 @@ export interface WaitlistSubmitBody {
   language: 'fr' | 'en'
 }
 
-export async function sendVerification(countryCode: string, phoneNumber: string) {
+/** `language` is the page's: the SMS code is written in it (French unless
+ *  `'en'`), instead of the language Twilio would guess from the number. */
+export async function sendVerification(countryCode: string, phoneNumber: string, language: 'fr' | 'en') {
   return fetch(apiUrl('/api/send-verification'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ countryCode, phoneNumber }),
+    body: JSON.stringify({ countryCode, phoneNumber, language }),
   })
 }
 
@@ -251,6 +253,8 @@ export interface ReferralBody {
   phone: string
   city?: string
   message?: string
+  /** The referred person's language ("Their language" on the form): the notice they may
+   *  receive and the lead's language in CadenceE. */
   language?: 'fr' | 'en'
 }
 
@@ -388,6 +392,9 @@ export async function getMyReferrals(token: string): Promise<MemberReferralsResp
   return jsonRequest<MemberReferralsResponse>('/api/members/me/referrals', { headers: bearer(token) })
 }
 
+/** Answers the same for any valid referral, whoever the person is. Fails with 409
+ *  `already_referred` (this member referred this address before), 429
+ *  `referral_rate_limited` (10 a day) or 400 `invalid_email`. */
 export async function submitReferral(token: string, body: ReferralBody): Promise<ReferralResponse> {
   return jsonRequest<ReferralResponse>('/api/members/me/referrals', {
     method: 'POST',

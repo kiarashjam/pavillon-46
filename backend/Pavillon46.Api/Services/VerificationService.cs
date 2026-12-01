@@ -35,7 +35,7 @@ public class VerificationService : IVerificationService
     private static string Normalize(string countryCode, string phoneNumber) =>
         ($"{countryCode}{phoneNumber}").Replace(" ", "");
 
-    public async Task<SendVerificationResult> SendCodeAsync(string countryCode, string phoneNumber, CancellationToken ct = default)
+    public async Task<SendVerificationResult> SendCodeAsync(string countryCode, string phoneNumber, string language, CancellationToken ct = default)
     {
         EnsureInitialized();
         if (string.IsNullOrWhiteSpace(_opts.VerifyServiceSid))
@@ -43,9 +43,12 @@ public class VerificationService : IVerificationService
 
         try
         {
+            // Always name the locale: left out, Twilio picks it from the number's country, and
+            // every Swiss (+41) number got its code in German. The site speaks French and English.
             var verification = await VerificationResource.CreateAsync(
                 to: Normalize(countryCode, phoneNumber),
                 channel: "sms",
+                locale: language == "en" ? "en" : "fr",
                 pathServiceSid: _opts.VerifyServiceSid);
             return new SendVerificationResult(true, verification.Status);
         }
