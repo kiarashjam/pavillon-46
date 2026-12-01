@@ -161,7 +161,11 @@ export default function AdminAdminsSection({ embedded = false }: { embedded?: bo
                     <tr key={a.id} className="adash-row-clickable" role="button" tabIndex={0}
                       aria-label={`Edit ${nameOf(a)}`}
                       onClick={() => openEdit(a)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEdit(a) } }}>
+                      onKeyDown={(e) => {
+                        // Only keys pressed on the row itself, not on the button inside it.
+                        if (e.target !== e.currentTarget) return
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEdit(a) }
+                      }}>
                       <td>
                         <div className="adash-person">
                           <span className="adash-ava adash-ava-admin">{adminInitials(a.firstName, a.lastName, a.email)}</span>

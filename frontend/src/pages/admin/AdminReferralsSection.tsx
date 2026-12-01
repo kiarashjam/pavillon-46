@@ -180,7 +180,13 @@ export default function AdminReferralsSection({ embedded = false }: { embedded?:
                     tabIndex={0}
                     aria-label={`Edit ${a.firstName} ${a.lastName}`}
                     onClick={() => openEdit(a)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEdit(a) } }}
+                    onKeyDown={(e) => {
+                      // Only keys pressed on the row itself. One pressed on the status
+                      // list is the list's: taken here, Space opened the edit window
+                      // instead of the list.
+                      if (e.target !== e.currentTarget) return
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEdit(a) }
+                    }}
                   >
                     <td><span className="adash-person-name">{`${a.firstName} ${a.lastName}`.trim()}</span></td>
                     <td className="adash-person-sub">{a.email || a.phone || '—'}</td>

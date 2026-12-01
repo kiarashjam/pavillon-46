@@ -156,7 +156,10 @@ Existing patterns to follow:
   `aria-live` region.
 - Interactive elements are real `<button>`s and `<Link>`s. Don't make a `<div>`
   or a table row clickable — backdrop scrims that close a modal or menu are
-  the only exception.
+  the only exception. (The admin tables' rows are clickable all the same,
+  from before this rule. Their key handler must begin with
+  `if (e.target !== e.currentTarget) return`: without it, Enter or Space on a
+  button or a list inside the row did the row's action instead.)
 - Standalone pages set `document.title` in an effect. Pages inside
   `DashboardLayout` and `AdminLayout` don't yet; give new ones a title.
 - Give every field a visible label — `AdminField` does this in the console.

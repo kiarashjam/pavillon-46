@@ -203,7 +203,13 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
                     tabIndex={0}
                     aria-label={`View ${[m.firstName, m.lastName].filter(Boolean).join(' ')}`}
                     onClick={() => setSelected(m)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(m) } }}
+                    onKeyDown={(e) => {
+                      // Only keys pressed on the row itself. One pressed on "Reset pw"
+                      // is the button's: taken here, Enter opened the member instead
+                      // and the button could not be used from the keyboard at all.
+                      if (e.target !== e.currentTarget) return
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(m) }
+                    }}
                   >
                     <td>
                       <div className="adash-person">
