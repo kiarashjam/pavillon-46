@@ -13,6 +13,7 @@ import {
   type MeetingBookingDto,
   type MeetingDayStatus,
   type MeetingSettingsDto,
+  type MeetingType,
   type MeetingWeekdayDto,
 } from '../../lib/api'
 import {
@@ -47,6 +48,19 @@ const STATUSES: MeetingDayStatus[] = ['open', 'full', 'closed']
 const WEEKDAY_LONG = weekdayNames('en', 'long')
 const SLOT_CHOICES = [15, 20, 30, 45, 60, 75, 90, 120]
 const BOOKING_PAGE = '/rendez-vous'
+const MEETING_TYPES: { id: MeetingType; label: string; hint: string }[] = [
+  { id: 'in_person', label: 'At the club', hint: 'In person, at Pavillon 46' },
+  { id: 'video', label: 'Video call', hint: 'The team emails the link before the meeting' },
+  { id: 'phone', label: 'Phone call', hint: 'The team calls the number given' },
+]
+const TYPE_LABEL: Record<MeetingType, string> = { in_person: 'In person', video: 'Video call', phone: 'Phone call' }
+
+/** What the team has to do for a booking, by the way it is held. */
+function typeTodo(b: MeetingBookingDto): string {
+  if (b.meetingType === 'video') return `Email the video link to ${b.email} before the meeting`
+  if (b.meetingType === 'phone') return `Call ${b.phone}`
+  return 'At the club'
+}
 
 function parseTab(raw: string | null): Tab {
   return raw === 'bookings' || raw === 'rules' ? raw : 'calendar'
@@ -489,6 +503,7 @@ function MeetingBookingsPanel({
                 <tr>
                   <th scope="col">When</th>
                   <th scope="col">Who</th>
+                  <th scope="col">How</th>
                   <th scope="col">Message</th>
                   <th scope="col">From</th>
                   <th scope="col">Status</th>
@@ -510,10 +525,21 @@ function MeetingBookingsPanel({
                       <br />
                       <a className="adash-person-sub adash-mtg-tel" href={`tel:${b.phone.replace(/[^\d+]/g, '')}`}>{b.phone}</a>
                     </td>
+                    <td>
+                      <span className={`adash-mtg-type is-${b.meetingType}`}>{TYPE_LABEL[b.meetingType] ?? TYPE_LABEL.in_person}</span>
+                      {b.meetingType !== 'in_person' && (
+                        <>
+                          <br />
+                          <span className="adash-person-sub">{typeTodo(b)}</span>
+                        </>
+                      )}
+                    </td>
                     <td className="adash-mtg-msg">{b.message ? <span title={b.message}>{b.message}</span> : <span className="adash-person-sub">—</span>}</td>
                     <td>
                       {b.crmLeadId ? (
                         <span className="adash-pill is-tag" title="Linked to the lead in CadenceE">{b.code || 'CadenceE'}</span>
+                      ) : b.viaBookingLink ? (
+                        <span className="adash-pill is-tag adash-mtg-nowrap" title="Booked with the personal link this site emailed to a waitlist applicant or a member">Booking link</span>
                       ) : (
                         <span className="adash-person-sub">Direct</span>
                       )}
@@ -566,7 +592,7 @@ function MeetingBookingsPanel({
           <div className="adash-modal-head">
             <div>
               <h2 id={titleId}>Cancel this meeting?</h2>
-              <p>{confirming.firstName} {confirming.lastName} · {fmtWhen(confirming)} at {confirming.time}</p>
+              <p>{confirming.firstName} {confirming.lastName} · {fmtWhen(confirming)} at {confirming.time} · {TYPE_LABEL[confirming.meetingType] ?? TYPE_LABEL.in_person}</p>
             </div>
           </div>
           <p className="adash-hint">
@@ -618,6 +644,12 @@ function MeetingRulesPanel({ token }: { token: string }) {
   }, [token])
 
   const emails = emailsText.split(/[\s,;]+/).map((e) => e.trim()).filter(Boolean)
+  const toggleType = (type: MeetingType, on: boolean) =>
+    setDraft((d) => d && {
+      ...d,
+      // Kept in the page's order; the last one cannot be switched off.
+      meetingTypes: MEETING_TYPES.map((m) => m.id).filter((id) => (id === type ? on : d.meetingTypes.includes(id))),
+    })
   const badEmail = emails.find((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e))
   const badDay = draft?.weekdays.find((w) => w.open && !(w.from < w.to))
   const dirty = !!draft && !!saved && (JSON.stringify({ ...draft, notifyEmails: emails }) !== JSON.stringify(saved))
@@ -637,6 +669,8 @@ function MeetingRulesPanel({ token }: { token: string }) {
         minNoticeHours: draft.minNoticeHours,
         horizonDays: draft.horizonDays,
         notifyEmails: emails,
+        waitlistRequired: draft.waitlistRequired,
+        meetingTypes: draft.meetingTypes,
       })
       adopt(res)
       setNotice('Saved. The booking page uses the new rules now.')
@@ -696,6 +730,47 @@ function MeetingRulesPanel({ token }: { token: string }) {
           })}
         </div>
         <p className="adash-hint">A closed weekday keeps its hours: opening one of its dates in the calendar uses them.</p>
+      </section>
+
+      <section className="adash-panel" aria-labelledby="mtg-access">
+        <div className="adash-panel-head"><h3 id="mtg-access">Who can book, and how</h3></div>
+        <label className="adash-check adash-mtg-toggle">
+          <input
+            type="checkbox"
+            checked={draft.waitlistRequired}
+            onChange={(e) => setDraft({ ...draft, waitlistRequired: e.target.checked })}
+            aria-describedby="mtg-waitlist-hint"
+          />
+          <span>Ask people to join the waitlist before they book</span>
+        </label>
+        <p id="mtg-waitlist-hint" className="adash-hint adash-mtg-toggle-hint">
+          {draft.waitlistRequired
+            ? 'On: a visitor without a personal link sees the waitlist instead of the calendar. Waitlist applicants and members get their booking link by email (on request from the page, and right after joining the waitlist); CadenceE invitations work as before.'
+            : 'Off: anyone can book from the page, as today.'}
+        </p>
+        {draft.waitlistRequired && !draft.bookingLinksAvailable && (
+          <p className="adash-mtg-warn" role="status">
+            Booking links are off on this server: MEETINGS_LINK_SECRET is not set (and AUTH_TOKEN_SECRET is not usable). With this on, only CadenceE invitations can book until it is set.
+          </p>
+        )}
+
+        <fieldset className="adash-mtg-types">
+          <legend>Ways to meet on offer</legend>
+          {MEETING_TYPES.map((m) => {
+            const on = draft.meetingTypes.includes(m.id)
+            const last = on && draft.meetingTypes.length === 1
+            return (
+              <label key={m.id} className="adash-check adash-mtg-type-option">
+                <input type="checkbox" checked={on} disabled={last} onChange={(e) => toggleType(m.id, e.target.checked)} />
+                <span>
+                  {m.label}
+                  <span className="adash-person-sub"> — {m.hint}</span>
+                </span>
+              </label>
+            )
+          })}
+          <p className="adash-hint">The booking page asks “How would you like to meet?” with the ones ticked. At least one stays on.</p>
+        </fieldset>
       </section>
 
       <section className="adash-panel" aria-labelledby="mtg-rules">
