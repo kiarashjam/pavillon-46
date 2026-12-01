@@ -525,6 +525,36 @@ export interface BookingTranslations {
   contactLine: string
   icsTitle: string
   icsDescription: string
+  meetingTypeLegend: string
+  typeInPerson: string
+  typeInPersonHint: string
+  typeVideo: string
+  typeVideoHint: string
+  typePhone: string
+  typePhoneHint: string
+  formatLabel: string
+  videoValue: string
+  phoneValue: string
+  phoneHintCall: string
+  icsTitleVideo: string
+  icsTitlePhone: string
+  icsLocationVideo: string
+  icsLocationPhone: string
+  lockedHintLink: string
+  linkInvalidOpen: string
+  waitlistLede: string
+  waitlistEyebrow: string
+  waitlistHeading: string
+  waitlistBody: string
+  waitlistJoin: string
+  waitlistAlready: string
+  waitlistAlreadyBody: string
+  waitlistSend: string
+  waitlistSending: string
+  waitlistSent: string
+  waitlistSendAgain: string
+  waitlistErrGeneric: string
+  linkInvalid: string
 }
 
 export interface Translations {
@@ -978,6 +1008,36 @@ export const translations: Record<Language, Translations> = {
       contactLine: 'Un empêchement ? Écrivez-nous à',
       icsTitle: 'Rencontre au Pavillon 46',
       icsDescription: "Votre rendez-vous avec l'équipe du Pavillon 46. Une question ? info@pavillon46.ch",
+      meetingTypeLegend: 'Comment souhaitez-vous nous rencontrer ?',
+      typeInPerson: 'Au Pavillon 46',
+      typeInPersonHint: 'En personne, à La Croix-sur-Lutry',
+      typeVideo: 'Appel vidéo',
+      typeVideoHint: 'Nous vous envoyons le lien par e-mail',
+      typePhone: 'Appel téléphonique',
+      typePhoneHint: 'Nous vous appelons',
+      formatLabel: 'Format',
+      videoValue: 'Appel vidéo · le lien vous sera envoyé par e-mail avant le rendez-vous',
+      phoneValue: 'Appel téléphonique · nous vous appellerons au {phone}',
+      phoneHintCall: 'Nous vous appellerons à ce numéro.',
+      icsTitleVideo: 'Appel vidéo avec le Pavillon 46',
+      icsTitlePhone: 'Appel avec le Pavillon 46',
+      icsLocationVideo: 'Appel vidéo (lien envoyé par e-mail)',
+      icsLocationPhone: 'Appel téléphonique : nous vous appelons au {phone}',
+      lockedHintLink: 'Repris de votre lien de réservation.',
+      linkInvalidOpen: "Ce lien de réservation n'est plus valable. Vous pouvez tout de même réserver ci-dessous.",
+      waitlistLede: "Une rencontre avec l'équipe, pour les personnes inscrites sur notre liste d'attente.",
+      waitlistEyebrow: "Liste d'attente",
+      waitlistHeading: "Nos rencontres commencent par la liste d'attente",
+      waitlistBody: "Pour préserver l'esprit du club, nous rencontrons d'abord les personnes inscrites sur notre liste d'attente. L'inscription ne prend que quelques minutes, et vous pourrez aussitôt choisir le moment de notre rencontre.",
+      waitlistJoin: "Rejoindre la liste d'attente",
+      waitlistAlready: "Déjà sur la liste d'attente ?",
+      waitlistAlreadyBody: "Indiquez l'adresse e-mail de votre inscription, ou de votre compte membre : nous vous enverrons votre lien personnel pour réserver.",
+      waitlistSend: 'Recevoir mon lien',
+      waitlistSending: 'Envoi…',
+      waitlistSent: "Merci. Si cette adresse figure sur notre liste d'attente, votre lien de réservation arrive dans quelques instants. Pensez à regarder aussi dans vos courriers indésirables.",
+      waitlistSendAgain: 'Utiliser une autre adresse',
+      waitlistErrGeneric: "La demande n'a pas abouti. Réessayez dans un instant.",
+      linkInvalid: "Ce lien de réservation n'est plus valable. Demandez-en un nouveau ci-dessous.",
     },
     privacy: {
       title: 'Politique de confidentialité - Pavillon 46',
@@ -1469,6 +1529,36 @@ export const translations: Record<Language, Translations> = {
       contactLine: 'Something came up? Write to us at',
       icsTitle: 'Meeting at Pavillon 46',
       icsDescription: 'Your meeting with the Pavillon 46 team. Any question? info@pavillon46.ch',
+      meetingTypeLegend: 'How would you like to meet?',
+      typeInPerson: 'At Pavillon 46',
+      typeInPersonHint: 'In person, at La Croix-sur-Lutry',
+      typeVideo: 'Video call',
+      typeVideoHint: 'We email you the link',
+      typePhone: 'Phone call',
+      typePhoneHint: 'We call you',
+      formatLabel: 'Format',
+      videoValue: 'Video call · we will email you the link before the meeting',
+      phoneValue: 'Phone call · we will call you on {phone}',
+      phoneHintCall: 'We will call you on this number.',
+      icsTitleVideo: 'Video call with Pavillon 46',
+      icsTitlePhone: 'Call with Pavillon 46',
+      icsLocationVideo: 'Video call (link sent by email)',
+      icsLocationPhone: 'Phone call: we call you on {phone}',
+      lockedHintLink: 'From your booking link.',
+      linkInvalidOpen: 'This booking link is no longer valid. You can still book below.',
+      waitlistLede: 'A meeting with the team, for the people on our waitlist.',
+      waitlistEyebrow: 'Waitlist',
+      waitlistHeading: 'Our meetings begin with the waitlist',
+      waitlistBody: 'To keep the spirit of the club, we first meet the people on our waitlist. Joining takes only a few minutes, and you can then choose a time to meet us straight away.',
+      waitlistJoin: 'Join the waitlist',
+      waitlistAlready: 'Already on the waitlist?',
+      waitlistAlreadyBody: "Enter the email address you joined with, or your member account's, and we will send you your personal booking link.",
+      waitlistSend: 'Get my booking link',
+      waitlistSending: 'Sending…',
+      waitlistSent: 'Thank you. If this address is on our waitlist, your booking link is on its way. Do check your spam folder too.',
+      waitlistSendAgain: 'Use another address',
+      waitlistErrGeneric: "That didn't go through. Please try again in a moment.",
+      linkInvalid: 'This booking link is no longer valid. Ask for a new one below.',
     },
     privacy: {
       title: 'Privacy Policy - Pavillon 46',

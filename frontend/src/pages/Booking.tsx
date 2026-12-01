@@ -10,9 +10,12 @@ import {
   ApiError,
   bookMeeting,
   getMeetingAvailability,
+  getMeetingBookingLink,
   getMeetingInvite,
+  requestMeetingBookingLink,
   type MeetingAvailabilityDay,
   type MeetingBookingResponse,
+  type MeetingType,
 } from '../lib/api'
 import {
   addDays,
@@ -38,14 +41,19 @@ const PATHS: Record<Language, string> = { fr: '/rendez-vous', en: '/en/meeting' 
 const CONTACT_EMAIL = 'info@pavillon46.ch'
 // One availability call covers this many days (the API allows 92).
 const WINDOW_DAYS = 92
+// Until the settings arrive: every way to meet, in the page's order.
+const ALL_TYPES: MeetingType[] = ['in_person', 'video', 'phone']
 
 type Stage = 'pick' | 'details' | 'done'
 type Field = 'firstName' | 'lastName' | 'email' | 'phone' | 'message'
 type ErrorKey = 'errFirstName' | 'errLastName' | 'errEmail' | 'errPhone' | 'errMessage'
 type BannerKey = 'errTaken' | 'errRateLimited' | 'errGeneric'
 
+/** The personal link the visitor came with: a CadenceE invitation
+ *  (`?invite=`) or this site's own booking link (`?link=`). */
 interface InviteState {
   status: 'none' | 'checking' | 'valid' | 'invalid'
+  source: 'invite' | 'link'
   firstName: string
   lastName: string
   email: string
@@ -80,6 +88,21 @@ function availableLabel(t: BookingTranslations, count: number): string {
   return count === 1 ? t.dayAvailableOne : fill(t.dayAvailable, { count })
 }
 
+function typeName(t: BookingTranslations, type: MeetingType): string {
+  return type === 'video' ? t.typeVideo : type === 'phone' ? t.typePhone : t.typeInPerson
+}
+
+function typeHint(t: BookingTranslations, type: MeetingType): string {
+  return type === 'video' ? t.typeVideoHint : type === 'phone' ? t.typePhoneHint : t.typeInPersonHint
+}
+
+/** Where, or how, the meeting happens: the address in person, else what to expect. */
+function typeDetail(t: BookingTranslations, type: MeetingType, phone: string): { label: string; value: string } {
+  if (type === 'video') return { label: t.formatLabel, value: t.videoValue }
+  if (type === 'phone') return { label: t.formatLabel, value: fill(t.phoneValue, { phone }) }
+  return { label: t.placeLabel, value: t.placeValue }
+}
+
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
@@ -90,6 +113,10 @@ export default function Booking({ lang }: { lang: Language }) {
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const inviteToken = (searchParams.get('invite') ?? '').trim()
+  // This site's booking link, for a waitlist applicant or a member. A CadenceE
+  // invitation wins when an address somehow carries both.
+  const linkToken = inviteToken ? '' : (searchParams.get('link') ?? '').trim()
+  const accessToken = inviteToken || linkToken
 
   // The address decides the language: /rendez-vous is French, /en/meeting
   // English — also over a language remembered from an earlier visit, which
@@ -115,7 +142,13 @@ export default function Booking({ lang }: { lang: Language }) {
   // ---- availability ------------------------------------------------------
   const [days, setDays] = useState<Record<IsoDate, MeetingAvailabilityDay>>({})
   const [loadedTo, setLoadedTo] = useState<IsoDate | null>(null)
-  const [meta, setMeta] = useState<{ today: IsoDate; lastDate: IsoDate; slotMinutes: number } | null>(null)
+  const [meta, setMeta] = useState<{
+    today: IsoDate
+    lastDate: IsoDate
+    slotMinutes: number
+    waitlistRequired: boolean
+    meetingTypes: MeetingType[]
+  } | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [viewMonth, setViewMonth] = useState<YearMonth>(() => yearMonthOf(zurichToday()))
@@ -128,7 +161,13 @@ export default function Booking({ lang }: { lang: Language }) {
     try {
       const data = await getMeetingAvailability(from, to)
       if (id !== requestId.current) return null
-      setMeta({ today: data.today, lastDate: data.lastDate, slotMinutes: data.slotMinutes })
+      setMeta({
+        today: data.today,
+        lastDate: data.lastDate,
+        slotMinutes: data.slotMinutes,
+        waitlistRequired: !!data.waitlistRequired,
+        meetingTypes: data.meetingTypes?.length ? data.meetingTypes : ALL_TYPES,
+      })
       setDays((prev) => {
         const next = replace ? {} : { ...prev }
         for (const d of data.days) next[d.date] = d
@@ -175,9 +214,10 @@ export default function Booking({ lang }: { lang: Language }) {
     [days],
   )
 
-  // ---- invitation ----------------------------------------------------------
+  // ---- invitation or booking link ------------------------------------------
   const [invite, setInvite] = useState<InviteState>({
-    status: inviteToken ? 'checking' : 'none', firstName: '', lastName: '', email: '', code: '',
+    status: accessToken ? 'checking' : 'none', source: inviteToken ? 'invite' : 'link',
+    firstName: '', lastName: '', email: '', code: '',
   })
 
   // ---- selection and form -------------------------------------------------
@@ -185,27 +225,31 @@ export default function Booking({ lang }: { lang: Language }) {
   const [selectedDate, setSelectedDate] = useState<IsoDate | null>(null)
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [form, setForm] = useState<Record<Field, string>>({ firstName: '', lastName: '', email: '', phone: '', message: '' })
+  const [meetingType, setMeetingType] = useState<MeetingType | null>(null)
   const [errors, setErrors] = useState<Partial<Record<Field, ErrorKey>>>({})
   const [banner, setBanner] = useState<BannerKey | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [booked, setBooked] = useState<MeetingBookingResponse | null>(null)
 
   useEffect(() => {
-    if (!inviteToken) {
-      setInvite({ status: 'none', firstName: '', lastName: '', email: '', code: '' })
+    const source = inviteToken ? 'invite' as const : 'link' as const
+    const empty = { source, firstName: '', lastName: '', email: '', code: '' }
+    if (!accessToken) {
+      setInvite({ status: 'none', ...empty })
       return
     }
     let active = true
-    setInvite((prev) => ({ ...prev, status: 'checking' }))
-    getMeetingInvite(inviteToken)
+    setInvite((prev) => ({ ...prev, source, status: 'checking' }))
+    ;(inviteToken ? getMeetingInvite(inviteToken) : getMeetingBookingLink(linkToken))
       .then((res) => {
         if (!active) return
         if (!res.valid) {
-          setInvite({ status: 'invalid', firstName: '', lastName: '', email: '', code: '' })
+          setInvite({ status: 'invalid', ...empty })
           return
         }
         const next = {
           status: 'valid' as const,
+          source,
           firstName: res.firstName ?? '',
           lastName: res.lastName ?? '',
           email: res.email ?? '',
@@ -220,20 +264,29 @@ export default function Booking({ lang }: { lang: Language }) {
         }))
       })
       .catch(() => {
-        // Unreachable: book as a direct visitor rather than block the page.
-        if (active) setInvite({ status: 'invalid', firstName: '', lastName: '', email: '', code: '' })
+        // Unreachable: book as a direct visitor rather than block the page
+        // (with the waitlist first, the page then offers to send a new link).
+        if (active) setInvite({ status: 'invalid', ...empty })
       })
     return () => {
       active = false
     }
-  }, [inviteToken])
+  }, [accessToken, inviteToken, linkToken])
 
   const locked: Partial<Record<Field, boolean>> = invite.status === 'valid'
     ? { firstName: !!invite.firstName, lastName: !!invite.lastName, email: !!invite.email }
     : {}
+  const lockedHint = invite.source === 'link' ? t.lockedHintLink : t.lockedHint
 
   const slotMinutes = meta?.slotMinutes ?? 45
   const selectedDay = selectedDate ? days[selectedDate] : undefined
+  const offeredTypes = meta?.meetingTypes ?? ALL_TYPES
+  const chosenType: MeetingType = meetingType && offeredTypes.includes(meetingType) ? meetingType : offeredTypes[0]
+  // "Ask people to join the waitlist before they book": without a valid
+  // invitation or booking link, the waitlist comes instead of the calendar.
+  const waitlistFirst = !!meta?.waitlistRequired
+  const gated = waitlistFirst && (invite.status === 'none' || invite.status === 'invalid')
+  const checkingAccess = waitlistFirst && invite.status === 'checking'
 
   // ---- focus and scrolling between steps -----------------------------------
   const slotsRef = useRef<HTMLDivElement>(null)
@@ -307,7 +360,9 @@ export default function Booking({ lang }: { lang: Language }) {
         phone: form.phone.trim(),
         message: form.message.trim(),
         language: lang,
-        invite: invite.status === 'valid' ? inviteToken : undefined,
+        meetingType: chosenType,
+        invite: invite.status === 'valid' && invite.source === 'invite' ? inviteToken : undefined,
+        link: invite.status === 'valid' && invite.source === 'link' ? linkToken : undefined,
       })
       setBooked(res)
       goToStage('done')
@@ -319,6 +374,13 @@ export default function Booking({ lang }: { lang: Language }) {
         goToStage('pick')
         const from = zurichToday()
         void load(from, addDays(from, WINDOW_DAYS - 1), true)
+      } else if (err instanceof ApiError && err.status === 403 && err.errorType === 'waitlist_required') {
+        // The waitlist was put first meanwhile, or the link ran out: show the
+        // waitlist, with the way to a new link.
+        if (invite.status === 'valid') setInvite((prev) => ({ ...prev, status: 'invalid' }))
+        setMeta((prev) => prev && { ...prev, waitlistRequired: true })
+        setSelectedTime(null)
+        goToStage('pick')
       } else if (err instanceof ApiError && err.status === 429) {
         setBanner('errRateLimited')
       } else {
@@ -332,12 +394,14 @@ export default function Booking({ lang }: { lang: Language }) {
 
   const downloadIcs = () => {
     if (!booked) return
+    const type = booked.meetingType ?? 'in_person'
+    const phone = form.phone.trim()
     const ics = buildIcs({
       uid: `${booked.id}@pavillon46.ch`,
       startsAt: booked.startsAt,
       durationMinutes: booked.durationMinutes,
-      title: t.icsTitle,
-      location: t.placeValue,
+      title: type === 'video' ? t.icsTitleVideo : type === 'phone' ? t.icsTitlePhone : t.icsTitle,
+      location: type === 'video' ? t.icsLocationVideo : type === 'phone' ? fill(t.icsLocationPhone, { phone }) : t.placeValue,
       description: t.icsDescription,
     })
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
@@ -352,6 +416,9 @@ export default function Booking({ lang }: { lang: Language }) {
 
   const step = stage === 'details' ? 3 : stage === 'done' ? 4 : selectedDate ? 2 : 1
   const greetingName = invite.status === 'valid' ? invite.firstName : ''
+  const shownType = stage === 'done' && booked ? booked.meetingType ?? chosenType : chosenType
+  const fact = typeDetail(t, shownType, form.phone.trim())
+  const factValue = shownType === 'in_person' ? t.placeValue : typeName(t, shownType)
 
   return (
     <div className="book-page">
@@ -385,7 +452,7 @@ export default function Booking({ lang }: { lang: Language }) {
               {t.headingStart} <span className="book-title-accent">{t.headingAccent}</span>
             </h1>
             <p className="book-lede">
-              {greetingName ? fill(t.inviteGreeting, { name: greetingName }) : t.lede}
+              {greetingName ? fill(t.inviteGreeting, { name: greetingName }) : gated ? t.waitlistLede : t.lede}
             </p>
             <dl className="book-facts">
               <div className="book-fact">
@@ -393,8 +460,8 @@ export default function Booking({ lang }: { lang: Language }) {
                 <dd>{fill(t.durationValue, { minutes: slotMinutes })}</dd>
               </div>
               <div className="book-fact">
-                <dt>{t.placeLabel}</dt>
-                <dd>{t.placeValue}</dd>
+                <dt>{fact.label}</dt>
+                <dd>{factValue}</dd>
               </div>
               {invite.status === 'valid' && invite.code && (
                 <div className="book-fact">
@@ -417,19 +484,39 @@ export default function Booking({ lang }: { lang: Language }) {
       </motion.aside>
 
       <main className="book-panel" ref={panelRef}>
-        {stage !== 'done' && <Steps t={t} step={step} />}
+        {stage !== 'done' && !gated && <Steps t={t} step={step} />}
 
-        {invite.status === 'invalid' && stage !== 'done' && (
-          <p className="book-notice" role="status">{t.inviteInvalid}</p>
+        {invite.status === 'invalid' && stage !== 'done' && !gated && (
+          <p className="book-notice" role="status">{invite.source === 'link' ? t.linkInvalidOpen : t.inviteInvalid}</p>
         )}
-        {banner && (
+        {banner && !gated && (
           <p className="book-banner" role="alert">
             {t[banner]}
           </p>
         )}
 
         <AnimatePresence mode="wait" initial={false}>
-          {stage === 'pick' && (
+          {gated && stage !== 'done' && (
+            <motion.section
+              key="gate"
+              className="book-stage"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.35, ease: EASE_SMOOTH_OUT }}
+              aria-labelledby="book-gate-heading"
+            >
+              <WaitlistGate t={t} lang={lang} linkInvalid={invite.status === 'invalid'} headingRef={stageHeadingRef} />
+            </motion.section>
+          )}
+
+          {checkingAccess && stage === 'pick' && (
+            <motion.section key="checking" className="book-stage" exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+              <div className="book-card book-cal-card"><CalendarSkeleton label={t.loading} /></div>
+            </motion.section>
+          )}
+
+          {stage === 'pick' && !gated && !checkingAccess && (
             <motion.section
               key="pick"
               className="book-stage book-pick"
@@ -548,29 +635,54 @@ export default function Booking({ lang }: { lang: Language }) {
                 </h2>
 
                 <form className="book-form" onSubmit={submit} noValidate>
+                  {offeredTypes.length > 1 && (
+                    <fieldset className="book-types">
+                      <legend className="book-label book-types-legend">{t.meetingTypeLegend}</legend>
+                      <div className="book-types-grid">
+                        {offeredTypes.map((type) => (
+                          <label key={type} className={`book-type${chosenType === type ? ' is-selected' : ''}`}>
+                            <input
+                              type="radio"
+                              name="book-type"
+                              value={type}
+                              className="book-type-input"
+                              checked={chosenType === type}
+                              onChange={() => setMeetingType(type)}
+                            />
+                            <span className="book-type-ico" aria-hidden="true">{TYPE_ICONS[type]}</span>
+                            <span className="book-type-text">
+                              <span className="book-type-name">{typeName(t, type)}</span>
+                              <span className="book-type-hint">{typeHint(t, type)}</span>
+                            </span>
+                            <span className="book-type-dot" aria-hidden="true" />
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
                   <div className="book-form-row">
                     <TextField
                       id="book-first" label={t.firstName} value={form.firstName} autoComplete="given-name"
-                      locked={locked.firstName} lockedHint={t.lockedHint} error={errors.firstName && t[errors.firstName]}
+                      locked={locked.firstName} lockedHint={lockedHint} error={errors.firstName && t[errors.firstName]}
                       inputRef={(el) => { fieldRefs.current.firstName = el }}
                       onChange={(v) => updateField('firstName', v)}
                     />
                     <TextField
                       id="book-last" label={t.lastName} value={form.lastName} autoComplete="family-name"
-                      locked={locked.lastName} lockedHint={t.lockedHint} error={errors.lastName && t[errors.lastName]}
+                      locked={locked.lastName} lockedHint={lockedHint} error={errors.lastName && t[errors.lastName]}
                       inputRef={(el) => { fieldRefs.current.lastName = el }}
                       onChange={(v) => updateField('lastName', v)}
                     />
                   </div>
                   <TextField
                     id="book-email" label={t.email} value={form.email} type="email" autoComplete="email" inputMode="email"
-                    locked={locked.email} lockedHint={t.lockedHint} error={errors.email && t[errors.email]}
+                    locked={locked.email} lockedHint={lockedHint} error={errors.email && t[errors.email]}
                     inputRef={(el) => { fieldRefs.current.email = el }}
                     onChange={(v) => updateField('email', v)}
                   />
                   <TextField
                     id="book-phone" label={t.phone} value={form.phone} type="tel" autoComplete="tel" inputMode="tel"
-                    hint={t.phoneHint} error={errors.phone && t[errors.phone]}
+                    hint={chosenType === 'phone' ? t.phoneHintCall : t.phoneHint} error={errors.phone && t[errors.phone]}
                     inputRef={(el) => { fieldRefs.current.phone = el }}
                     onChange={(v) => updateField('phone', v)}
                   />
@@ -651,8 +763,8 @@ export default function Booking({ lang }: { lang: Language }) {
                     <dd>{booked.time} – {addMinutes(booked.time, booked.durationMinutes)} · {t.timeZoneNote}</dd>
                   </div>
                   <div>
-                    <dt>{t.placeLabel}</dt>
-                    <dd>{t.placeValue}</dd>
+                    <dt>{fact.label}</dt>
+                    <dd>{fact.value}</dd>
                   </div>
                   {invite.status === 'valid' && invite.code && (
                     <div>
@@ -689,6 +801,135 @@ export default function Booking({ lang }: { lang: Language }) {
           </span>
         </footer>
       </main>
+    </div>
+  )
+}
+
+const TYPE_ICONS: Record<MeetingType, JSX.Element> = {
+  in_person: (
+    <svg viewBox="0 0 24 24" fill="none">
+      <path d="M3.5 20h17M5.5 20V10.2L12 5l6.5 5.2V20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M10 20v-4.5a2 2 0 0 1 4 0V20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  ),
+  video: (
+    <svg viewBox="0 0 24 24" fill="none">
+      <rect x="3" y="6.5" width="12.5" height="11" rx="2.6" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M15.5 10.4l4.6-2.7c.4-.2.9.1.9.5v7.6c0 .4-.5.7-.9.5l-4.6-2.7" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  ),
+  phone: (
+    <svg viewBox="0 0 24 24" fill="none">
+      <path d="M7.1 3.8h2.4l1.5 3.9-1.9 1.3a10.6 10.6 0 0 0 5.9 5.9l1.3-1.9 3.9 1.5v2.4a2 2 0 0 1-2.2 2A15.9 15.9 0 0 1 5.1 6a2 2 0 0 1 2-2.2z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  ),
+}
+
+/**
+ * "Ask people to join the waitlist before they book": shown instead of the
+ * calendar to a visitor without a valid invitation or booking link. Two ways
+ * forward: join the waitlist, or have the personal booking link emailed. The
+ * answer to the second is the same whatever the address (the server never
+ * says whether it is on the waitlist).
+ */
+function WaitlistGate({
+  t, lang, linkInvalid, headingRef,
+}: {
+  t: BookingTranslations
+  lang: Language
+  linkInvalid: boolean
+  headingRef: (el: HTMLHeadingElement | null) => void
+}) {
+  const [email, setEmail] = useState('')
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle')
+  const [error, setError] = useState<'errEmail' | 'errRateLimited' | 'waitlistErrGeneric' | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const sentRef = useRef<HTMLParagraphElement>(null)
+
+  const send = async (e: FormEvent) => {
+    e.preventDefault()
+    if (state === 'sending') return
+    if (!EMAIL_RE.test(email.trim())) {
+      setError('errEmail')
+      inputRef.current?.focus()
+      return
+    }
+    setError(null)
+    setState('sending')
+    try {
+      await requestMeetingBookingLink(email.trim(), lang)
+      setState('sent')
+      window.setTimeout(() => sentRef.current?.focus(), 30)
+    } catch (err) {
+      setState('idle')
+      setError(err instanceof ApiError && err.status === 429
+        ? 'errRateLimited'
+        : err instanceof ApiError && err.status === 400 ? 'errEmail' : 'waitlistErrGeneric')
+    }
+  }
+
+  const another = () => {
+    setState('idle')
+    setEmail('')
+    window.setTimeout(() => inputRef.current?.focus(), 30)
+  }
+
+  return (
+    <div className="book-card book-gate">
+      {linkInvalid && <p className="book-notice book-gate-notice" role="status">{t.linkInvalid}</p>}
+      <p className="book-eyebrow book-eyebrow-dark book-gate-eyebrow">{t.waitlistEyebrow}</p>
+      <h2 id="book-gate-heading" className="book-gate-title" ref={headingRef} tabIndex={-1}>{t.waitlistHeading}</h2>
+      <p className="book-gate-body">{t.waitlistBody}</p>
+      <Link to="/waitlist" className="book-btn book-btn-primary book-gate-join">
+        {t.waitlistJoin}
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="book-btn-ico">
+          <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </Link>
+
+      <div className="book-gate-already">
+        <h3 className="book-gate-subtitle">{t.waitlistAlready}</h3>
+        <p className="book-gate-hint">{t.waitlistAlreadyBody}</p>
+        {state === 'sent' ? (
+          <div className="book-gate-sent">
+            <span className="book-gate-sent-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="5.5" width="18" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.5" />
+                <path d="M3.8 7l8.2 6 8.2-6" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <div>
+              <p className="book-gate-sent-text" role="status" tabIndex={-1} ref={sentRef}>{t.waitlistSent}</p>
+              <button type="button" className="book-gate-again" onClick={another}>{t.waitlistSendAgain}</button>
+            </div>
+          </div>
+        ) : (
+          <form className="book-gate-form" onSubmit={send} noValidate>
+            <label htmlFor="book-gate-email" className="book-label">{t.email}</label>
+            <div className="book-gate-row">
+              <input
+                id="book-gate-email"
+                ref={inputRef}
+                className={`book-input${error === 'errEmail' ? ' is-invalid' : ''}`}
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                value={email}
+                aria-invalid={error === 'errEmail'}
+                aria-describedby={error ? 'book-gate-error' : undefined}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  if (error) setError(null)
+                }}
+              />
+              <button type="submit" className="book-btn book-btn-ghost book-gate-send" disabled={state === 'sending'} aria-busy={state === 'sending'}>
+                {state === 'sending' ? t.waitlistSending : t.waitlistSend}
+              </button>
+            </div>
+            {error && <span id="book-gate-error" className="book-error" role="alert">{t[error]}</span>}
+          </form>
+        )}
+      </div>
     </div>
   )
 }
