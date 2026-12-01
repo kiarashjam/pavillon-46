@@ -59,6 +59,13 @@ pavillon-46/
    and sends as `Authorization: Bearer …`. `[MemberAuthorize]` checks it on every
    `/api/members/*` call, reloading the member to confirm the account is active and the
    password hasn't changed since the token was issued.
+   A member refers a friend from the portal (`POST /api/members/me/referrals`, `ReferralLedger`):
+   recorded as their pending referral whoever the person is (the form never reveals that someone
+   is already a member, on the waitlist or referred by another member), sent to CadenceE as a lead
+   with the referrer and the person's `language`, and, the first time anyone refers that address,
+   a short email tells the person who referred them. The team decides in CadenceE who is credited;
+   the handoff (step 7) accepts that referral and closes the others as "Not retained". Referral
+   codes are `P46-` plus three characters; old `PAV-` codes read as the same code everywhere.
 5. **Admins.** The same scheme, with separate tokens, routes (`/api/admin/*`) and filter
    (`[AdminAuthorize]`). One admin is seeded at boot.
 6. **Newsletters.** An admin writes a newsletter, or drafts it from a brief

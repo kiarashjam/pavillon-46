@@ -30,8 +30,8 @@ All routes are declared in `src/App.tsx`.
 | Path | Component | Purpose |
 | --- | --- | --- |
 | `/dashboard` | `Overview` | Home of the portal |
-| `/dashboard/referral` | `Referral` | Refer someone |
-| `/dashboard/referrals` | `MyReferrals` | People the member has referred |
+| `/dashboard/referral` | `Referral` | Refer someone, with "Their language" (Français / English, starting as the page's). Any valid referral shows the same success; only "already referred by you", "too many today" and an invalid email come back as errors |
+| `/dashboard/referrals` | `MyReferrals` | People the member has referred: pending, accepted or "Not retained" (on a phone, without the contact column) |
 | `/dashboard/newsletters` | `Newsletters` | Published newsletters; email opt-in / opt-out |
 | `/dashboard/interests` | `Interests` | "My interests": the club's interest catalogue from CadenceE, by family, to tick and save. "Coming soon" while CadenceE is not set up; a note to write to the club when CadenceE cannot match the member |
 | `/dashboard/profile` | `Profile` | Name, contact details and language |
