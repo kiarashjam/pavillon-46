@@ -3,6 +3,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react
 import { AnimatePresence, motion } from 'framer-motion'
 import { IMAGE_PATHS } from '../../lib/constants'
 import { EASE_SMOOTH_OUT } from '../../lib/motion'
+import { scrollPageToTop } from '../../lib/scroll'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import { AdminSplash } from './adminUi'
 import { adminGreeting, adminInitials } from './adminHelpers'
@@ -181,7 +182,12 @@ export default function AdminLayout() {
         </header>
 
         <main className="adash-content">
-          <AnimatePresence mode="wait">
+          {/* A page starts at its top. Without this it kept as much of the
+              last page's scroll position as its own first render was tall:
+              on a phone, the Overview came up some 900px down after a long
+              list. Done once the old page has left, so nothing is seen to
+              jump. */}
+          <AnimatePresence mode="wait" onExitComplete={scrollPageToTop}>
             <motion.div
               key={location.pathname}
               initial={{ opacity: 0, y: 12 }}

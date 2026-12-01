@@ -171,9 +171,9 @@ Existing patterns to follow:
   something into view, `scrollToElement()` from the same file
   (`element.scrollIntoView()`, smooth unless the visitor asked for reduced
   motion). Both work whichever element scrolls. Give the element a
-  `scroll-margin-top` if a sticky bar would cover it. `DashboardLayout` puts
-  the page back at its top when the member moves to another page; no other
-  layout does.
+  `scroll-margin-top` if a sticky bar would cover it. `DashboardLayout` and
+  `AdminLayout` put the page back at its top when the person moves to another
+  page.
 - **Feedback that opens away from what was pressed must be brought to the
   person.** The admin console shows new credentials in a card above the list,
   while "Reset pw" is pressed wherever the admin is in it: `useReveal(value)`
