@@ -273,6 +273,7 @@ export interface DashboardTranslations {
   totalLabel: string
   acceptedLabel: string
   bonusLabel: string
+  viewAll: string
   // Profile
   profileTitle: string
   profileSubtitle: string
@@ -864,6 +865,7 @@ export const translations: Record<Language, Translations> = {
       totalLabel: 'Total',
       acceptedLabel: 'Acceptés',
       bonusLabel: 'Mois offerts',
+      viewAll: 'Tout voir',
       profileTitle: 'Mon profil',
       profileSubtitle: 'Gérez vos informations personnelles.',
       fldCountry: 'Pays',
@@ -1441,6 +1443,7 @@ export const translations: Record<Language, Translations> = {
       totalLabel: 'Total',
       acceptedLabel: 'Accepted',
       bonusLabel: 'Free months',
+      viewAll: 'View all',
       profileTitle: 'My profile',
       profileSubtitle: 'Manage your personal information.',
       fldCountry: 'Country',

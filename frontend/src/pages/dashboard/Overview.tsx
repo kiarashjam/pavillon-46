@@ -215,7 +215,16 @@ export default function Overview() {
       <motion.section variants={animationVariants.item} className="dash-panel dash-recent" aria-labelledby="dash-recent-h">
         <div className="dash-section-head">
           <h2 id="dash-recent-h">{t.referralsTitle}</h2>
-          <Link to="/dashboard/referrals" className="dash-section-link">{t.totalLabel} · {total}</Link>
+          {/* Named for where it goes. It used to read "Total · 2", which did
+              not look like a link; the count is in the tile above. */}
+          {total > 0 && (
+            <Link to="/dashboard/referrals" className="dash-section-link">
+              {t.viewAll}
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </Link>
+          )}
         </div>
         {recent.length === 0 ? (
           <p className="dash-empty">{t.referralsEmpty}</p>

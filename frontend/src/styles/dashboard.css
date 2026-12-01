@@ -213,7 +213,17 @@
 .dash-burger span { display: block; height: 2px; width: 18px; margin: 0 auto; background: var(--dash-green); border-radius: 2px; }
 .dash-topbar-copy { flex: 1; min-width: 0; }
 .dash-greeting { margin: 0; font-size: 12px; letter-spacing: 0.04em; color: var(--dash-muted); }
-.dash-membername { margin: 2px 0 0; font-size: 19px; font-weight: 500; color: var(--dash-ink); }
+/* One line, cut with an ellipsis: a long double-barrelled name used to wrap
+   to three on a phone and triple the height of the sticky bar. */
+.dash-membername {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 500;
+  color: var(--dash-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .dash-topbar-actions { display: flex; align-items: center; gap: 16px; }
 .dash-lang { display: flex; align-items: center; gap: 6px; color: var(--dash-muted); font-size: 13px; }
 .dash-lang button {
@@ -363,6 +373,9 @@
 }
 .dash-section-head h2 { margin: 0; font-size: 18px; font-weight: 500; }
 .dash-section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 500;
   color: var(--dash-green);
@@ -370,6 +383,8 @@
   white-space: nowrap;
 }
 .dash-section-link:hover { text-decoration: underline; }
+.dash-section-link svg { width: 15px; height: 15px; transition: transform 0.25s var(--dash-ease); }
+.dash-section-link:hover svg { transform: translateX(3px); }
 
 /* ---- Mini lists (recent referrals / news) ---- */
 .dash-mini-list { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 0; }
@@ -1044,6 +1059,12 @@
 /* "Not retained": a referral the club did not take on, or credited to another member. Neutral,
    not an alarm: it names nobody and blames nobody. */
 .dash-pill.is-declined { background: var(--dash-line); color: var(--dash-muted); }
+/* A status never breaks in two ("En / attente"). Beside a long name in the
+   home page's list it is the name that wraps; in the referrals table the
+   status column keeps the pill's width and the name column gives way. */
+.dash-mini-row > .dash-pill { flex-shrink: 0; }
+.dash-mini-row > .dash-pill,
+.dash-table .dash-pill { white-space: nowrap; }
 .dash-empty, .dash-muted-line { color: var(--dash-muted); font-size: 15px; padding: 18px 6px; margin: 0; }
 
 /* ---- Newsletters (member-portal /dashboard/newsletters) ----
@@ -1422,6 +1443,9 @@
   background: transparent;
   border: none;
   color: var(--dash-green);
+  /* A <button> does not inherit the page's font; without this "Back" was the
+     one label in the portal set in the browser's default face. */
+  font-family: var(--font-primary);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -1786,7 +1810,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dash-nav-link, .dash-stat-card, .dash-event-card, .dash-btn, .dash-sidebar, .dash-news-row { transition: none; }
+  .dash-nav-link, .dash-stat-card, .dash-event-card, .dash-btn, .dash-sidebar, .dash-news-row, .dash-section-link svg { transition: none; }
+  .dash-section-link:hover svg { transform: none; }
   .dash-nav-link:hover { transform: none; }
   .dash-news-row:hover { padding-left: 0; }
   .dash-newsletter-card { transition: none; }
