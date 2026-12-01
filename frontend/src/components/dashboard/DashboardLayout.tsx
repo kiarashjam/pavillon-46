@@ -6,6 +6,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { useTranslations } from '../../lib/translations'
 import { IMAGE_PATHS } from '../../lib/constants'
 import { EASE_SMOOTH_OUT } from '../../lib/motion'
+import { scrollPageToTop } from '../../lib/scroll'
 
 type IconProps = { className?: string }
 
@@ -197,7 +198,10 @@ export default function DashboardLayout() {
         </header>
 
         <main className="dash-content">
-          <AnimatePresence mode="wait">
+          {/* A page starts at its top. Without this the next page opened
+              wherever the last one was scrolled to, part-way down. Done once
+              the old page has faded out, so nothing is seen to jump. */}
+          <AnimatePresence mode="wait" onExitComplete={scrollPageToTop}>
             <motion.div
               key={location.pathname}
               initial={{ opacity: 0 }}

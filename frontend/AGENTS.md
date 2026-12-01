@@ -29,6 +29,7 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
 | `src/lib/press.ts` | The press coverage: the one list behind the Press page ("Ils parlent de nous" / "As featured in") and the footers' "Vu dans / As featured in" line. An entry may have no article online (then no link is shown) and an optional logo in `public/press/` (`frontend/README.md`, Press logos); without one, `components/PressWordmark.tsx` sets the name in Jost. |
 | `src/lib/booking.ts` | Pure date, calendar-grid and `.ics` helpers for meetings (Zurich `YYYY-MM-DD` strings, no time-zone drift). |
 | `src/lib/errorReporter.ts` | Reports uncaught errors and unhandled rejections to `POST /api/client-errors`; installed in `main.tsx`. |
+| `src/lib/scroll.ts` | `scrollPageToTop()`. Most pages scroll inside `<body>`, not the document — see Gotchas. |
 | `src/lib/constants.ts` | App name, default language (`fr`), image paths, shared animation variants. |
 | `public/` | Fonts, images, favicons. |
 
@@ -147,6 +148,15 @@ Existing patterns to follow:
 
 ## Gotchas
 
+- **Most pages scroll inside `<body>`, not the document.** `globals.css`
+  gives `<body>` a fixed height and its own overflow, so `window.scrollTo()`
+  does nothing there and `window.scrollY` is always `0`. (The waitlist, from
+  768px, and the booking page opt out in their own stylesheets.) To go back
+  to the top, call `scrollPageToTop()` from `src/lib/scroll.ts`; to bring
+  something into view, use `element.scrollIntoView()`. Both work whichever
+  element scrolls. Give the element a `scroll-margin-top` if a sticky bar
+  would cover it. `DashboardLayout` puts the page back at its top when the
+  member moves to another page; no other layout does.
 - **`public/staticwebapp.config.json` is overwritten at deploy.** The workflow
   `.github/workflows/azure-static-web-app.yml` writes the real file (including
   the `/api/*` forwarding and the security headers) from a heredoc. Change

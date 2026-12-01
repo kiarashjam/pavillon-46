@@ -1225,6 +1225,10 @@
   width: 100%;
   max-width: 960px;
   margin-inline: auto;
+  /* Opening an issue scrolls it into view (Newsletters.tsx); this clears the
+     sticky top bar (84px) with room to spare. 16px of it is used up at once:
+     the card is measured part-way through sliding up into place. */
+  scroll-margin-top: 116px;
   background: var(--dash-card);
   border: 1px solid var(--dash-line);
   border-radius: var(--dash-radius);
