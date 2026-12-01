@@ -160,8 +160,12 @@ Existing patterns to follow:
   from before this rule. Their key handler must begin with
   `if (e.target !== e.currentTarget) return`: without it, Enter or Space on a
   button or a list inside the row did the row's action instead.)
-- Standalone pages set `document.title` in an effect. Pages inside
-  `DashboardLayout` and `AdminLayout` don't yet; give new ones a title.
+- **Every page sets `document.title` in an effect**, pages inside
+  `DashboardLayout` and `AdminLayout` included. Nothing sets it for them, so a
+  page without one keeps the title of the page before it. Member portal:
+  `t.pageTitle` (`dashboard` section) with the page's menu label, or what is
+  being read (an opened newsletter). Admin console:
+  `'Name · Admin · Pavillon 46'`.
 - Give every field a visible label — `AdminField` does this in the console.
 
 ## Gotchas

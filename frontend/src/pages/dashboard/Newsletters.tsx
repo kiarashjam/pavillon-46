@@ -206,6 +206,14 @@ export default function Newsletters() {
     [activeId, items],
   )
 
+  // The tab is named after the newsletter being read, and after the page
+  // otherwise. A function as the replacement, because a title is free text:
+  // in a replacement string, "$&" and the like would be expanded.
+  const tabName = active?.title || t.navNewsletters
+  useEffect(() => {
+    document.title = t.pageTitle.replace('{page}', () => tabName)
+  }, [t.pageTitle, tabName])
+
   // Move focus deliberately across the list <-> detail boundary. Without this
   // the swap leaves focus on <body>: a keyboard visitor who opened a newsletter
   // had to tab from the top of the page again, and closing it dropped them

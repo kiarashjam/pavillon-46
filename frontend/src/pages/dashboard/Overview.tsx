@@ -12,6 +12,12 @@ export default function Overview() {
   const { language } = useLanguage()
   const navigate = useNavigate()
   const t = useTranslations(language, 'dashboard')
+  const tCommon = useTranslations(language, 'common')
+
+  // The portal's own name, not "Overview": this is the tab a member keeps open.
+  useEffect(() => {
+    document.title = t.pageTitle.replace('{page}', tCommon.memberPortal)
+  }, [t.pageTitle, tCommon.memberPortal])
 
   const [applicants, setApplicants] = useState<ApplicantDto[]>([])
   const [stats, setStats] = useState<{ total: number; pending: number; freeMonths: number } | null>(null)

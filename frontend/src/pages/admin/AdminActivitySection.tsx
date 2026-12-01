@@ -51,6 +51,10 @@ export default function AdminActivitySection() {
   const [howOpen, setHowOpen] = useState(false)
   const reqId = useRef(0)
 
+  useEffect(() => {
+    document.title = 'Activity · Admin · Pavillon 46'
+  }, [])
+
   const runReport = async (opts?: { range?: RangeKey; type?: typeof type; path?: string }) => {
     const r = opts?.range ?? range
     const t = opts?.type ?? type

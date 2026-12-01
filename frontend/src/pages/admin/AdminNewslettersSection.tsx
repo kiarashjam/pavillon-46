@@ -160,6 +160,10 @@ export default function AdminNewslettersSection() {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<StatusFilter>('all')
 
+  useEffect(() => {
+    document.title = `${copy.heading} · Admin · Pavillon 46`
+  }, [copy.heading])
+
   // Monotonic request id: only the newest in-flight load may commit state, so
   // a slow first response cannot clobber a newer token change or retry.
   const requestIdRef = useRef(0)

@@ -225,6 +225,18 @@ export default function AdminNewsletterEditor() {
   // is open exactly while this is set.
   const [pendingLeave, setPendingLeave] = useState<string | null>(null)
 
+  // The tab is named as the page is headed: after the newsletter being
+  // edited, "New newsletter" before its first save, and the section's name
+  // while it loads or when it cannot be found.
+  const tabName = newsletter
+    ? newsletter.titleFr || t.newsletterUntitled
+    : isNew
+      ? t.newsletterListEmptyCta
+      : t.navNewsletters
+  useEffect(() => {
+    document.title = `${tabName} · Admin · Pavillon 46`
+  }, [tabName])
+
   // Fallback audience count, used only while the newsletter has never been
   // saved (no DTO yet, hence no server-computed audienceCount).
   const [fallbackAudience, setFallbackAudience] = useState<number | null>(null)

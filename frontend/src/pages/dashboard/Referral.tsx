@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
@@ -21,6 +21,10 @@ export default function Referral() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [referredName, setReferredName] = useState<string | null>(null)
+
+  useEffect(() => {
+    document.title = t.pageTitle.replace('{page}', t.navReferral)
+  }, [t.pageTitle, t.navReferral])
 
   const update = (key: keyof typeof emptyForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }))

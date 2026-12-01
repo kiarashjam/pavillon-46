@@ -167,6 +167,9 @@ export interface DashboardTranslations {
   navProfile: string
   navEvents: string
   signOut: string
+  /** The browser tab's title for a page of the portal. `{page}` is the page's
+   *  name: its label in the menu, or the newsletter being read. */
+  pageTitle: string
   greeting: string
   memberLabel: string
   loading: string
@@ -434,7 +437,6 @@ export interface DashboardTranslations {
   newslettersPublishedOn: string
   // My interests (member page)
   navInterests: string
-  interestsPageTitle: string
   interestsEyebrow: string
   interestsTitle: string
   interestsWhy: string
@@ -769,6 +771,7 @@ export const translations: Record<Language, Translations> = {
       navProfile: 'Profil',
       navEvents: 'Actualités',
       signOut: 'Se déconnecter',
+      pageTitle: '{page} — Pavillon 46',
       greeting: 'Bonjour,',
       memberLabel: 'Membre fondateur',
       loading: 'Chargement…',
@@ -1005,7 +1008,6 @@ export const translations: Record<Language, Translations> = {
       newslettersListLabel: 'Liste des infolettres',
       newslettersPublishedOn: 'Publiée le {date}',
       navInterests: "Mes centres d'intérêt",
-      interestsPageTitle: "Mes centres d'intérêt — Pavillon 46",
       interestsEyebrow: 'Vos passions',
       interestsTitle: "Mes centres d'intérêt",
       interestsWhy:
@@ -1351,6 +1353,7 @@ export const translations: Record<Language, Translations> = {
       navProfile: 'Profile',
       navEvents: 'News',
       signOut: 'Sign out',
+      pageTitle: '{page} — Pavillon 46',
       greeting: 'Welcome back,',
       memberLabel: 'Founding Member',
       loading: 'Loading…',
@@ -1585,7 +1588,6 @@ export const translations: Record<Language, Translations> = {
       newslettersListLabel: 'Newsletter list',
       newslettersPublishedOn: 'Published on {date}',
       navInterests: 'My interests',
-      interestsPageTitle: 'My interests — Pavillon 46',
       interestsEyebrow: 'What you enjoy',
       interestsTitle: 'My interests',
       interestsWhy:

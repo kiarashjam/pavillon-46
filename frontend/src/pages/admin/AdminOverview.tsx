@@ -31,6 +31,10 @@ export default function AdminOverview() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    document.title = 'Overview · Admin · Pavillon 46'
+  }, [])
+
+  useEffect(() => {
     let active = true
     Promise.allSettled([
       adminListMembers(token),
