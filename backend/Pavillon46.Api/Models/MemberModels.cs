@@ -165,6 +165,11 @@ public record SendCredentialsRequest(string? MemberId, string? Email, string? Pa
 
 public record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 
+// PUT /api/members/me/interests (MemberInterestsController). Every option the
+// member chose, as the catalogue spells them; [] for none. A body without the
+// list is refused rather than read as "none".
+public record SaveInterestsRequest(List<string?>? Interests);
+
 public record ForgotPasswordRequest(string? Email);
 
 public record ResetPasswordRequest(string? Token, string? NewPassword);
@@ -288,6 +293,30 @@ public class LoginResponse
     public string Token { get; set; } = "";
     public string ExpiresAt { get; set; } = "";
     public MemberDto Member { get; set; } = new();
+}
+
+// GET /api/members/me/interests. Names and options are CadenceE's, as the club
+// typed them. Available is false while CadenceE is not configured here or the
+// club has no interests yet; every list is then empty.
+public class MemberInterestsResponse
+{
+    public bool Available { get; set; }
+    public List<InterestFamilyDto> Families { get; set; } = new();
+    public List<string> OtherOptions { get; set; } = new();
+    public List<string> Selected { get; set; } = new();
+}
+
+public class InterestFamilyDto
+{
+    public string Name { get; set; } = "";
+    public List<string> Options { get; set; } = new();
+}
+
+// PUT /api/members/me/interests: "updated" or "unchanged", and the interests now.
+public class SaveInterestsResponse
+{
+    public string Result { get; set; } = "";
+    public List<string> Interests { get; set; } = new();
 }
 
 public class CreateMemberResponse

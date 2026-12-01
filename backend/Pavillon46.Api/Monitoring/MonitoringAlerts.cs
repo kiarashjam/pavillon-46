@@ -11,6 +11,13 @@ public static class MonitoringSignals
 
     /// <summary>CadenceE refused a report on a handoff's callback (a wrong secret or token, a 4xx).</summary>
     public const string CadenceHandoffRefused = "cadence.handoff.refused";
+
+    /// <summary>
+    /// CadenceE refused a member-interests call outright (a wrong secret or workspace,
+    /// a body it does not take) or answered something unreadable: every member's
+    /// interests page fails until it is fixed.
+    /// </summary>
+    public const string CadenceInterestsRefused = "cadence.interests.refused";
 }
 
 public interface IMonitoringAlerts

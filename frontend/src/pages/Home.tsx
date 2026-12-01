@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import PageLayout from '../components/PageLayout'
+import FooterPress from '../components/FooterPress'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useTranslations } from '../lib/translations'
 import { IMAGE_PATHS } from '../lib/constants'
@@ -209,27 +210,7 @@ export default function Home() {
             </div>
 
             <div className="footer-right-content">
-              <a
-                href="https://elle.ch/151015/lifestyle/pavillon-46-le-gout-des-instants-partages"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="footer-elle-mention"
-              >
-                {tCommon.asSeenOnElle.includes('ELLE') ? (
-                  (() => {
-                    const [before, after] = tCommon.asSeenOnElle.split('ELLE')
-                    return (
-                      <>
-                        {before}
-                        <span className="footer-elle-brand">ELLE</span>
-                        {after}
-                      </>
-                    )
-                  })()
-                ) : (
-                  tCommon.asSeenOnElle
-                )}
-              </a>
+              <FooterPress />
             </div>
           </div>
         </motion.footer>

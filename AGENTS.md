@@ -30,8 +30,9 @@ Three product areas:
 
 - **Public site** — landing page, a 3-step waitlist (details; how you heard of
   us; mobile number + SMS code), meeting booking (`/rendez-vous`, `/en/meeting`),
-  legal and privacy pages.
-- **Member portal** (`/dashboard`) — profile, referrals, newsletters.
+  the press page (`/presse`, `/en/press`), legal and privacy pages.
+- **Member portal** (`/dashboard`) — profile, referrals, newsletters, and
+  interests (kept in CadenceE).
 - **Admin console** (`/admin`) — people (admins, members, waitlist
   submitters), visitor analytics, meetings (which days are open, the hours,
   the bookings), and newsletters: write or AI-draft them,

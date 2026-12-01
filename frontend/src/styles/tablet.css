@@ -353,8 +353,9 @@
         height: 15px;
     }
 
-    .footer-elle-mention {
+    .footer-press {
         font-size: 12px;
+        gap: 8px;
     }
 
     /* ============================================
@@ -463,5 +464,14 @@
         width: 90px;
         height: 2px;
         margin: 25px auto 0;
+    }
+
+    /* Press page */
+    .press-container {
+        padding: 44px 40px;
+    }
+
+    .press-heading {
+        font-size: 38px;
     }
 }

@@ -439,6 +439,44 @@ export async function memberOptOutNewsletters(token: string): Promise<void> {
   })
 }
 
+/** One family of the club's interest catalogue. Names and options come from
+ *  CadenceE as the club typed them (English today), so they are shown as-is. */
+export interface InterestFamilyDto {
+  name: string
+  options: string[]
+}
+
+/** The member's interests page. `available` is false while CadenceE is not
+ *  set up for the site, or the club has no interests to choose from yet; the
+ *  lists are then empty. */
+export interface MemberInterestsDto {
+  available: boolean
+  families: InterestFamilyDto[]
+  otherOptions: string[]
+  selected: string[]
+}
+
+/** Rejects with `ApiError` and `errorType` `member_not_found` (404),
+ *  `member_ambiguous` (409), `crm_unavailable` (503) or `rate_limited` (429). */
+export async function getMyInterests(token: string): Promise<MemberInterestsDto> {
+  return jsonRequest<MemberInterestsDto>('/api/members/me/interests', { headers: bearer(token) })
+}
+
+/** Replaces the member's interests. `result` is `unchanged` when CadenceE
+ *  already had exactly these. Rejects with the errorTypes above, plus
+ *  `not_available` (404), `unknown_option` (400: the catalogue changed),
+ *  `interests_required` (400), `conflict` (409) and `invalid_interests` (400). */
+export async function saveMyInterests(
+  token: string,
+  interests: string[],
+): Promise<{ result: 'updated' | 'unchanged'; interests: string[] }> {
+  return jsonRequest<{ result: 'updated' | 'unchanged'; interests: string[] }>('/api/members/me/interests', {
+    method: 'PUT',
+    headers: bearer(token),
+    body: JSON.stringify({ interests }),
+  })
+}
+
 // ---------------------------------------------------------------------------
 // Admin account auth — a dedicated admin login (email + password), separate
 // from members. All admin endpoints below authenticate with the admin's bearer
