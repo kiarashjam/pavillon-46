@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import PageLayout from '../components/PageLayout'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -8,6 +9,12 @@ import { animationVariants, IMAGE_PATHS } from '../lib/constants'
 export default function ThankYou() {
   const { language } = useLanguage()
   const t = useTranslations(language, 'thankYou')
+  // While meetings ask for the waitlist first, the submission hands back this
+  // applicant's booking link (router state, so it stays out of the address).
+  const location = useLocation()
+  const state = location.state as { bookingLink?: unknown } | null
+  const bookingLink = typeof state?.bookingLink === 'string' ? state.bookingLink : ''
+  const bookingHref = `${language === 'en' ? '/en/meeting' : '/rendez-vous'}?link=${encodeURIComponent(bookingLink)}`
 
   useEffect(() => {
     document.title = t.title
@@ -54,6 +61,15 @@ export default function ThankYou() {
                 {t.message2}
               </motion.p>
             </motion.div>
+
+            {bookingLink && (
+              <motion.div className="thank-you-booking" variants={animationVariants.itemSmall}>
+                <h2 className="thank-you-booking-title">{t.bookHeading}</h2>
+                <p className="thank-you-booking-body">{t.bookBody}</p>
+                <Link to={bookingHref} className="thank-you-booking-cta">{t.bookCta}</Link>
+                <p className="thank-you-booking-note">{t.bookNote}</p>
+              </motion.div>
+            )}
           </motion.div>
         </div>
       </div>

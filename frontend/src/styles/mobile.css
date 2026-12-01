@@ -1307,6 +1307,23 @@
         font-size: 15px;
         line-height: 1.5;
     }
+
+    .thank-you-booking {
+        margin-top: 28px;
+        padding-top: 24px;
+    }
+
+    .thank-you-booking-title {
+        font-size: 21px;
+    }
+
+    .thank-you-booking-body {
+        font-size: 15px;
+    }
+
+    .thank-you-booking-cta {
+        width: 100%;
+    }
     
     /* Footer - Mobile Waitlist/Thank You (match homepage style) */
     .page-footer {

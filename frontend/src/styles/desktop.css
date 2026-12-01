@@ -1260,6 +1260,71 @@
     margin: 0;
 }
 
+/* The offer to choose a meeting time, while meetings ask for the waitlist first */
+.thank-you-booking {
+    margin-top: 36px;
+    padding-top: 30px;
+    border-top: 1px solid color-mix(in srgb, var(--color-green) 14%, transparent);
+}
+
+.thank-you-booking-title {
+    font-family: var(--font-jost), 'Jost', sans-serif;
+    font-size: 24px;
+    font-weight: 400;
+    color: var(--color-green);
+    margin: 0 0 10px;
+    line-height: 1.3;
+}
+
+.thank-you-booking-body {
+    font-family: var(--font-jost), 'Jost', sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    color: color-mix(in srgb, var(--color-green) 62%, gray);
+    margin: 0 0 22px;
+}
+
+.thank-you-booking-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 50px;
+    padding: 0 28px;
+    border-radius: 999px;
+    background: var(--color-green);
+    color: var(--color-cream);
+    font-family: var(--font-jost), 'Jost', sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    text-decoration: none;
+    box-shadow: 0 14px 30px -14px color-mix(in srgb, var(--color-green) 85%, transparent);
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.thank-you-booking-cta:hover {
+    background: color-mix(in srgb, var(--color-green) 86%, black);
+    transform: translateY(-1px);
+}
+
+.thank-you-booking-cta:focus-visible {
+    outline: 2px solid var(--color-coral);
+    outline-offset: 3px;
+}
+
+.thank-you-booking-note {
+    font-family: var(--font-jost), 'Jost', sans-serif;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--color-green) 35%, gray);
+    margin: 16px 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .thank-you-booking-cta { transition: none; }
+    .thank-you-booking-cta:hover { transform: none; }
+}
+
 /* ============================================
    LEGAL & PRIVACY PAGES STYLES
    ============================================ */

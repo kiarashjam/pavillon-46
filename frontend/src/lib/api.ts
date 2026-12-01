@@ -51,6 +51,15 @@ export async function verifyCode(countryCode: string, phoneNumber: string, code:
   })
 }
 
+/** The parts of a successful waitlist submission the page uses. */
+export interface WaitlistSubmitResult {
+  /** Only while the meeting settings ask for the waitlist first: this
+   *  applicant's personal booking link token (`/rendez-vous?link=…`). */
+  booking?: { link: string }
+}
+
+/** Resolves the raw response: `ok` with a {@link WaitlistSubmitResult} body,
+ *  or 429 `rate_limited`, 500 when an email could not be sent. */
 export async function submitWaitlist(body: WaitlistSubmitBody) {
   return fetch(apiUrl('/api/send-email'), {
     method: 'POST',

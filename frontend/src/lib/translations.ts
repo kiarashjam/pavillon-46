@@ -423,6 +423,10 @@ export interface ThankYouTranslations {
   heading: string
   message1: string
   message2: string
+  bookHeading: string
+  bookBody: string
+  bookCta: string
+  bookNote: string
 }
 
 export interface LegalOrPrivacyTranslations {
@@ -935,6 +939,10 @@ export const translations: Record<Language, Translations> = {
       heading: 'Merci pour votre demande',
       message1: 'Vous recevrez un e-mail de confirmation.',
       message2: 'Nous vous contacterons sous peu.',
+      bookHeading: 'Et si nous nous rencontrions ?',
+      bookBody: "Vous pouvez dès maintenant choisir le moment de votre rencontre avec l'équipe.",
+      bookCta: 'Choisir le moment de ma rencontre',
+      bookNote: "Votre lien personnel vous attend aussi dans l'e-mail de confirmation.",
     },
     booking: {
       title: 'Réservez votre rencontre — Pavillon 46',
@@ -1456,6 +1464,10 @@ export const translations: Record<Language, Translations> = {
       heading: 'Thank you for your inquiry',
       message1: "You'll receive a confirmation email.",
       message2: 'We will contact you shortly.',
+      bookHeading: 'Shall we meet?',
+      bookBody: 'You can already choose a time to meet the team.',
+      bookCta: 'Choose a time for your meeting',
+      bookNote: 'Your personal link is also in your confirmation email.',
     },
     booking: {
       title: 'Book your meeting — Pavillon 46',
