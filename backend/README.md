@@ -141,7 +141,9 @@ What a `deal.onboarding` does (`CadenceOnboardingService`):
    send for; any other domain would be refused or fail the recipient's DMARC check, so the email
    goes from `FROM_EMAIL` under the organisation's name, with that address as Reply-To instead.
    A ready design for Founding Members, built on these placeholders and on inline styles only, is in
-   `docs/cadence/founders-letter.en.html`: paste it into CadenceE's Settings › Welcome & portal.
+   `docs/cadence/founders-letter.en.html`: paste it into CadenceE's Settings › Welcome & portal. Its
+   French version, `docs/cadence/founders-letter.fr.html` (same structure and placeholders), is our
+   translation and a draft until the club sends its final French text.
 5. **The answer:** `200 { accountId, status: "created" | "existing" }`. A handoff that can never be
    valid (no email, an unknown version) answers `200 { status: "rejected", message }` and is
    reported as `failed`, so the CRM stops retrying it; without a callback it answers `400`.
