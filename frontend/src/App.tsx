@@ -14,6 +14,7 @@ import SetPassword from './pages/SetPassword'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import LegalOrPrivacy from './pages/LegalOrPrivacy'
+import Press from './pages/Press'
 import AdminLayout from './components/admin/AdminLayout'
 import AdminLogin from './pages/admin/AdminLogin'
 import AdminSetPassword from './pages/admin/AdminSetPassword'
@@ -52,6 +53,8 @@ export default function App() {
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/legal" element={<LegalOrPrivacy section="legal" />} />
             <Route path="/privacy" element={<LegalOrPrivacy section="privacy" />} />
+            <Route path="/presse" element={<Press lang="fr" />} />
+            <Route path="/en/press" element={<Press lang="en" />} />
             <Route path="/rendez-vous" element={<Suspense fallback={null}><Booking lang="fr" /></Suspense>} />
             <Route path="/en/meeting" element={<Suspense fallback={null}><Booking lang="en" /></Suspense>} />
 

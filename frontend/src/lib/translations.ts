@@ -33,7 +33,8 @@ export interface CommonTranslations {
   goBack: string
   haveCode: string
   alreadyMember: string
-  asSeenOnElle: string
+  press: string
+  opensInNewTab: string
   memberPortal: string
   byInvitation: string
   backToLogin: string
@@ -444,6 +445,18 @@ export interface DashboardTranslations {
   interestsContactText: string
 }
 
+export interface PressTranslations {
+  title: string
+  description: string
+  eyebrow: string
+  heading: string
+  intro: string
+  listLabel: string
+  readArticle: string
+  inFrench: string
+  inEnglish: string
+}
+
 export interface ThankYouTranslations {
   title: string
   description: string
@@ -564,6 +577,7 @@ export interface Translations {
   booking: BookingTranslations
   privacy: LegalOrPrivacyTranslations
   legal: LegalOrPrivacyTranslations
+  press: PressTranslations
 }
 
 export const translations: Record<Language, Translations> = {
@@ -574,7 +588,8 @@ export const translations: Record<Language, Translations> = {
       goBack: '← Retour',
       haveCode: "J'ai un code",
       alreadyMember: 'Déjà membre ?',
-      asSeenOnElle: 'Vu dans ELLE',
+      press: 'Presse',
+      opensInNewTab: "s'ouvre dans un nouvel onglet",
       memberPortal: 'Espace membre',
       byInvitation: 'Sur invitation',
       backToLogin: 'Retour à la connexion',
@@ -1089,6 +1104,17 @@ export const translations: Record<Language, Translations> = {
       contactEmail: 'contact@pavillon46.ch',
       location: 'La Croix-sur-Lutry, Suisse',
     },
+    press: {
+      title: 'Presse — Pavillon 46',
+      description: 'Les articles consacrés au Pavillon 46.',
+      eyebrow: 'Ils en parlent',
+      heading: 'Presse',
+      intro: 'Ce que la presse écrit sur le Pavillon 46.',
+      listLabel: 'Articles de presse',
+      readArticle: "Lire l'article",
+      inFrench: 'En français',
+      inEnglish: 'En anglais',
+    },
   },
   en: {
     common: {
@@ -1097,7 +1123,8 @@ export const translations: Record<Language, Translations> = {
       goBack: '← Go Back',
       haveCode: 'I have a code',
       alreadyMember: 'Already a member?',
-      asSeenOnElle: 'As seen on ELLE',
+      press: 'Press',
+      opensInNewTab: 'opens in a new tab',
       memberPortal: "Member's Portal",
       byInvitation: 'By invitation',
       backToLogin: 'Back to login',
@@ -1608,6 +1635,17 @@ export const translations: Record<Language, Translations> = {
       section9Content: 'For any questions regarding these legal notices, please contact us at:',
       contactEmail: 'contact@pavillon46.ch',
       location: 'La Croix-sur-Lutry, Switzerland',
+    },
+    press: {
+      title: 'Press — Pavillon 46',
+      description: 'Articles about Pavillon 46.',
+      eyebrow: 'In the press',
+      heading: 'Press',
+      intro: 'What the press has written about Pavillon 46.',
+      listLabel: 'Press articles',
+      readArticle: 'Read the article',
+      inFrench: 'In French',
+      inEnglish: 'In English',
     },
   },
 }
