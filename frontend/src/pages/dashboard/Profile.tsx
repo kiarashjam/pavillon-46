@@ -41,7 +41,10 @@ export default function Profile() {
       setSaved(true)
       window.setTimeout(() => setSaved(false), 2400)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.loadError)
+      // Localized copy for the member, the raw error for us: the API's own
+      // message is English only (and a network failure's is the browser's).
+      console.error('[profile] save failed', err)
+      setError(t.profileSaveError)
     } finally {
       setSaving(false)
     }

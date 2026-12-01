@@ -5,6 +5,7 @@ import AuthLayout from '../components/AuthLayout'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useAuth } from '../contexts/AuthContext'
 import { useTranslations } from '../lib/translations'
+import { ApiError } from '../lib/api'
 import { animationVariants } from '../lib/constants'
 
 export default function Login() {
@@ -38,7 +39,11 @@ export default function Login() {
       const member = await login(account.trim(), password)
       navigate(member.mustChangePassword ? '/set-password' : '/dashboard', { replace: true })
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t.failed)
+      // Told in the member's language: the API's own messages are English only.
+      if (err instanceof ApiError && err.status === 401) setError(t.failed)
+      else if (err instanceof ApiError && err.status === 403) setError(t.inactive)
+      else if (err instanceof ApiError && err.status === 400) setError(t.validationError)
+      else setError(t.unavailable)
       setSubmitting(false)
     }
   }

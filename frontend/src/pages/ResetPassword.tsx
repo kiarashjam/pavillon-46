@@ -81,7 +81,8 @@ export default function ResetPassword() {
         } else if (err.errorType === 'weak_password') {
           setError(t.setPwTooShort)
         } else {
-          setError(err.message || t.resetPwFailed)
+          // Not err.message: the API's own messages are English only.
+          setError(t.resetPwFailed)
         }
       } else {
         setError(t.resetPwFailed)

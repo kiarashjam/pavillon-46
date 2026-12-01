@@ -139,6 +139,10 @@ export interface LoginTranslations {
   successMessage: string
   joinWaitlistLink: string
   failed: string
+  /** The password was right, but the account is not active (403). */
+  inactive: string
+  /** Sign-in could not be attempted or answered: the network, the server. */
+  unavailable: string
   // Forgot password page (routes on /forgot-password)
   forgotPasswordLink: string
   forgotTitle: string
@@ -283,6 +287,7 @@ export interface DashboardTranslations {
   save: string
   saving: string
   saved: string
+  profileSaveError: string
   // Events
   eventsTitle: string
   eventsSubtitle: string
@@ -739,6 +744,8 @@ export const translations: Record<Language, Translations> = {
       successMessage: 'Portail prive en cours de finalisation. Votre acces sera active tres bientot.',
       joinWaitlistLink: "Pas encore membre ? Rejoindre la liste d'attente",
       failed: 'E-mail ou mot de passe incorrect.',
+      inactive: "Ce compte n'est pas actif. Veuillez contacter le Pavillon 46.",
+      unavailable: 'La connexion est impossible pour le moment. Veuillez réessayer dans un instant.',
       forgotPasswordLink: 'Mot de passe oublié ?',
       forgotTitle: 'Mot de passe oublié — Pavillon 46',
       forgotDescription: 'Réinitialisez votre mot de passe Pavillon 46.',
@@ -874,6 +881,7 @@ export const translations: Record<Language, Translations> = {
       save: 'Enregistrer',
       saving: 'Enregistrement…',
       saved: 'Modifications enregistrées',
+      profileSaveError: "Vos modifications n'ont pas pu être enregistrées. Veuillez réessayer.",
       eventsTitle: 'Actualités & événements',
       eventsSubtitle: 'Les nouvelles réservées aux membres du Pavillon 46.',
       eventsEmpty: 'Aucune actualité pour le moment.',
@@ -1317,6 +1325,8 @@ export const translations: Record<Language, Translations> = {
       successMessage: 'The private portal is being finalized. Your access will be enabled very soon.',
       joinWaitlistLink: 'Not a member yet? Join the waitlist',
       failed: 'Invalid email or password.',
+      inactive: 'This account is not active. Please contact Pavillon 46.',
+      unavailable: 'We could not sign you in just now. Please try again in a moment.',
       forgotPasswordLink: 'Forgot password?',
       forgotTitle: 'Forgot password — Pavillon 46',
       forgotDescription: 'Reset your Pavillon 46 password.',
@@ -1452,6 +1462,7 @@ export const translations: Record<Language, Translations> = {
       save: 'Save',
       saving: 'Saving…',
       saved: 'Changes saved',
+      profileSaveError: 'Your changes could not be saved. Please try again.',
       eventsTitle: 'News & events',
       eventsSubtitle: 'Members-only updates from Pavillon 46.',
       eventsEmpty: 'No news at the moment.',

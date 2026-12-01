@@ -50,7 +50,10 @@ export default function SetPassword() {
       applySession({ token: session.token, member: session.member })
       navigate('/dashboard', { replace: true })
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.loadError)
+      // The API's own message is English only, and "could not load" was the
+      // wrong thing to say about a save.
+      console.error('[set-password] save failed', err)
+      setError(t.resetPwFailed)
       setSubmitting(false)
     }
   }

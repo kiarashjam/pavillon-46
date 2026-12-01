@@ -23,7 +23,11 @@ export default function MyReferrals() {
         if (active) setData(res)
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : t.loadError)
+        if (!active) return
+        // Localized copy for the member, the raw error for us: the API's own
+        // message is English only (and a network failure's is the browser's).
+        console.error('[referrals] load failed', err)
+        setError(t.loadError)
       })
       .finally(() => {
         if (active) setLoading(false)

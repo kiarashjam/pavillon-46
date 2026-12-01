@@ -69,6 +69,11 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
 - Failures throw `ApiError` with `status`, `message` and an optional
   `errorType`. **Branch on `status` and `errorType`, never on `message`** — the
   message wording is the backend's and can change.
+- **Never show `message` to a member or a visitor.** The API's messages are
+  English only (and a network failure's is the browser's own), so a French
+  page would answer in English. Pick a key from `translations.ts` by `status`
+  or `errorType`, and `console.error` the raw error for us. The admin console,
+  English-only, may show it.
 - Send the token with `headers: bearer(token)`.
 - `apiUrl()` prefixes `VITE_API_BASE_URL` in production builds. In development
   it's empty and Vite's proxy handles `/api/*`.
