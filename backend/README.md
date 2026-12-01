@@ -39,6 +39,8 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 | `POST` | `/api/members/me/change-password` | member | Change password → returns a fresh session; older tokens stop working |
 | `GET` | `/api/members/me/referrals` | member | The member's referrals |
 | `POST` | `/api/members/me/referrals` | member | Refer someone (creates an applicant) |
+| `GET` | `/api/members/me/interests` | member | The club's interest catalogue and the member's choices, from CadenceE → `{ available, families: [{ name, options }], otherOptions, selected }`. See [Member interests](#member-interests-cadencee) |
+| `PUT` | `/api/members/me/interests` | member | `{ interests: [] }` replaces the member's interests in CadenceE → `{ result: "updated" \| "unchanged", interests }` |
 | `GET` | `/api/members/events?lang=` | member | Announcements: seeded items plus published newsletters, localised |
 | `GET` | `/api/members/newsletters` | member | Published and sent newsletters, newest first, localised |
 | `POST` | `/api/members/newsletters/opt-in` | member | Receive newsletter emails again |
@@ -240,6 +242,58 @@ secret, an unknown workspace or address, a body it will never take) stops the au
 those need a fix, not a retry. The admin console marks such bookings "Not yet in CadenceE" (or
 "Refused by CadenceE", with the reason) and offers "Send again".
 
+### Member interests (CadenceE)
+
+The portal's "My interests" page (`/dashboard/interests`). CadenceE keeps each member's interests,
+and the club uses them to bring together members who share one ("clubs within the club"). This
+site only reads the catalogue and posts a member's choice (`MemberInterestsController`,
+`MemberInterestsService`, named HttpClient `cadence-interests` with an 8-second timeout); nothing
+is stored here.
+
+**Settings.** The three the meetings walk-ins use: `CADENCE_CRM_URL`, `CADENCE_ORGANIZATION_ID`
+and `CADENCE_ONBOARDING_SECRET`. With any of them empty, the secret shorter than 32 characters, or
+the URL not `https` outside Development, the feature is off: `GET` answers `available: false` and
+the page says "coming soon" (its navigation item stays).
+
+**The calls**, both anonymous POSTs signed like the meetings reports (`X-Cadence-Timestamp`, Unix
+seconds, and `X-Cadence-Signature-256: sha256=<lowercase hex HMAC-SHA256(CADENCE_ONBOARDING_SECRET,
+"{timestamp}.{raw body}")>`):
+
+- `POST {CADENCE_CRM_URL}/api/public/member-interests/catalogue` with `{ "organizationId",
+  "accountId" | "email" }` → `{ key, label, families: [{ name, options }], otherOptions, options,
+  member: { memberId, interests } }`. `label: null`, or no option at all, means the club has no
+  interests yet → `available: false`. Names and options are shown as the club typed them.
+- `POST {CADENCE_CRM_URL}/api/public/member-interests` with `{ "organizationId", "accountId" |
+  "email", "interests": [] }` → `{ result: "updated" | "unchanged", memberId, interests, added,
+  removed }`. `interests` is every option the member chose, in the catalogue's order; it replaces
+  what they had.
+
+**How the member is named.** CadenceE uses the first identifier sent, in the order `memberId`,
+`accountId`, `email`, and never falls back to the next. A member who came through a handoff
+(`Member.CrmOnboardingId` set, or `source: "cadence"`) is sent as `accountId`, their id here, as
+`CadenceReporter` reported it with `account_created` / `account_existing`. Everyone else is sent as
+`email`, which CadenceE matches when exactly one member of the club has it. Only one identifier is
+ever sent. The email is never logged: log lines carry the member id and `by=accountId|email`.
+
+**What the portal is told.** Our own `{ message, errorType }`, never CadenceE's text, and never a
+`401`, which would sign the member out:
+
+| CadenceE answers | `GET` | `PUT` |
+| --- | --- | --- |
+| `200` | `200` with the catalogue and `selected` | `200 { result, interests }` |
+| Not configured here, or `404 MemberInterests.Field.NotFound` | `200 { available: false }` | `404 not_available` |
+| `404 MemberInterests.Member.NotFound`, `400 MemberInterests.Email` | `404 member_not_found`, unless an unnamed catalogue read shows the club has no interests yet (then `available: false`) | `404 member_not_found` |
+| `409 MemberInterests.Member.Ambiguous.Conflict` | `409 member_ambiguous` | `409 member_ambiguous` |
+| `400 MemberInterests.UnknownOption` | — | `400 unknown_option`: the catalogue changed, reload it |
+| `400 CustomField.Required` | — | `400 interests_required` |
+| `409 CustomField.Values.Conflict` | — | sent once more, then `409 conflict` |
+| `401`, any other `4xx`, or a `200` it cannot read | `503 crm_unavailable`, and the `cadence.interests.refused` alert | the same |
+| `408`, `429`, `5xx`, a timeout, unreachable | `503 crm_unavailable` | `503 crm_unavailable` |
+
+`PUT` refuses a body without the list, more than 100 options or one longer than 120 characters
+(`400 invalid_interests`), and bodies over 16 KB. Both endpoints allow 30 calls a minute per member
+(`429 rate_limited`): every member shares this site's CadenceE allowance of 120 a minute.
+
 ### Admin newsletters
 
 | Verb | Route | Auth | Purpose |
@@ -310,6 +364,7 @@ previous line, this one included. `{Detail}` is ids and counts only.
 | --- | --- | --- |
 | `cadence.sync.failed` | The meetings sync gives up on a booking: an automatic attempt refused (`meetings.crm.refused`, a missing secret or leads key, an address it may not post to; automatic resends stop until "Send again"), or a booking still not in CadenceE leaves the 7-day resend window (`meetings.crm.dropped`) | `booking={id} reason=refused route={invitation\|cadence\|leadswebhook\|unreachable}` or `booking={id} reason=expired rounds={n}` |
 | `cadence.handoff.refused` | CadenceE refuses a report on a handoff's callback with a 4xx other than 408/429 (`cadence.report.refused`) | `event={event} status={http status} account={member id}` |
+| `cadence.interests.refused` | CadenceE refuses a member-interests call outright (`401`: the secret or workspace differs; another 4xx it does not map to a member's own situation) or answers a `200` that is not the contract (`member.interests.refused`, `member.interests.garbled`). Every member's interests page fails until it is fixed | `call={catalogue\|save} status={http status} code={errorCode\|none\|unreadable}` |
 
 **Browser errors.** `frontend/src/lib/errorReporter.ts` reports `error` and `unhandledrejection`
 events (deduplicated, at most 10 per page load, never throwing) to `POST /api/client-errors`:
@@ -359,12 +414,18 @@ Optional:
 | --- | --- | --- |
 | `MEETINGS_NOTIFY_EMAILS` | No | Who is told about each booking until an admin saves the meeting settings, which then keep their own list. Comma-separated. Default `info@pavillon46.ch` |
 | `CADENCE_ONBOARDING_SECRET` | For invitations | The CadenceE secret (above). Verifies invitation tokens and signs every post to the CRM. Without it, invitation links are not honoured and walk-ins go to the leads webhook |
-| `CADENCE_ORGANIZATION_ID` | No | The CadenceE workspace id. With `CADENCE_CRM_URL`, walk-ins are reported to the CRM itself (time, message, cancellation) |
-| `CADENCE_CRM_URL` | No | The CRM's base URL without `/api`, e.g. `https://api.cadencee.ai`. `https` only outside Development |
+| `CADENCE_ORGANIZATION_ID` | No | The CadenceE workspace id. With `CADENCE_CRM_URL`, walk-ins are reported to the CRM itself (time, message, cancellation). Also needed for [member interests](#member-interests-cadencee) |
+| `CADENCE_CRM_URL` | No | The CRM's base URL without `/api`, e.g. `https://api.cadencee.ai`. `https` only outside Development. Also needed for [member interests](#member-interests-cadencee) |
 | `LEADS_WEBHOOK_API_KEY` | For the fallback | Walk-ins go to the leads webhook when the two settings above are not set; without the key they reach the CRM not at all (marked "Not yet in CadenceE" in the console) |
 | `AZURE_STORAGE_MEETINGS_TABLE` | No | Defaults to `Meetings` (settings, day overrides and bookings, one partition each) |
 
 Emails need SendGrid; without it the booking still succeeds and the missing emails are logged.
+
+### Member interests
+
+No setting of its own: the portal's "My interests" page works once `CADENCE_CRM_URL`,
+`CADENCE_ORGANIZATION_ID` and `CADENCE_ONBOARDING_SECRET` are all set, and shows "coming soon"
+until then. See [Member interests (CadenceE)](#member-interests-cadencee).
 
 ### Monitoring
 

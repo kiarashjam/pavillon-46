@@ -92,6 +92,14 @@ pavillon-46/
     poll it. With `APPLICATIONINSIGHTS_CONNECTION_STRING`, requests, dependencies, exceptions and
     warning logs go to Application Insights, redacted, and `monitoring.alert` lines feed its alert
     rules. The SPA's `errorReporter.ts` posts uncaught errors to `POST /api/client-errors`.
+11. **Member interests.** On `/dashboard/interests` a member ticks what they enjoy. `GET` and
+    `PUT /api/members/me/interests` (`MemberInterestsController`, `MemberInterestsService`) read
+    the club's catalogue and the member's choices from CadenceE and save a new choice there, through
+    signed posts to `{CADENCE_CRM_URL}/api/public/member-interests[/catalogue]` under
+    `CADENCE_ORGANIZATION_ID` (the meetings reports' signature and settings). CadenceE keeps the
+    interests and groups members who share them; nothing is stored here. A member who came through
+    a handoff is named by their account id here (as `CadenceReporter` reported it), anyone else by
+    email. Without the settings, or before the club has interests, the page says "coming soon".
 
 ## Data
 

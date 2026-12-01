@@ -20,6 +20,8 @@ All routes are declared in `src/App.tsx`.
 | `/reset-password` | `ResetPassword` | Member sets a new password from the emailed link. With `&welcome=1` (the CadenceE welcome email) it shows welcome copy for a first password |
 | `/rendez-vous` | `Booking` (`lang="fr"`) | Book a meeting: free days, times, details, confirmation with an `.ics` download. `?invite=` takes a CadenceE invitation token (prefills and locks name and email, shows the code) |
 | `/en/meeting` | `Booking` (`lang="en"`) | The same page in English. The address sets the language; its FR/EN switch moves between the two addresses and keeps the visitor's choice |
+| `/presse` | `Press` (`lang="fr"`) | Press: each article about the club (publication, headline, date when known, its language), opening the article in a new tab. The list is `src/lib/press.ts`, which also feeds the footers' "Presse / Press" line |
+| `/en/press` | `Press` (`lang="en"`) | The same page in English. As with the booking page, the address sets the language and the header's FR/EN switch moves between the two addresses |
 | `/legal` | `LegalOrPrivacy` | Legal notices |
 | `/privacy` | `LegalOrPrivacy` | Privacy policy |
 
@@ -31,6 +33,7 @@ All routes are declared in `src/App.tsx`.
 | `/dashboard/referral` | `Referral` | Refer someone |
 | `/dashboard/referrals` | `MyReferrals` | People the member has referred |
 | `/dashboard/newsletters` | `Newsletters` | Published newsletters; email opt-in / opt-out |
+| `/dashboard/interests` | `Interests` | "My interests": the club's interest catalogue from CadenceE, by family, to tick and save. "Coming soon" while CadenceE is not set up; a note to write to the club when CadenceE cannot match the member |
 | `/dashboard/profile` | `Profile` | Name, contact details and language |
 
 ### Admin sign-in
