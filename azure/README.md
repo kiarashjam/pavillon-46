@@ -60,6 +60,11 @@ In **Azure Portal → App Service → pavillon46-api → Configuration → Appli
   CadenceE need `CADENCE_ONBOARDING_SECRET`; with `CADENCE_ORGANIZATION_ID` and `CADENCE_CRM_URL`
   too, bookings made without an invitation reach the CRM with their time (otherwise they go to the
   leads webhook, which needs `LEADS_WEBHOOK_API_KEY`).
+- **`MEETINGS_LINK_SECRET` — required before the meeting settings ask people to join the waitlist
+  first.** Signs the booking links emailed to waitlist applicants and members
+  (`openssl rand -base64 48`, a value of its own). Without it the API falls back to
+  `AUTH_TOKEN_SECRET`; if that is unset or the repository default, no link is signed or accepted,
+  so with the waitlist first only CadenceE invitations could book (the admin console warns).
 
 - `APPLICATIONINSIGHTS_CONNECTION_STRING` (optional) — the Application Insights resource's
   connection string. Turns on telemetry (cloud role `pavillon46-api`) and the log lines the alert
