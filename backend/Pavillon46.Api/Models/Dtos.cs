@@ -96,8 +96,11 @@ public record LeadPayload(
     string Source,
     [property: JsonPropertyName("referredBy")] string? ReferredBy = null,
     [property: JsonPropertyName("referrerEmail")] string? ReferrerEmail = null,
-    // The referrer's own code (PAV-7KQ), so the CRM shows which code brought the lead in.
-    [property: JsonPropertyName("referralCode")] string? ReferralCode = null
+    // The referrer's own code (P46-7KQ), so the CRM shows which code brought the lead in.
+    [property: JsonPropertyName("referralCode")] string? ReferralCode = null,
+    // The person's communication language, "fr" or "en": the visitor's on a waitlist sign-up,
+    // the one the referring member chose (or the person's own, when known here) on a referral.
+    [property: JsonPropertyName("language")] string? Language = null
 );
 
 public class WebhookResult
