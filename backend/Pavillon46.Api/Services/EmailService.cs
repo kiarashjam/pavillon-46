@@ -131,7 +131,7 @@ public class EmailService : IEmailService
             Heading: isFr ? "Bienvenue au Pavillon 46" : "Welcome to Pavillon 46",
             Intro: isFr
                 ? $"Bonjour {greetingName}, votre espace membre privé est désormais ouvert. Voici vos identifiants de première connexion."
-                : $"Hello {greetingName}, your private member space is now open. Here are your first sign-in credentials.",
+                : $"Hello {greetingName}, your private Members Portal is now open. Here are your first sign-in credentials.",
             EmailLabel: isFr ? "Identifiant (e-mail)" : "Login (email)",
             Email: member.Email,
             PasswordLabel: isFr ? "Mot de passe à usage unique" : "One-time password",
@@ -140,7 +140,7 @@ public class EmailService : IEmailService
             OneTimeNote: isFr
                 ? "Lors de votre première connexion, vous devrez créer votre propre mot de passe. Celui-ci ne fonctionne qu'une seule fois."
                 : "At your first sign-in you'll be asked to create your own password. This one only works once.",
-            Cta: isFr ? "Accéder à mon espace" : "Open my member area",
+            Cta: isFr ? "Accéder à mon espace" : "Open my Members Portal",
             LoginUrl: loginUrl,
             SecurityNote: isFr
                 ? "Ne partagez jamais ces identifiants. Si vous n'attendiez pas cet e-mail, ignorez-le."
@@ -149,7 +149,7 @@ public class EmailService : IEmailService
                 ? new[] { "Connectez-vous", "Choisissez votre mot de passe", "Parrainez vos proches" }
                 : new[] { "Sign in", "Set your password", "Start referring" });
 
-        var subject = isFr ? "Vos accès — Espace membre Pavillon 46" : "Your access — Pavillon 46 member area";
+        var subject = isFr ? "Vos accès — Espace membre Pavillon 46" : "Your access — Pavillon 46 Members Portal";
         var plain =
             $"{vm.Heading}\n\n{vm.Intro}\n\n{vm.EmailLabel}: {member.Email}\n{vm.PasswordLabel}: {plainPassword}\n\n{vm.OneTimeNote}\n\n{vm.Cta}: {loginUrl}\n\n{vm.SecurityNote}";
 
@@ -171,8 +171,8 @@ public class EmailService : IEmailService
         var heading = isFr ? "Mot de passe modifié" : "Password changed";
         var body = isFr
             ? $"Bonjour {greetingName}, votre mot de passe d'accès à l'espace membre Pavillon 46 a bien été modifié. Si vous n'êtes pas à l'origine de ce changement, contactez-nous immédiatement."
-            : $"Hello {greetingName}, the password for your Pavillon 46 member area has been changed. If you did not make this change, please contact us immediately.";
-        var cta = isFr ? "Accéder à mon espace" : "Open my member area";
+            : $"Hello {greetingName}, the password for your Pavillon 46 Members Portal has been changed. If you did not make this change, please contact us immediately.";
+        var cta = isFr ? "Accéder à mon espace" : "Open my Members Portal";
 
         var plain = $"{heading}\n\n{body}\n\n{cta}: {loginUrl}";
         var html = BuildSimpleHtml(lang, heading, body, cta, loginUrl);

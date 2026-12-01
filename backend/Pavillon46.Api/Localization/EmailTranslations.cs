@@ -180,10 +180,10 @@ public static class EmailTranslations
 
     public static WelcomeStrings Welcome(string lang) => lang == "en"
         ? new WelcomeStrings(
-            Subject: "Welcome to Pavillon 46 — your member area",
+            Subject: "Welcome to Pavillon 46 — your Members Portal",
             Heading: "Welcome to Pavillon 46",
             Greeting: name => $"Hello {name},",
-            Intro: "Your member area is ready. Choose your password to open it.",
+            Intro: "Your Members Portal is ready. Choose your password to open it.",
             LoginLine: email => $"You sign in with: {email}",
             StartLabel: "Your membership starts",
             StartUndetermined: "to be confirmed",

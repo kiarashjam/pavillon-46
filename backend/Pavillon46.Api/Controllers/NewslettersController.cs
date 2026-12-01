@@ -94,14 +94,14 @@ public class NewslettersController : ControllerBase
             headingFr = "Vous êtes désabonné";
             headingEn = "You are unsubscribed";
             bodyFr = "Vous ne recevrez plus nos infolettres. Vous pouvez vous réabonner à tout moment depuis votre espace membre.";
-            bodyEn = "You will no longer receive our newsletters. You can resubscribe at any time from your member area.";
+            bodyEn = "You will no longer receive our newsletters. You can resubscribe at any time from your Members Portal.";
         }
         else
         {
             headingFr = "Lien invalide";
             headingEn = "Invalid link";
             bodyFr = "Ce lien de désabonnement n'est plus valide. Si vous souhaitez toujours vous désabonner, écrivez-nous depuis votre espace membre.";
-            bodyEn = "This unsubscribe link is no longer valid. If you still wish to unsubscribe, please contact us from your member area.";
+            bodyEn = "This unsubscribe link is no longer valid. If you still wish to unsubscribe, please contact us from your Members Portal.";
         }
 
         var sb = new StringBuilder();
