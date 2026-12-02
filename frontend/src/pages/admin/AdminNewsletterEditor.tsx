@@ -1193,7 +1193,7 @@ export default function AdminNewsletterEditor() {
               {t.newsletterAiOverwriteConfirm}
             </p>
           )}
-          {aiError && <p className="adash-error" role="alert">{aiError}</p>}
+          <AdminError message={aiError} />
           <div className="adash-detail-foot">
             <button
               type="button"

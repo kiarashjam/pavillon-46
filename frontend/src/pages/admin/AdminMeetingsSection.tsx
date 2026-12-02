@@ -608,7 +608,7 @@ function MeetingBookingsPanel({
             The time becomes free again, {confirming.firstName || 'the person'} receives a short, polite email
             {confirming.crmLeadId ? ', and CadenceE is told so the lead shows it' : ''}. This cannot be undone.
           </p>
-          {actionError && <p className="adash-error" role="alert">{actionError}</p>}
+          <AdminError message={actionError} />
           <div className="adash-detail-foot">
             <button type="button" className="adash-btn adash-btn-danger" onClick={() => void cancel()} disabled={busy}>
               {busy ? 'Cancelling…' : 'Cancel the meeting'}
