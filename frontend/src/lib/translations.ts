@@ -227,11 +227,6 @@ export interface DashboardTranslations {
   referralCardText: string
   referralCardButton: string
   openingTitle: string
-  membershipEyebrow: string
-  membershipStartLabel: string
-  membershipStartUndetermined: string
-  membershipStartUndeterminedNote: string
-  membershipStartNote: string
   openingText: string
   // Referral form
   referralTitle: string
@@ -262,7 +257,6 @@ export interface DashboardTranslations {
   referSuccessBody: string
   rewardTitle: string
   rewardText: string
-  rewardShort: string
   rewardEyebrow: string
   rewardYou: string
   rewardGuest: string
@@ -825,11 +819,6 @@ export const translations: Record<Language, Translations> = {
       referralCardText: "L'accès au Pavillon 46 se fait sur invitation. Parrainez une personne — à la signature de son contrat, vous recevez chacun un mois offert.",
       referralCardButton: 'Parrainer maintenant',
       openingTitle: `Ouverture ${OPENING_YEAR}`,
-      membershipEyebrow: 'Votre adhésion',
-      membershipStartLabel: 'Début de votre adhésion',
-      membershipStartUndetermined: 'À confirmer',
-      membershipStartUndeterminedNote: 'Nous vous confirmerons la date très prochainement.',
-      membershipStartNote: 'Nous nous réjouissons de vous accueillir.',
       openingText: `Le Pavillon 46 ouvrira ses portes en ${OPENING_YEAR} à La Croix-sur-Lutry. Les membres bénéficient d'un accès prioritaire.`,
       referralTitle: 'Parrainer un membre fondateur',
       referralSubtitle: 'Recommandez une personne de confiance\u00a0: notre équipe prendra contact avec elle.',
@@ -859,7 +848,6 @@ export const translations: Record<Language, Translations> = {
       referSuccessBody: 'Vous avez parrainé {name} avec succès. Nous prendrons contact avec cette personne très prochainement.',
       rewardTitle: 'Un mois offert, pour vous deux',
       rewardText: "Lorsque la personne que vous parrainez signe son contrat de membre, vous et votre invité bénéficiez chacun d'un mois offert.",
-      rewardShort: 'À la signature de son contrat, vous recevez chacun un mois offert.',
       rewardEyebrow: 'Récompense de parrainage',
       rewardYou: 'Vous',
       rewardGuest: 'Votre invité',
@@ -1407,11 +1395,6 @@ export const translations: Record<Language, Translations> = {
       referralCardText: 'Access to Pavillon 46 is by invitation. Refer someone — when they sign their contract, you each get a month free.',
       referralCardButton: 'Refer now',
       openingTitle: `Opening ${OPENING_YEAR}`,
-      membershipEyebrow: 'Your membership',
-      membershipStartLabel: 'Your membership starts',
-      membershipStartUndetermined: 'To be confirmed',
-      membershipStartUndeterminedNote: 'We will confirm the date with you very soon.',
-      membershipStartNote: 'We look forward to welcoming you.',
       openingText: `Pavillon 46 will open in ${OPENING_YEAR} in La Croix-sur-Lutry. Members enjoy priority access.`,
       referralTitle: 'Refer a Founding Member',
       referralSubtitle: 'Recommend someone you trust: our team will get in touch with them.',
@@ -1441,7 +1424,6 @@ export const translations: Record<Language, Translations> = {
       referSuccessBody: 'You have successfully referred {name}. We will contact them shortly.',
       rewardTitle: 'A month on us — for both of you',
       rewardText: 'When the person you refer signs their membership contract, you and your guest each receive one month free.',
-      rewardShort: 'When they sign their contract, you each get one month free.',
       rewardEyebrow: 'Referral reward',
       rewardYou: 'You',
       rewardGuest: 'Your guest',

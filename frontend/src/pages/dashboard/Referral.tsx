@@ -86,7 +86,6 @@ export default function Referral() {
           </div>
           <h1>{t.referSuccessTitle}</h1>
           <p>{t.referSuccessBody.replace('{name}', referredName)}</p>
-          <p className="dash-reward-note">{t.rewardShort}</p>
           <button type="button" className="dash-btn dash-btn-primary" onClick={reset}>
             {t.referAnother}
           </button>
