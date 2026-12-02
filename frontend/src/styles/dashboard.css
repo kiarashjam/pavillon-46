@@ -498,18 +498,6 @@
 .dash-stat-value { font-size: 40px; line-height: 1; font-weight: 500; color: var(--dash-green); }
 
 /* ---- Membership start (Overview) ---- */
-.dash-membership { display: flex; flex-direction: column; gap: 8px; }
-.dash-membership-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px 18px;
-}
-.dash-membership-label { margin: 0; font-size: 18px; font-weight: 500; color: var(--dash-ink); }
-.dash-membership-date { font-size: 26px; font-weight: 500; color: var(--dash-green); }
-.dash-membership-date.is-pending { color: var(--dash-coral); font-size: 20px; }
-.dash-membership-note { margin: 0; font-size: 14px; color: var(--dash-muted); }
 
 /* ---- Portal home (Overview) ----
    One column by default: hero, membership, figures, the two ways to invite,
@@ -541,10 +529,9 @@
   .dash-overview > .dash-recent { grid-column: 1 / -1; }
   /* The hero is as tall as the column beside it, and the other way round. */
   .dash-overview-status { gap: 14px; }
-  .dash-overview-status > .dash-membership { flex: 1; justify-content: center; }
   .dash-overview .dash-hero-title { font-size: 34px; }
-  /* No membership card (accounts with no start date on record): the figures
-     fill the column as three rows, label left and figure right. */
+  /* The figures fill the column beside the hero as three rows, label left
+     and figure right. */
   .dash-overview-status > .dash-stat-grid:only-child {
     flex: 1;
     grid-template-columns: minmax(0, 1fr);
@@ -881,16 +868,6 @@
 .dash-reward-pill-who { font-size: 12px; letter-spacing: 0.03em; color: var(--dash-muted); }
 .dash-reward-pill-amt { font-size: 16px; font-weight: 600; color: var(--dash-green); }
 .dash-reward-plus { align-self: center; font-size: 22px; font-weight: 300; color: var(--dash-green-soft); }
-.dash-reward-note {
-  margin: 2px 0 4px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--dash-green);
-  background: rgba(38, 86, 64, 0.1);
-  border: 1px solid rgba(38, 86, 64, 0.24);
-  border-radius: 999px;
-  padding: 9px 18px;
-}
 @media (max-width: 520px) {
   .dash-reward-split { flex-direction: column; }
 }

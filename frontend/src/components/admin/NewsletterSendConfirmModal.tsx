@@ -114,7 +114,7 @@ const COPY = {
   fr: {
     sending: 'Envoi…',
     resending: 'Renvoi…',
-    confirmCheckbox: 'Je confirme envoyer cette infolettre à tous les membres actifs.',
+    confirmCheckbox: 'Je confirme envoyer cette newsletter à tous les membres actifs.',
     titleMismatch: 'Le titre saisi ne correspond pas.',
     testDone: 'Envoi de test terminé.',
     breakdownLabel: 'Répartition par langue',

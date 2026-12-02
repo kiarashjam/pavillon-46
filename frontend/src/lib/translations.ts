@@ -227,11 +227,6 @@ export interface DashboardTranslations {
   referralCardText: string
   referralCardButton: string
   openingTitle: string
-  membershipEyebrow: string
-  membershipStartLabel: string
-  membershipStartUndetermined: string
-  membershipStartUndeterminedNote: string
-  membershipStartNote: string
   openingText: string
   // Referral form
   referralTitle: string
@@ -262,7 +257,6 @@ export interface DashboardTranslations {
   referSuccessBody: string
   rewardTitle: string
   rewardText: string
-  rewardShort: string
   rewardEyebrow: string
   rewardYou: string
   rewardGuest: string
@@ -825,11 +819,6 @@ export const translations: Record<Language, Translations> = {
       referralCardText: "L'accès au Pavillon 46 se fait sur invitation. Parrainez une personne — à la signature de son contrat, vous recevez chacun un mois offert.",
       referralCardButton: 'Parrainer maintenant',
       openingTitle: `Ouverture ${OPENING_YEAR}`,
-      membershipEyebrow: 'Votre adhésion',
-      membershipStartLabel: 'Début de votre adhésion',
-      membershipStartUndetermined: 'À confirmer',
-      membershipStartUndeterminedNote: 'Nous vous confirmerons la date très prochainement.',
-      membershipStartNote: 'Nous nous réjouissons de vous accueillir.',
       openingText: `Le Pavillon 46 ouvrira ses portes en ${OPENING_YEAR} à La Croix-sur-Lutry. Les membres bénéficient d'un accès prioritaire.`,
       referralTitle: 'Parrainer un membre fondateur',
       referralSubtitle: 'Recommandez une personne de confiance\u00a0: notre équipe prendra contact avec elle.',
@@ -859,7 +848,6 @@ export const translations: Record<Language, Translations> = {
       referSuccessBody: 'Vous avez parrainé {name} avec succès. Nous prendrons contact avec cette personne très prochainement.',
       rewardTitle: 'Un mois offert, pour vous deux',
       rewardText: "Lorsque la personne que vous parrainez signe son contrat de membre, vous et votre invité bénéficiez chacun d'un mois offert.",
-      rewardShort: 'À la signature de son contrat, vous recevez chacun un mois offert.',
       rewardEyebrow: 'Récompense de parrainage',
       rewardYou: 'Vous',
       rewardGuest: 'Votre invité',
@@ -891,14 +879,14 @@ export const translations: Record<Language, Translations> = {
       eventsTitle: 'Actualités & événements',
       eventsSubtitle: 'Les nouvelles réservées aux membres du Pavillon 46.',
       eventsEmpty: 'Aucune actualité pour le moment.',
-      navNewsletters: 'Infolettres',
+      navNewsletters: 'Newsletters',
       newslettersEyebrow: 'Récits',
-      newslettersTitle: 'Nos infolettres',
+      newslettersTitle: 'Nos newsletters',
       newslettersSubtitle: 'Textes courts partagés avec les membres.',
       newslettersEmptyTitle: "Rien à lire pour l'instant",
-      newslettersEmptyHint: 'La prochaine infolettre arrivera bientôt.',
+      newslettersEmptyHint: 'La prochaine newsletter arrivera bientôt.',
       newslettersReadMore: 'Lire',
-      newslettersUnsubscribed: 'Vous ne recevez plus nos infolettres par e-mail.',
+      newslettersUnsubscribed: 'Vous ne recevez plus nos newsletters par e-mail.',
       newslettersResubscribe: 'Se réabonner',
       newslettersDatePrefix: 'Publiée le',
       newslettersOptOutSuccess: 'Désabonnement confirmé.',
@@ -932,15 +920,15 @@ export const translations: Record<Language, Translations> = {
       newsletterFieldRequired: 'Ce champ est requis avant publication.',
       newsletterUnsavedTitle: 'Quitter sans enregistrer ?',
       newsletterUnsavedBody:
-        'Les modifications de cette infolettre ne sont pas encore enregistrées. Elles seront perdues si vous quittez maintenant.',
+        'Les modifications de cette newsletter ne sont pas encore enregistrées. Elles seront perdues si vous quittez maintenant.',
       newsletterUnsavedStay: 'Rester sur la page',
       newsletterUnsavedLeave: 'Quitter sans enregistrer',
       newsletterSendNeedsPublish:
-        "Publiez l'infolettre avant de l'envoyer : seule une infolettre publiée peut partir aux membres.",
+        "Publiez la newsletter avant de l'envoyer : seule une newsletter publiée peut partir aux membres.",
       newsletterSendNeedsSave:
-        "Enregistrez vos modifications avant l'envoi : l'infolettre part telle qu'elle est enregistrée, pas telle qu'elle s'affiche.",
+        "Enregistrez vos modifications avant l'envoi : la newsletter part telle qu'elle est enregistrée, pas telle qu'elle s'affiche.",
       newsletterSentReadOnly:
-        'Cette infolettre a été envoyée. Son contenu est figé pour rester fidèle à ce que les membres ont reçu.',
+        'Cette newsletter a été envoyée. Son contenu est figé pour rester fidèle à ce que les membres ont reçu.',
       newsletterSave: 'Enregistrer',
       newsletterSaving: 'Enregistrement…',
       newsletterSaved: 'Enregistré',
@@ -979,25 +967,25 @@ export const translations: Record<Language, Translations> = {
       newsletterKicker: 'Éditorial',
       newsletterClose: 'Fermer',
       newsletterBusy: 'Chargement…',
-      newsletterListEmptyTitle: 'Aucune infolettre',
+      newsletterListEmptyTitle: 'Aucune newsletter',
       newsletterListEmptyBody: 'Rédigez le premier texte que les membres recevront.',
-      newsletterListEmptyCta: 'Nouvelle infolettre',
-      newsletterListLoading: 'Chargement des infolettres…',
+      newsletterListEmptyCta: 'Nouvelle newsletter',
+      newsletterListLoading: 'Chargement des newsletters…',
       newsletterListRetry: 'Réessayer',
       newsletterSendModalTitle: 'Envoyer aux membres',
       newsletterSendSummary: 'Objet : « {subject} » — expédié depuis {sender}.',
       newsletterSendRecipientCount:
-        '{count} membres actifs et abonnés recevront cette infolettre.',
+        '{count} membres actifs et abonnés recevront cette newsletter.',
       newsletterSendRecipientCountOne:
-        'Un seul membre actif et abonné recevra cette infolettre.',
+        'Un seul membre actif et abonné recevra cette newsletter.',
       newsletterSendTestLabel: 'Envoi de test',
       newsletterSendTestHint:
-        "Une ou plusieurs adresses, séparées par des virgules. Seules ces adresses reçoivent l'infolettre ; le statut et l'historique restent inchangés.",
+        "Une ou plusieurs adresses, séparées par des virgules. Seules ces adresses reçoivent la newsletter ; le statut et l'historique restent inchangés.",
       newsletterSendTestAction: 'Envoyer le test ({count})',
       newsletterSendAllAction: 'Envoyer à tous les membres',
       newsletterSendTypedConfirm:
-        "Saisissez le titre exact de l'infolettre pour confirmer l'envoi : {title}",
-      newsletterSendOutcomeAllSent: 'Infolettre remise à {count} membres.',
+        "Saisissez le titre exact de la newsletter pour confirmer l'envoi : {title}",
+      newsletterSendOutcomeAllSent: 'Newsletter remise à {count} membres.',
       newsletterSendOutcomePartial: '{sent} envois aboutis, {failed} en échec.',
       newsletterSendOutcomeAllFailed: "Aucun envoi n'a abouti.",
       newsletterSendFailedListHint: 'Les adresses concernées sont listées ci-dessous.',
@@ -1005,7 +993,7 @@ export const translations: Record<Language, Translations> = {
       newsletterSendIrreversible:
         'Un envoi ne peut pas être annulé : les messages partent immédiatement.',
       newslettersRetry: 'Réessayer',
-      newslettersListLabel: 'Liste des infolettres',
+      newslettersListLabel: 'Liste des newsletters',
       newslettersPublishedOn: 'Publiée le {date}',
       navInterests: "Mes centres d'intérêt",
       interestsEyebrow: 'Vos passions',
@@ -1407,11 +1395,6 @@ export const translations: Record<Language, Translations> = {
       referralCardText: 'Access to Pavillon 46 is by invitation. Refer someone — when they sign their contract, you each get a month free.',
       referralCardButton: 'Refer now',
       openingTitle: `Opening ${OPENING_YEAR}`,
-      membershipEyebrow: 'Your membership',
-      membershipStartLabel: 'Your membership starts',
-      membershipStartUndetermined: 'To be confirmed',
-      membershipStartUndeterminedNote: 'We will confirm the date with you very soon.',
-      membershipStartNote: 'We look forward to welcoming you.',
       openingText: `Pavillon 46 will open in ${OPENING_YEAR} in La Croix-sur-Lutry. Members enjoy priority access.`,
       referralTitle: 'Refer a Founding Member',
       referralSubtitle: 'Recommend someone you trust: our team will get in touch with them.',
@@ -1441,7 +1424,6 @@ export const translations: Record<Language, Translations> = {
       referSuccessBody: 'You have successfully referred {name}. We will contact them shortly.',
       rewardTitle: 'A month on us — for both of you',
       rewardText: 'When the person you refer signs their membership contract, you and your guest each receive one month free.',
-      rewardShort: 'When they sign their contract, you each get one month free.',
       rewardEyebrow: 'Referral reward',
       rewardYou: 'You',
       rewardGuest: 'Your guest',

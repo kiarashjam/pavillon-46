@@ -93,7 +93,7 @@ public class NewslettersController : ControllerBase
         {
             headingFr = "Vous êtes désabonné";
             headingEn = "You are unsubscribed";
-            bodyFr = "Vous ne recevrez plus nos infolettres. Vous pouvez vous réabonner à tout moment depuis votre espace membre.";
+            bodyFr = "Vous ne recevrez plus nos newsletters. Vous pouvez vous réabonner à tout moment depuis votre espace membre.";
             bodyEn = "You will no longer receive our newsletters. You can resubscribe at any time from your Members Portal.";
         }
         else
