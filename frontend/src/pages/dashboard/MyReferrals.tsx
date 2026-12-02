@@ -15,6 +15,10 @@ export default function MyReferrals() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    document.title = t.pageTitle.replace('{page}', t.navReferrals)
+  }, [t.pageTitle, t.navReferrals])
+
+  useEffect(() => {
     let active = true
     if (!token) return
     setLoading(true)

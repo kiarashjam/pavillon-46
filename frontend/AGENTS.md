@@ -29,7 +29,7 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
 | `src/lib/press.ts` | The press coverage: the one list behind the Press page ("Ils parlent de nous" / "As featured in") and the footers' "Vu dans / As featured in" line. An entry may have no article online (then no link is shown) and an optional logo in `public/press/` (`frontend/README.md`, Press logos); without one, `components/PressWordmark.tsx` sets the name in Jost. |
 | `src/lib/booking.ts` | Pure date, calendar-grid and `.ics` helpers for meetings (Zurich `YYYY-MM-DD` strings, no time-zone drift). |
 | `src/lib/errorReporter.ts` | Reports uncaught errors and unhandled rejections to `POST /api/client-errors`; installed in `main.tsx`. |
-| `src/lib/scroll.ts` | `scrollPageToTop()`. Most pages scroll inside `<body>`, not the document — see Gotchas. |
+| `src/lib/scroll.ts` | `scrollPageToTop()`, `scrollToElement()`, `useReveal()`, `prefersReducedMotion()`. Most pages scroll inside `<body>`, not the document — see Gotchas. |
 | `src/lib/constants.ts` | App name, default language (`fr`), image paths, shared animation variants. |
 | `public/` | Fonts, images, favicons. |
 
@@ -156,9 +156,16 @@ Existing patterns to follow:
   `aria-live` region.
 - Interactive elements are real `<button>`s and `<Link>`s. Don't make a `<div>`
   or a table row clickable — backdrop scrims that close a modal or menu are
-  the only exception.
-- Standalone pages set `document.title` in an effect. Pages inside
-  `DashboardLayout` and `AdminLayout` don't yet; give new ones a title.
+  the only exception. (The admin tables' rows are clickable all the same,
+  from before this rule. Their key handler must begin with
+  `if (e.target !== e.currentTarget) return`: without it, Enter or Space on a
+  button or a list inside the row did the row's action instead.)
+- **Every page sets `document.title` in an effect**, pages inside
+  `DashboardLayout` and `AdminLayout` included. Nothing sets it for them, so a
+  page without one keeps the title of the page before it. Member portal:
+  `t.pageTitle` (`dashboard` section) with the page's menu label, or what is
+  being read (an opened newsletter). Admin console:
+  `'Name · Admin · Pavillon 46'`.
 - Give every field a visible label — `AdminField` does this in the console.
 
 ## Gotchas
@@ -168,10 +175,17 @@ Existing patterns to follow:
   does nothing there and `window.scrollY` is always `0`. (The waitlist, from
   768px, and the booking page opt out in their own stylesheets.) To go back
   to the top, call `scrollPageToTop()` from `src/lib/scroll.ts`; to bring
-  something into view, use `element.scrollIntoView()`. Both work whichever
-  element scrolls. Give the element a `scroll-margin-top` if a sticky bar
-  would cover it. `DashboardLayout` puts the page back at its top when the
-  member moves to another page; no other layout does.
+  something into view, `scrollToElement()` from the same file
+  (`element.scrollIntoView()`, smooth unless the visitor asked for reduced
+  motion). Both work whichever element scrolls. Give the element a
+  `scroll-margin-top` if a sticky bar would cover it. `DashboardLayout` and
+  `AdminLayout` put the page back at its top when the person moves to another
+  page.
+- **Feedback that opens away from what was pressed must be brought to the
+  person.** The admin console shows new credentials in a card above the list,
+  while "Reset pw" is pressed wherever the admin is in it: `useReveal(value)`
+  (`src/lib/scroll.ts`) returns a ref that scrolls its element into view and
+  focuses it each time `value` is set. The element needs `tabIndex={-1}`.
 - **`public/staticwebapp.config.json` is overwritten at deploy.** The workflow
   `.github/workflows/azure-static-web-app.yml` writes the real file (including
   the `/api/*` forwarding and the security headers) from a heredoc. Change

@@ -64,8 +64,8 @@ export default function Interests() {
   const [reloadNonce, setReloadNonce] = useState(0)
 
   useEffect(() => {
-    document.title = t.interestsPageTitle
-  }, [t.interestsPageTitle])
+    document.title = t.pageTitle.replace('{page}', t.navInterests)
+  }, [t.pageTitle, t.navInterests])
 
   // Interest names are CadenceE's and do not change with the language, so the
   // catalogue is read once (and again on retry), not on every FR/EN switch.

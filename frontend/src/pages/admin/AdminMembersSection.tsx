@@ -15,6 +15,7 @@ import {
 import type { AdminCtx } from '../../components/admin/AdminLayout'
 import AdminModal from '../../components/admin/AdminModal'
 import { AdminEmpty, AdminSkeletonRows } from '../../components/admin/adminUi'
+import { useReveal } from '../../lib/scroll'
 
 /** The membership start as the console shows it: a date, "To be confirmed", or nothing recorded. */
 function startLabel(m: MemberDto): string {
@@ -44,6 +45,11 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
   const [form, setForm] = useState<CreateMemberBody>(emptyForm)
   const [busy, setBusy] = useState(false)
   const [created, setCreated] = useState<CreateMemberResponse | null>(null)
+  // The credentials open above the list, and "Reset pw" is pressed wherever
+  // the admin is in it: each time they appear they are brought into view and
+  // focused. (A window.scrollTo() used to stand here; it does nothing on
+  // this page — see lib/scroll.ts.)
+  const credsRef = useReveal<HTMLDivElement>(created)
   const [sendState, setSendState] = useState<string | null>(null)
   const [selected, setSelected] = useState<MemberDto | null>(null)
   const [editing, setEditing] = useState<MemberDto | null>(null)
@@ -84,7 +90,7 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
     setError(null); setSendState(null)
     try {
       const res = await adminResetPassword(token, m.id, false)
-      setCreated(res); window.scrollTo({ top: 0, behavior: 'smooth' })
+      setCreated(res)
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to reset password') }
   }
 
@@ -159,8 +165,8 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
       {error && <p className="adash-error">{error}</p>}
 
       {created && (
-        <div className="adash-creds">
-          <h3>Credentials generated — copy now (shown once)</h3>
+        <div className="adash-creds" ref={credsRef} tabIndex={-1} role="group" aria-labelledby="adm-member-creds">
+          <h3 id="adm-member-creds">Credentials generated — copy now (shown once)</h3>
           <div className="adash-cred-row">
             <div><span>Email</span><strong>{created.member.email}</strong></div>
             <button className="adash-btn adash-btn-ghost adash-btn-sm" onClick={() => copy(created.member.email)}>Copy</button>
@@ -197,7 +203,13 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
                     tabIndex={0}
                     aria-label={`View ${[m.firstName, m.lastName].filter(Boolean).join(' ')}`}
                     onClick={() => setSelected(m)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(m) } }}
+                    onKeyDown={(e) => {
+                      // Only keys pressed on the row itself. One pressed on "Reset pw"
+                      // is the button's: taken here, Enter opened the member instead
+                      // and the button could not be used from the keyboard at all.
+                      if (e.target !== e.currentTarget) return
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(m) }
+                    }}
                   >
                     <td>
                       <div className="adash-person">

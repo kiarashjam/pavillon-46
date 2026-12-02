@@ -23,8 +23,8 @@ export default function SetPassword() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    document.title = t.setPwTitle
-  }, [t.setPwTitle])
+    document.title = t.pageTitle.replace('{page}', t.setPwTitle)
+  }, [t.pageTitle, t.setPwTitle])
 
   if (!loading && !token) return <Navigate to="/login" replace />
   // A member who has already set their password shouldn't see this screen.
