@@ -16,9 +16,10 @@ public interface ICadenceOnboardingService
     Task<(int Status, object Body)> HandleOnboardingAsync(string eventId, CadenceOnboardingPayload payload, CancellationToken ct = default);
 
     /// <summary>
-    /// A <c>member.referrer</c> event: CadenceE recorded who referred a member it handed over
-    /// already. The referral is credited as it is from a handoff; someone not a member here yet
-    /// is answered without error, since their handoff will carry it.
+    /// A <c>member.referrer</c> event: CadenceE recorded who referred someone. For a member it
+    /// handed over already, the referral is credited as it is from a handoff. For someone not a
+    /// member here yet, it is recorded as the named member's pending referral, so a referral the
+    /// team took down by text or phone shows in that member's portal before the person signs.
     /// </summary>
     Task<object> HandleReferrerAsync(CadenceReferrerPayload payload, CancellationToken ct = default);
 }
@@ -323,10 +324,19 @@ public sealed class CadenceOnboardingService : ICadenceOnboardingService
     {
         var email = payload.Contact?.Email?.Trim() ?? "";
         var member = email.Length == 0 ? null : await _members.GetByEmailAsync(email, ct);
-        if (member is null || _referrals is null)
+        if (_referrals is null) return new { ok = true, credited = false };
+        if (member is null)
         {
-            // Not a member here (yet): their handoff will carry the referrer.
-            return new { ok = true, credited = false };
+            // Not a member here yet: the referrer's pending referral, so it shows in their portal
+            // now. Their handoff, when they sign, carries the referrer and credits it.
+            var recorded = false;
+            if (LooksLikeEmail(email) && email.Length <= 254 && payload.Contact is { } contact)
+            {
+                var (first, last) = Names(contact, email);
+                recorded = await _referrals.RecordFromCrmAsync(payload.Referrer, first, last, email, Clip(contact.Phone, 64), ct);
+            }
+            _logger.LogInformation("cadence.referrer.pending recorded={Recorded}", recorded);
+            return new { ok = true, credited = false, recorded };
         }
         var credited = await _referrals.CreditJoinAsync(member, payload.Referrer, ct);
         _logger.LogInformation("cadence.referrer memberId={MemberId} credited={Credited}", member.Id, credited);

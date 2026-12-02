@@ -46,7 +46,8 @@ public class CadenceReferrer
     public string? ReferralCode { get; set; }
 }
 
-// A "member.referrer" event: the CRM recorded who referred someone it handed over already.
+// A "member.referrer" event: the CRM recorded who referred someone — a member it handed over
+// already, or a person who has not signed yet.
 public class CadenceReferrerPayload
 {
     public int Version { get; set; }

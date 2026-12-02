@@ -60,6 +60,16 @@ public interface IReferralLedger
     /// found already credited.
     /// </summary>
     Task<bool> CreditJoinAsync(Member member, CadenceReferrer? referrer, CancellationToken ct = default);
+
+    /// <summary>
+    /// The club's team recorded in CadenceE who referred someone who has not joined yet — a
+    /// referral a member passed on by text or by phone rather than through the portal. It is
+    /// recorded as that member's pending referral, like one from the public form, so the member
+    /// sees it before the person signs; <see cref="CreditJoinAsync"/> credits it when they do.
+    /// Returns whether the CRM named a member of this site and the person has an email to keep
+    /// the referral under.
+    /// </summary>
+    Task<bool> RecordFromCrmAsync(CadenceReferrer? referrer, string firstName, string lastName, string email, string phone, CancellationToken ct = default);
 }
 
 public sealed class ReferralLedger : IReferralLedger
@@ -256,6 +266,19 @@ public sealed class ReferralLedger : IReferralLedger
         {
             Gate.Release();
         }
+    }
+
+    public async Task<bool> RecordFromCrmAsync(CadenceReferrer? referrer, string firstName, string lastName, string email, string phone, CancellationToken ct = default)
+    {
+        // The ledger keys a referral on the person's email: without one there is nothing to
+        // match when they sign, so nothing is recorded.
+        if (string.IsNullOrWhiteSpace(email)) return false;
+        var by = await ResolveAsync(referrer, ct);
+        if (by is null) return false;
+        // No email to the person and nothing back to the CRM: the team took this referral down
+        // themselves and is already in touch. The CRM does not send their language here.
+        await RecordPendingAsync(by, firstName, lastName, email, phone, "fr", ct);
+        return true;
     }
 
     /// <summary>

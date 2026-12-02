@@ -103,10 +103,14 @@ Events:
   startUndetermined }, language: "fr" | "en", welcomeMessage, email { subject, html } | null,
   callback { url, token }, from { name, email, replyTo } | null, referrer { name, email, referralCode } |
   null, … }`. `referrer` is who referred the new member, as the CRM records it ("Referred by").
-- `member.referrer` — `payload` is `{ version: 1, onboardingId, contact { name, email }, referrer {
-  name, email, referralCode } }`: the CRM recorded who referred someone it handed over already. Their referral is
-  credited as on a handoff (below); someone not a member here yet answers `200 { ok: true,
-  credited: false }`, since their handoff will carry it.
+- `member.referrer` — `payload` is `{ version: 1, onboardingId, contact { name, email, phone? },
+  referrer { name, email, referralCode } }`: the CRM recorded who referred someone. For someone it
+  handed over already, their referral is credited as on a handoff (below) and the answer is
+  `200 { ok: true, credited }`. For someone **not a member here yet** — a referral a member passed
+  on to the team by text or phone — it is recorded as the named member's pending referral, so it
+  shows in their portal straight away: `200 { ok: true, credited: false, recorded }`, where
+  `recorded` is false when the CRM names nobody who is a member here or the contact has no email.
+  CadenceE should send it whenever "Referred by" is set or changed, signed or not.
 - Anything else answers `200 { ok: true, ignored: true }`, so the CRM does not retry it.
 
 **Referrals.** A handoff or a `member.referrer` event credits the referral of the member the CRM
@@ -171,6 +175,13 @@ team will be in touch. Informative only: no button, no link (`EmailService.Rende
 copy in `EmailTranslations.ReferralNotice`, placeholder wording until the club sends its own). It is
 sent in the background, so the answer takes as long either way, and a failure is logged by the
 applicant's id and fails nothing. Without SendGrid it is skipped (`referral.notice_skipped`).
+
+**Referrals taken down by the team.** When "Referred by" is set in CadenceE on someone who has not
+signed yet, the `member.referrer` event records it as that member's pending referral, like one from
+the public form: once per person and member, no email to the person (the team is already in touch)
+and nothing sent back to CadenceE. The person's own waitlist row, if they have one, becomes it. If
+the team later names someone else, both stay pending until the person signs; the handoff then
+credits the one it names and closes the other as "Not retained".
 
 **The club's team decides who is credited**, in CadenceE ("Referred by" on the lead, then the
 conversion). When the CRM welcomes someone (`deal.onboarding`) or names their referrer later
