@@ -113,9 +113,9 @@ const REQUIRED_FIELDS = [
  */
 const COPY = {
   fr: {
-    loadingBody: "Chargement de l'infolettre…",
-    notFoundTitle: 'Infolettre introuvable',
-    loadFailed: 'Impossible de charger cette infolettre.',
+    loadingBody: "Chargement de la newsletter…",
+    notFoundTitle: 'Newsletter introuvable',
+    loadFailed: 'Impossible de charger cette newsletter.',
     saveFailed: 'Enregistrement impossible.',
     publishFailed: 'Action impossible.',
     sentOn: 'Envoyée le {date}',
@@ -125,7 +125,7 @@ const COPY = {
     previewEmpty: "Rien à prévisualiser pour l'instant.",
     coverAlt: 'Aperçu de la couverture',
     coverHint:
-      "L'aperçu ci-dessous utilise cette URL. Sans couverture, l'infolettre s'ouvre directement sur le titre.",
+      "L'aperçu ci-dessous utilise cette URL. Sans couverture, la newsletter s'ouvre directement sur le titre.",
     tagPlaceholder: "hiver, silence avant l'aube…",
     keywordPlaceholder: 'lake geneva, misty morning',
     coverUrlPlaceholder: 'https://images.unsplash.com/photo-…',

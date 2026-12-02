@@ -24,14 +24,14 @@ type StatusFilter = 'all' | NewsletterDto['status']
  */
 const LOCAL = {
   fr: {
-    heading: 'Infolettres',
+    heading: 'Newsletters',
     lede: 'Textes courts pour vos membres.',
-    searchLabel: 'Rechercher une infolettre',
+    searchLabel: 'Rechercher une newsletter',
     searchPlaceholder: 'Rechercher un titre ou une rubrique…',
     filterLabel: 'Filtrer par statut',
-    create: 'Nouvelle infolettre',
+    create: 'Nouvelle newsletter',
     dateColHint:
-      "Date de publication ; tant que l'infolettre n'est pas publiée, date de création.",
+      "Date de publication ; tant que la newsletter n'est pas publiée, date de création.",
     datePublishedShort: 'Publiée le',
     dateCreatedShort: 'Créée le',
     lastSentNever: 'jamais envoyée',
@@ -39,10 +39,10 @@ const LOCAL = {
     lastSentTitle: 'Dernier envoi réel aux membres',
     statusUnknown: 'Statut inconnu',
     statusUnknownTitle: 'Statut non reconnu :',
-    loadErrorTitle: 'Impossible de charger les infolettres',
+    loadErrorTitle: 'Impossible de charger les newsletters',
     loadErrorBody: 'Une erreur est survenue. Vérifiez votre connexion.',
-    loadFailed: 'Échec du chargement des infolettres.',
-    noMatchTitle: 'Aucune infolettre ne correspond',
+    loadFailed: 'Échec du chargement des newsletters.',
+    noMatchTitle: 'Aucune newsletter ne correspond',
     noMatchBody: 'Essayez un autre titre, une autre rubrique ou un autre statut.',
     clearFilters: 'Réinitialiser les filtres',
     kpiHint: 'Filtrer la liste sur ce statut',
