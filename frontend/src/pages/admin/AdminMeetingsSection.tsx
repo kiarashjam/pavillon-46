@@ -613,7 +613,10 @@ function MeetingBookingsPanel({
             <button type="button" className="adash-btn adash-btn-danger" onClick={() => void cancel()} disabled={busy}>
               {busy ? 'Cancelling…' : 'Cancel the meeting'}
             </button>
-            <button type="button" className="adash-btn adash-btn-ghost" onClick={closeConfirm} disabled={busy}>
+            {/* The window opens with focus here, not on the button before it:
+                Enter pressed twice on a booking's "Cancel" cancelled the
+                meeting and emailed the guest. */}
+            <button type="button" className="adash-btn adash-btn-ghost" onClick={closeConfirm} disabled={busy} data-autofocus>
               Keep it
             </button>
           </div>

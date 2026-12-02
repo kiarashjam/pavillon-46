@@ -43,7 +43,13 @@ export default function AdminModal({
           ).filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null)
         : []
 
-    focusables()[0]?.focus()
+    // Focus moves in: to the control the window marks with data-autofocus,
+    // else to its first one, which is the × in most windows. A window that
+    // confirms something that cannot be undone, and has no ×, marks its safe
+    // button: left on the first control, the one that goes through with it,
+    // Enter pressed twice on what opens the window confirmed it.
+    const atOpen = focusables()
+    ;(atOpen.find((el) => el.hasAttribute('data-autofocus')) ?? atOpen[0])?.focus()
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

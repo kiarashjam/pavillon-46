@@ -197,6 +197,11 @@ Existing patterns to follow:
   must not depend on a prop. It used to depend on `onClose`, a new function
   on every render, and ran again at each key typed in the window, which moved
   focus out of the field.
+- **A window opens with focus on its first control**, the × in most. One that
+  confirms something that cannot be undone, and whose first control would be
+  the button that does it, marks its safe button with `data-autofocus`, as
+  Meetings' "Cancel this meeting?" does. Without it, Enter pressed twice on a
+  booking's "Cancel" cancelled the meeting and emailed the guest.
 - **`public/staticwebapp.config.json` is overwritten at deploy.** The workflow
   `.github/workflows/azure-static-web-app.yml` writes the real file (including
   the `/api/*` forwarding and the security headers) from a heredoc. Change
