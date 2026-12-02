@@ -14,7 +14,7 @@ import {
 } from '../../lib/api'
 import type { AdminCtx } from '../../components/admin/AdminLayout'
 import AdminModal from '../../components/admin/AdminModal'
-import { AdminEmpty, AdminSkeletonRows } from '../../components/admin/adminUi'
+import { AdminEmpty, AdminError, AdminSkeletonRows } from '../../components/admin/adminUi'
 import { useReveal } from '../../lib/scroll'
 
 /** The membership start as the console shows it: a date, "To be confirmed", or nothing recorded. */
@@ -55,6 +55,16 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
   const [editing, setEditing] = useState<MemberDto | null>(null)
   const [editForm, setEditForm] = useState<UpdateMemberBody>({})
   const [editBusy, setEditBusy] = useState(false)
+
+  // What goes wrong in a window is said in that window, and on the page only
+  // when none is open. It was always written on the page, behind the window:
+  // a failed "Add member" showed nothing at all.
+  const inWindow = modal || !!selected || !!editing
+  // Closing a window puts its error away with it, so that it does not turn up
+  // on the page afterwards.
+  const closeWindow = () => { setError(null); setModal(false); setSelected(null); setEditing(null) }
+  // Opening one starts clean: an older error on the page does not follow in.
+  const openDetail = (m: MemberDto) => { setError(null); setSelected(m) }
 
   const load = () => {
     setLoading(true)
@@ -162,7 +172,7 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
         <button className="adash-btn adash-btn-primary" onClick={() => { setError(null); setForm(emptyForm); setModal(true) }}>Add member</button>
       </div>
 
-      {error && <p className="adash-error">{error}</p>}
+      <AdminError message={inWindow ? null : error} />
 
       {created && (
         <div className="adash-creds" ref={credsRef} tabIndex={-1} role="group" aria-labelledby="adm-member-creds">
@@ -202,13 +212,13 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
                     role="button"
                     tabIndex={0}
                     aria-label={`View ${[m.firstName, m.lastName].filter(Boolean).join(' ')}`}
-                    onClick={() => setSelected(m)}
+                    onClick={() => openDetail(m)}
                     onKeyDown={(e) => {
                       // Only keys pressed on the row itself. One pressed on "Reset pw"
                       // is the button's: taken here, Enter opened the member instead
                       // and the button could not be used from the keyboard at all.
                       if (e.target !== e.currentTarget) return
-                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(m) }
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(m) }
                     }}
                   >
                     <td>
@@ -249,13 +259,13 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
       </div>
 
       {selected && (
-        <AdminModal titleId="adm-member-detail" onClose={() => setSelected(null)}>
+        <AdminModal titleId="adm-member-detail" onClose={closeWindow}>
           <div className="adash-modal-head">
             <div>
               <h2 id="adm-member-detail">{[selected.title, selected.firstName, selected.lastName].filter(Boolean).join(' ')}</h2>
               <p>{selected.email} · member since {new Date(selected.createdAt).toLocaleDateString('en-GB')}</p>
             </div>
-            <button type="button" className="adash-modal-close" onClick={() => setSelected(null)} aria-label="Close">×</button>
+            <button type="button" className="adash-modal-close" onClick={closeWindow} aria-label="Close">×</button>
           </div>
           <div className="adash-dl">
             <div className="full"><div className="adash-dt">Email</div><div className="adash-dd">{selected.email}</div></div>
@@ -273,21 +283,22 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
             <div className="full"><div className="adash-dt">Last login</div><div className="adash-dd muted">{selected.lastLoginAt ? new Date(selected.lastLoginAt).toLocaleString() : 'Never'}</div></div>
             <div className="full"><div className="adash-dt">Password</div><div className="adash-dd muted">{selected.mustChangePassword ? 'Temporary — reset pending' : 'Set by member'}</div></div>
           </div>
+          <AdminError message={error} />
           <div className="adash-detail-foot">
             <button type="button" className="adash-btn adash-btn-primary adash-btn-sm" onClick={() => openEdit(selected)}>Edit</button>
-            <button type="button" className="adash-btn adash-btn-ghost adash-btn-sm" onClick={() => { const m = selected; setSelected(null); void handleReset(m) }}>Reset password</button>
+            <button type="button" className="adash-btn adash-btn-ghost adash-btn-sm" onClick={() => { const m = selected; closeWindow(); void handleReset(m) }}>Reset password</button>
             <button type="button" className="adash-btn adash-btn-danger adash-btn-sm" onClick={() => handleDelete(selected)}>Delete</button>
-            <button type="button" className="adash-btn adash-btn-ghost adash-btn-sm" style={{ marginLeft: 'auto' }} onClick={() => setSelected(null)}>Close</button>
+            <button type="button" className="adash-btn adash-btn-ghost adash-btn-sm" style={{ marginLeft: 'auto' }} onClick={closeWindow}>Close</button>
           </div>
         </AdminModal>
       )}
 
       {modal && (
-        <AdminModal titleId="adm-create-member" onClose={() => setModal(false)}>
+        <AdminModal titleId="adm-create-member" onClose={closeWindow}>
           <form onSubmit={handleCreate} style={{ display: 'contents' }}>
             <div className="adash-modal-head">
               <div><h2 id="adm-create-member">Add a member</h2><p>Generates a temporary password + referral code.</p></div>
-              <button type="button" className="adash-modal-close" onClick={() => setModal(false)} aria-label="Close">×</button>
+              <button type="button" className="adash-modal-close" onClick={closeWindow} aria-label="Close">×</button>
             </div>
             <div className="adash-form-grid">
               <div className="adash-field">
@@ -313,8 +324,9 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
               <input type="checkbox" checked={form.sendEmail} onChange={(e) => setForm((f) => ({ ...f, sendEmail: e.target.checked }))} />
               <span>Email the credentials to the member immediately</span>
             </label>
+            <AdminError message={error} />
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <button type="button" className="adash-btn adash-btn-ghost" onClick={() => setModal(false)}>Cancel</button>
+              <button type="button" className="adash-btn adash-btn-ghost" onClick={closeWindow}>Cancel</button>
               <button type="submit" className="adash-btn adash-btn-primary" disabled={busy}>{busy ? 'Creating…' : 'Create member'}</button>
             </div>
           </form>
@@ -322,11 +334,11 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
       )}
 
       {editing && (
-        <AdminModal titleId="adm-edit-member" onClose={() => setEditing(null)}>
+        <AdminModal titleId="adm-edit-member" onClose={closeWindow}>
           <form onSubmit={handleEditSubmit} style={{ display: 'contents' }}>
             <div className="adash-modal-head">
               <div><h2 id="adm-edit-member">Edit member</h2><p>{editing.email}</p></div>
-              <button type="button" className="adash-modal-close" onClick={() => setEditing(null)} aria-label="Close">×</button>
+              <button type="button" className="adash-modal-close" onClick={closeWindow} aria-label="Close">×</button>
             </div>
             <div className="adash-form-grid">
               <div className="adash-field">
@@ -377,10 +389,11 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
               </label>
               </div>
             </div>
+            <AdminError message={error} />
             <div style={{ display: 'flex', gap: 10, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
               <button type="button" className="adash-btn adash-btn-danger" onClick={() => handleDelete(editing)}>Delete member</button>
               <div style={{ display: 'flex', gap: 10, marginLeft: 'auto' }}>
-                <button type="button" className="adash-btn adash-btn-ghost" onClick={() => setEditing(null)}>Cancel</button>
+                <button type="button" className="adash-btn adash-btn-ghost" onClick={closeWindow}>Cancel</button>
                 <button type="submit" className="adash-btn adash-btn-primary" disabled={editBusy}>{editBusy ? 'Saving…' : 'Save changes'}</button>
               </div>
             </div>

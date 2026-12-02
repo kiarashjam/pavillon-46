@@ -32,7 +32,7 @@ import {
 } from '../../lib/booking'
 import type { AdminCtx } from '../../components/admin/AdminLayout'
 import AdminModal from '../../components/admin/AdminModal'
-import { AdminEmpty, AdminSkeletonRows } from '../../components/admin/adminUi'
+import { AdminEmpty, AdminError, AdminSkeletonRows } from '../../components/admin/adminUi'
 
 type Tab = 'calendar' | 'bookings' | 'rules'
 type BookingFilter = 'upcoming' | 'past' | 'cancelled' | 'all'
@@ -295,7 +295,9 @@ function MeetingCalendarPanel({
         <span className="adash-mtg-legend-note">● set by hand, otherwise the weekday’s rule</span>
       </p>
 
-      {error && <p className="adash-error" role="alert">{error}</p>}
+      {/* Brought into view when it appears: on a phone the month is a long
+          list, and a day changed at its end is far below this line. */}
+      <AdminError message={error} />
       <p className="adash-mtg-live" aria-live="polite">{notice}</p>
 
       {loading && Object.keys(days).length === 0 ? (
@@ -447,6 +449,10 @@ function MeetingBookingsPanel({
     }
   }
 
+  // Closing the window puts its error away with it. Left behind, it would
+  // turn up on the page, which now goes to an error when one appears.
+  const closeConfirm = () => { setActionError(null); setConfirming(null) }
+
   const pendingCount = (bookings ?? []).filter((b) => b.crm.pending).length
 
   const fmtWhen = (b: MeetingBookingDto) => capitalise(formatLongDate(b.date, 'en', true))
@@ -475,7 +481,10 @@ function MeetingBookingsPanel({
 
       {notice && <p className="adash-mtg-ok" role="status">{notice}</p>}
       {error && <p className="adash-error" role="alert">{error}</p>}
-      {actionError && !confirming && <p className="adash-error" role="alert">{actionError}</p>}
+      {/* On the page only when the cancellation window is closed (it says its
+          own), and brought into view: "Send again" is pressed on a row that
+          may be far down the list. */}
+      <AdminError message={confirming ? null : actionError} />
       {pendingCount > 0 && (
         <p className="adash-mtg-warn" role="status">
           {pendingCount === 1 ? '1 booking is' : `${pendingCount} bookings are`} not yet in CadenceE.
@@ -588,7 +597,7 @@ function MeetingBookingsPanel({
       </div>
 
       {confirming && (
-        <AdminModal titleId={titleId} onClose={() => !busy && setConfirming(null)}>
+        <AdminModal titleId={titleId} onClose={() => !busy && closeConfirm()}>
           <div className="adash-modal-head">
             <div>
               <h2 id={titleId}>Cancel this meeting?</h2>
@@ -599,12 +608,15 @@ function MeetingBookingsPanel({
             The time becomes free again, {confirming.firstName || 'the person'} receives a short, polite email
             {confirming.crmLeadId ? ', and CadenceE is told so the lead shows it' : ''}. This cannot be undone.
           </p>
-          {actionError && <p className="adash-error" role="alert">{actionError}</p>}
+          <AdminError message={actionError} />
           <div className="adash-detail-foot">
             <button type="button" className="adash-btn adash-btn-danger" onClick={() => void cancel()} disabled={busy}>
               {busy ? 'Cancelling…' : 'Cancel the meeting'}
             </button>
-            <button type="button" className="adash-btn adash-btn-ghost" onClick={() => setConfirming(null)} disabled={busy}>
+            {/* The window opens with focus here, not on the button before it:
+                Enter pressed twice on a booking's "Cancel" cancelled the
+                meeting and emailed the guest. */}
+            <button type="button" className="adash-btn adash-btn-ghost" onClick={closeConfirm} disabled={busy} data-autofocus>
               Keep it
             </button>
           </div>
@@ -810,7 +822,9 @@ function MeetingRulesPanel({ token }: { token: string }) {
         </div>
       </section>
 
-      {saveError && <p className="adash-error" role="alert">{saveError}</p>}
+      {/* Brought into view: "Save rules" is pinned to the bottom of the
+          screen, and this line is at the end of a long form. */}
+      <AdminError message={saveError} />
       <div className="adash-detail-foot adash-sticky-foot">
         <button type="submit" className="adash-btn adash-btn-primary" disabled={!dirty || saving || !!badEmail || !!badDay}>
           {saving ? 'Saving…' : 'Save rules'}

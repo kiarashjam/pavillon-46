@@ -21,7 +21,7 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
 | `src/pages/` | Public pages: home, waitlist, thank-you, meeting booking, login, password flows, legal/privacy. |
 | `src/pages/dashboard/` | Member portal pages, rendered inside `components/dashboard/DashboardLayout`. |
 | `src/pages/admin/` | Admin console pages, rendered inside `components/admin/AdminLayout`. |
-| `src/components/admin/` | `adminUi.tsx` (form fields, password meter, empty and loading states), `AdminModal`, `AdminGate` (sign-in screens), `NewsletterSendConfirmModal`. Reuse these before writing new ones. |
+| `src/components/admin/` | `adminUi.tsx` (form fields, password meter, empty and loading states, `AdminError`), `AdminModal`, `AdminGate` (sign-in screens), `NewsletterSendConfirmModal`. Reuse these before writing new ones. |
 | `src/contexts/` | `LanguageContext`, `AuthContext` (members), `AdminAuthContext` (admins). |
 | `src/lib/api.ts` | **Every** call to the API, as typed functions. |
 | `src/lib/translations.ts` | All French and English copy, plus `OPENING_YEAR`. |
@@ -186,6 +186,22 @@ Existing patterns to follow:
   while "Reset pw" is pressed wherever the admin is in it: `useReveal(value)`
   (`src/lib/scroll.ts`) returns a ref that scrolls its element into view and
   focuses it each time `value` is set. The element needs `tabIndex={-1}`.
+- **Why an admin action failed is said with `<AdminError message={…} />`**
+  (`adminUi.tsx`), not a bare `<p className="adash-error">`: it brings itself
+  into view. An action taken in a window says it in that window, above its
+  buttons; the page's own line shows only while no window is open
+  (`message={inWindow ? null : error}`), and closing a window clears its
+  error. Written on the page behind the window, or above a list the admin was
+  far down, a failed "Add member" or "Save" showed nothing at all.
+- **`AdminModal` sets itself up once**, when it opens. Keep it so: its effect
+  must not depend on a prop. It used to depend on `onClose`, a new function
+  on every render, and ran again at each key typed in the window, which moved
+  focus out of the field.
+- **A window opens with focus on its first control**, the × in most. One that
+  confirms something that cannot be undone, and whose first control would be
+  the button that does it, marks its safe button with `data-autofocus`, as
+  Meetings' "Cancel this meeting?" does. Without it, Enter pressed twice on a
+  booking's "Cancel" cancelled the meeting and emailed the guest.
 - **`public/staticwebapp.config.json` is overwritten at deploy.** The workflow
   `.github/workflows/azure-static-web-app.yml` writes the real file (including
   the `/api/*` forwarding and the security headers) from a heredoc. Change

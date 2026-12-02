@@ -13,7 +13,7 @@ import {
 } from '../../lib/api'
 import type { AdminCtx } from '../../components/admin/AdminLayout'
 import AdminModal from '../../components/admin/AdminModal'
-import { AdminEmpty, AdminSkeletonRows } from '../../components/admin/adminUi'
+import { AdminEmpty, AdminError, AdminSkeletonRows } from '../../components/admin/adminUi'
 
 const STATUSES: ApplicantDto['status'][] = ['pending', 'reviewing', 'accepted', 'declined']
 
@@ -38,6 +38,12 @@ export default function AdminReferralsSection({ embedded = false }: { embedded?:
   const [editing, setEditing] = useState(false)
   const [editBusy, setEditBusy] = useState(false)
   const [editForm, setEditForm] = useState<CreateApplicantBody>(emptyForm)
+
+  // What goes wrong in a window is said in that window, and on the page only
+  // when none is open: it was written on the page, behind the window.
+  const inWindow = creating || (!!selected && editing)
+  // Closing a window puts its error away with it.
+  const closeWindow = () => { setError(null); setCreating(false); setEditing(false); setSelected(null) }
 
   const load = () => {
     setLoading(true)
@@ -89,6 +95,8 @@ export default function AdminReferralsSection({ embedded = false }: { embedded?:
   }
 
   const openEdit = (a: ApplicantDto) => {
+    // Starts clean: an older error on the page does not follow into the window.
+    setError(null)
     setSelected(a)
     setEditForm({
       firstName: a.firstName, lastName: a.lastName, email: a.email, phone: a.phone,
@@ -155,7 +163,7 @@ export default function AdminReferralsSection({ embedded = false }: { embedded?:
         <button className="adash-btn adash-btn-primary" onClick={() => { setError(null); setForm(emptyForm); setCreating(true) }}>Add submitter</button>
       </div>
 
-      {error && <p className="adash-error">{error}</p>}
+      <AdminError message={inWindow ? null : error} />
 
       <div className="adash-kpi-grid">
         {kpis.map((k) => (
@@ -223,15 +231,16 @@ export default function AdminReferralsSection({ embedded = false }: { embedded?:
       </div>
 
       {creating && (
-        <AdminModal titleId="adm-create-applicant" onClose={() => setCreating(false)}>
+        <AdminModal titleId="adm-create-applicant" onClose={closeWindow}>
           <form onSubmit={handleCreate} style={{ display: 'contents' }}>
             <div className="adash-modal-head">
               <div><h2 id="adm-create-applicant">Add a submitter</h2><p>Record someone at the door. Optionally credit a member.</p></div>
-              <button type="button" className="adash-modal-close" onClick={() => setCreating(false)} aria-label="Close">×</button>
+              <button type="button" className="adash-modal-close" onClick={closeWindow} aria-label="Close">×</button>
             </div>
             <ApplicantFields form={form} set={set} members={members} />
+            <AdminError message={error} />
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <button type="button" className="adash-btn adash-btn-ghost" onClick={() => setCreating(false)}>Cancel</button>
+              <button type="button" className="adash-btn adash-btn-ghost" onClick={closeWindow}>Cancel</button>
               <button type="submit" className="adash-btn adash-btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Add submitter'}</button>
             </div>
           </form>
@@ -239,24 +248,25 @@ export default function AdminReferralsSection({ embedded = false }: { embedded?:
       )}
 
       {selected && editing && (
-        <AdminModal titleId="adm-edit-applicant" onClose={() => { setEditing(false); setSelected(null) }}>
+        <AdminModal titleId="adm-edit-applicant" onClose={closeWindow}>
           <form onSubmit={handleEdit} style={{ display: 'contents' }}>
             <div className="adash-modal-head">
               <div>
                 <h2 id="adm-edit-applicant">Edit submitter</h2>
                 <p>{selected.applicationCode} · {selected.bonusAwarded ? 'bonus already awarded' : 'bonus not yet awarded'}</p>
               </div>
-              <button type="button" className="adash-modal-close" onClick={() => { setEditing(false); setSelected(null) }} aria-label="Close">×</button>
+              <button type="button" className="adash-modal-close" onClick={closeWindow} aria-label="Close">×</button>
             </div>
             <ApplicantFields
               form={editForm}
               set={(k) => (e) => setEditForm((f) => ({ ...f, [k]: e.target.value }))}
               members={members}
             />
+            <AdminError message={error} />
             <div style={{ display: 'flex', gap: 10, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
               <button type="button" className="adash-btn adash-btn-danger" onClick={() => handleDelete(selected)}>Remove</button>
               <div style={{ display: 'flex', gap: 10, marginLeft: 'auto' }}>
-                <button type="button" className="adash-btn adash-btn-ghost" onClick={() => { setEditing(false); setSelected(null) }}>Cancel</button>
+                <button type="button" className="adash-btn adash-btn-ghost" onClick={closeWindow}>Cancel</button>
                 <button type="submit" className="adash-btn adash-btn-primary" disabled={editBusy}>{editBusy ? 'Saving…' : 'Save changes'}</button>
               </div>
             </div>

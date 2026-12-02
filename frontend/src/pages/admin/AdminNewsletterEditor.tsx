@@ -25,6 +25,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { useTranslations } from '../../lib/translations'
 import type { AdminCtx } from '../../components/admin/AdminLayout'
 import AdminModal from '../../components/admin/AdminModal'
+import { AdminError } from '../../components/admin/adminUi'
 import NewsletterSendConfirmModal from '../../components/admin/NewsletterSendConfirmModal'
 
 const MUTED = 'var(--ad-muted, #93a69c)'
@@ -756,9 +757,13 @@ export default function AdminNewsletterEditor() {
         </p>
       )}
 
-      {saveError && <p className="adash-error" role="alert">{saveError}</p>}
-      {deleteError && <p className="adash-error" role="alert">{deleteError}</p>}
-      {publishError && <p className="adash-error" role="alert">{publishError}</p>}
+      {/* Each is brought into view when it appears. Save, Publish and Delete
+          are pinned to the bottom of the screen, and these lines are at the
+          top of a long form: a save that failed while the admin was down in
+          the text showed nothing, and looked as if it had worked. */}
+      <AdminError message={saveError} />
+      <AdminError message={deleteError} />
+      <AdminError message={publishError} />
       {audienceError && <p className="adash-hint warn">{audienceError}</p>}
 
       {/* noValidate: the browser must not pre-empt the inline validation below
@@ -1188,7 +1193,7 @@ export default function AdminNewsletterEditor() {
               {t.newsletterAiOverwriteConfirm}
             </p>
           )}
-          {aiError && <p className="adash-error" role="alert">{aiError}</p>}
+          <AdminError message={aiError} />
           <div className="adash-detail-foot">
             <button
               type="button"

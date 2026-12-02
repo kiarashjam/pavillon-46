@@ -1,5 +1,28 @@
-import type { InputHTMLAttributes, ReactNode } from 'react'
+import { useEffect, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useReveal } from '../../lib/scroll'
 import { passwordStrength } from './adminHelpers'
+
+/**
+ * Why an action failed, said where the admin can read it. Render it inside
+ * the window the action was taken in, above its buttons, and on the page for
+ * actions taken from a list. It is brought into view when it appears: a
+ * failure used to be written at the top of the page, above a list the admin
+ * was far down or behind the window they were working in, and nothing seemed
+ * to happen. Announced as an alert.
+ *
+ * Focus is left where it is, so that pressing the same button again tries
+ * again — unless it has been lost: a button that disables itself while it
+ * works ("Saving…") drops focus to the page. Then the message takes it, and
+ * the next Tab goes on to the buttons below it.
+ */
+export function AdminError({ message }: { message: string | null | undefined }) {
+  const ref = useReveal<HTMLParagraphElement>(message, { focus: false })
+  useEffect(() => {
+    if (message && document.activeElement === document.body) ref.current?.focus({ preventScroll: true })
+  }, [message, ref])
+  if (!message) return null
+  return <p className="adash-error" role="alert" tabIndex={-1} ref={ref}>{message}</p>
+}
 
 export function AdminField({
   label,

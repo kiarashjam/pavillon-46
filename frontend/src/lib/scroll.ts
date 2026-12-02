@@ -47,13 +47,17 @@ export function scrollToElement(el: Element | null | undefined, block: 'start' |
  *  set, or replaced, the element is brought into view (the page does not move
  *  if it already shows) and given focus: it is seen, a screen reader
  *  announces it, and the next Tab lands inside it. The element needs
- *  `tabIndex={-1}`. */
-export function useReveal<T extends HTMLElement>(value: unknown): RefObject<T> {
+ *  `tabIndex={-1}`.
+ *
+ *  With `focus: false` it is only brought into view. That is for a message
+ *  that announces itself (`role="alert"`) and has nothing to tab to: focus
+ *  stays on the button just pressed, so pressing it again tries again. */
+export function useReveal<T extends HTMLElement>(value: unknown, { focus = true }: { focus?: boolean } = {}): RefObject<T> {
   const ref = useRef<T>(null)
   useEffect(() => {
     if (!value) return
     scrollToElement(ref.current, 'nearest')
-    ref.current?.focus({ preventScroll: true })
-  }, [value])
+    if (focus) ref.current?.focus({ preventScroll: true })
+  }, [value, focus])
   return ref
 }
