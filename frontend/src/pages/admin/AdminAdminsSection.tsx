@@ -13,7 +13,7 @@ import {
 } from '../../lib/api'
 import type { AdminCtx } from '../../components/admin/AdminLayout'
 import AdminModal from '../../components/admin/AdminModal'
-import { AdminEmpty, AdminSkeletonRows } from '../../components/admin/adminUi'
+import { AdminEmpty, AdminError, AdminSkeletonRows } from '../../components/admin/adminUi'
 import { adminInitials } from '../../components/admin/adminHelpers'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import { useReveal } from '../../lib/scroll'
@@ -38,6 +38,12 @@ export default function AdminAdminsSection({ embedded = false }: { embedded?: bo
   const [editing, setEditing] = useState<AdminDto | null>(null)
   const [editForm, setEditForm] = useState<UpdateAdminBody>({})
   const [editBusy, setEditBusy] = useState(false)
+
+  // What goes wrong in a window is said in that window, and on the page only
+  // when none is open: it was written on the page, behind the window.
+  const inWindow = modal || !!editing
+  // Closing a window puts its error away with it.
+  const closeWindow = () => { setError(null); setModal(false); setEditing(null) }
 
   const load = () => {
     setLoading(true)
@@ -128,7 +134,7 @@ export default function AdminAdminsSection({ embedded = false }: { embedded?: bo
         <button className="adash-btn adash-btn-primary" onClick={() => { setError(null); setForm(emptyForm); setModal(true) }}>Add admin</button>
       </div>
 
-      {error && <p className="adash-error">{error}</p>}
+      <AdminError message={inWindow ? null : error} />
 
       {created && (
         <div className="adash-creds" ref={credsRef} tabIndex={-1} role="group" aria-labelledby="adm-admin-creds">
@@ -204,11 +210,11 @@ export default function AdminAdminsSection({ embedded = false }: { embedded?: bo
       </div>
 
       {modal && (
-        <AdminModal titleId="adm-create-admin" onClose={() => setModal(false)}>
+        <AdminModal titleId="adm-create-admin" onClose={closeWindow}>
           <form onSubmit={handleCreate} style={{ display: 'contents' }}>
             <div className="adash-modal-head">
               <div><h2 id="adm-create-admin">Add an admin</h2><p>Opens a desk key. They set their own password on first sign-in.</p></div>
-              <button type="button" className="adash-modal-close" onClick={() => setModal(false)} aria-label="Close">×</button>
+              <button type="button" className="adash-modal-close" onClick={closeWindow} aria-label="Close">×</button>
             </div>
             <div className="adash-form-grid">
               <div className="adash-field">
@@ -225,8 +231,9 @@ export default function AdminAdminsSection({ embedded = false }: { embedded?: bo
               <input type="checkbox" checked={form.sendEmail} onChange={(e) => setForm((f) => ({ ...f, sendEmail: e.target.checked }))} />
               <span>Email the credentials immediately</span>
             </label>
+            <AdminError message={error} />
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <button type="button" className="adash-btn adash-btn-ghost" onClick={() => setModal(false)}>Cancel</button>
+              <button type="button" className="adash-btn adash-btn-ghost" onClick={closeWindow}>Cancel</button>
               <button type="submit" className="adash-btn adash-btn-primary" disabled={busy}>{busy ? 'Creating…' : 'Create admin'}</button>
             </div>
           </form>
@@ -234,11 +241,11 @@ export default function AdminAdminsSection({ embedded = false }: { embedded?: bo
       )}
 
       {editing && (
-        <AdminModal titleId="adm-edit-admin" onClose={() => setEditing(null)}>
+        <AdminModal titleId="adm-edit-admin" onClose={closeWindow}>
           <form onSubmit={handleEdit} style={{ display: 'contents' }}>
             <div className="adash-modal-head">
               <div><h2 id="adm-edit-admin">Edit admin</h2><p>{editing.email}{editing.id === me?.id ? ' · this is you' : ''}</p></div>
-              <button type="button" className="adash-modal-close" onClick={() => setEditing(null)} aria-label="Close">×</button>
+              <button type="button" className="adash-modal-close" onClick={closeWindow} aria-label="Close">×</button>
             </div>
             <div className="adash-form-grid">
               <div className="adash-field">
@@ -258,6 +265,7 @@ export default function AdminAdminsSection({ embedded = false }: { embedded?: bo
               <div className="adash-field full"><label>Email</label><input className="adash-input" type="email" value={editForm.email ?? ''} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} /></div>
             </div>
             {editing.id === me?.id && <p className="adash-hint">You cannot deactivate or delete your own account.</p>}
+            <AdminError message={error} />
             <div style={{ display: 'flex', gap: 10, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" className="adash-btn adash-btn-ghost" onClick={() => handleReset(editing)}>Reset password</button>
@@ -266,7 +274,7 @@ export default function AdminAdminsSection({ embedded = false }: { embedded?: bo
                 )}
               </div>
               <div style={{ display: 'flex', gap: 10, marginLeft: 'auto' }}>
-                <button type="button" className="adash-btn adash-btn-ghost" onClick={() => setEditing(null)}>Cancel</button>
+                <button type="button" className="adash-btn adash-btn-ghost" onClick={closeWindow}>Cancel</button>
                 <button type="submit" className="adash-btn adash-btn-primary" disabled={editBusy}>{editBusy ? 'Saving…' : 'Save changes'}</button>
               </div>
             </div>
