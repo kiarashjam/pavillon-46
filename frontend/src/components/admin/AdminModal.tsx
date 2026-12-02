@@ -55,6 +55,16 @@ export default function AdminModal({
         if (f.length === 0) return
         const first = f[0]
         const last = f[f.length - 1]
+        // Focus is not in the window: a click on its text put it on the page,
+        // or a button that had it was disabled. Tab comes back in, rather
+        // than going on through the page behind. (Unless focus is in another
+        // window opened over this one: that one keeps it.)
+        const active = document.activeElement
+        if (!ref.current?.contains(active) && !active?.closest('[role="dialog"]')) {
+          e.preventDefault()
+          ;(e.shiftKey ? last : first).focus()
+          return
+        }
         if (e.shiftKey && document.activeElement === first) {
           e.preventDefault()
           last.focus()
