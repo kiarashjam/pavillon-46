@@ -16,6 +16,19 @@ export default function AdminModal({
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
+  // The newest onClose, for the effect below to call without depending on it.
+  // That effect is the window's whole set-up, and it used to list `onClose`:
+  // callers pass a new function on every render, so each key typed in a field
+  // re-rendered the caller, tore the set-up down and ran it again, which
+  // moves focus to the window's first control, its × button. A field took one
+  // character and lost focus, and the next space pressed × and closed the
+  // window with what had been typed.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  // Once, when the window opens; undone when it closes.
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null
     const prevOverflow = document.body.style.overflow
@@ -34,7 +47,7 @@ export default function AdminModal({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose()
+        onCloseRef.current()
         return
       }
       if (e.key === 'Tab') {
@@ -57,7 +70,7 @@ export default function AdminModal({
       document.body.style.overflow = prevOverflow
       prevFocus?.focus?.()
     }
-  }, [onClose])
+  }, [])
 
   return (
     <div className="adash-modal-scrim" onClick={onClose}>

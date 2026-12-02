@@ -186,6 +186,10 @@ Existing patterns to follow:
   while "Reset pw" is pressed wherever the admin is in it: `useReveal(value)`
   (`src/lib/scroll.ts`) returns a ref that scrolls its element into view and
   focuses it each time `value` is set. The element needs `tabIndex={-1}`.
+- **`AdminModal` sets itself up once**, when it opens. Keep it so: its effect
+  must not depend on a prop. It used to depend on `onClose`, a new function
+  on every render, and ran again at each key typed in the window, which moved
+  focus out of the field.
 - **`public/staticwebapp.config.json` is overwritten at deploy.** The workflow
   `.github/workflows/azure-static-web-app.yml` writes the real file (including
   the `/api/*` forwarding and the security headers) from a heredoc. Change
