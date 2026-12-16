@@ -4,13 +4,17 @@ import { apiUrl } from './apiBase'
 /** Error carrying the HTTP status, so callers can distinguish auth failures
  *  (401/403) from transient network / 5xx errors. `errorType` is an optional
  *  machine-readable discriminator returned by some endpoints (e.g. reset
- *  password) so callers can localize the message without string-matching. */
+ *  password) so callers can localize the message without string-matching.
+ *  `field` names the form field a validation error is about, where the
+ *  endpoint says (the meeting request's `invalid_booking`). */
 export class ApiError extends Error {
   errorType?: string
-  constructor(public status: number, message: string, errorType?: string) {
+  field?: string
+  constructor(public status: number, message: string, errorType?: string, field?: string) {
     super(message)
     this.name = 'ApiError'
     this.errorType = errorType
+    this.field = field
   }
 }
 
@@ -289,10 +293,11 @@ export interface UpdateMemberBody {
   membershipStartUndetermined?: boolean
 }
 
-/** Reads a JSON error body from a failed response, extracting both the
- *  human-readable `message` and an optional machine `errorType`. Falls back to
- *  a synthetic message when the body is not JSON. */
-async function readError(response: Response): Promise<{ message: string; errorType?: string }> {
+/** Reads a JSON error body from a failed response, extracting the
+ *  human-readable `message`, an optional machine `errorType` and the `field`
+ *  a validation error names. Falls back to a synthetic message when the body
+ *  is not JSON. */
+async function readError(response: Response): Promise<{ message: string; errorType?: string; field?: string }> {
   try {
     const data = await response.json()
     const message =
@@ -301,7 +306,8 @@ async function readError(response: Response): Promise<{ message: string; errorTy
         : `Request failed (${response.status})`
     const errorType =
       data && typeof data.errorType === 'string' ? data.errorType : undefined
-    return { message, errorType }
+    const field = data && typeof data.field === 'string' ? data.field : undefined
+    return { message, errorType, field }
   } catch {
     return { message: `Request failed (${response.status})` }
   }
@@ -314,8 +320,8 @@ async function jsonRequest<T>(path: string, init: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     if (response.status === 401) notifyUnauthorized(path)
-    const { message, errorType } = await readError(response)
-    throw new ApiError(response.status, message, errorType)
+    const { message, errorType, field } = await readError(response)
+    throw new ApiError(response.status, message, errorType, field)
   }
   return response.json() as Promise<T>
 }
@@ -330,8 +336,8 @@ async function emptyRequest(path: string, init: RequestInit): Promise<void> {
   })
   if (!response.ok) {
     if (response.status === 401) notifyUnauthorized(path)
-    const { message, errorType } = await readError(response)
-    throw new ApiError(response.status, message, errorType)
+    const { message, errorType, field } = await readError(response)
+    throw new ApiError(response.status, message, errorType, field)
   }
 }
 
@@ -987,8 +993,15 @@ export async function adminDraftNewsletterWithAi(
 
 export type MeetingDayStatus = 'open' | 'full' | 'closed'
 
-/** How a meeting is held. The same strings go to CadenceE. */
-export type MeetingType = 'in_person' | 'video' | 'phone'
+/** How a meeting is held. The same strings go to CadenceE. `address` (a place
+ *  the visitor chooses, their office for example) and `hotel` come with the
+ *  place typed. `in_person` is at the club: no longer on offer by default
+ *  before it opens, but older bookings have it and the rules can switch it on. */
+export type MeetingType = 'video' | 'address' | 'hotel' | 'in_person' | 'phone'
+
+/** A meeting is asked for (`requested`), then the team approves it (`booked`:
+ *  confirmed) or declines it. A confirmed one can still be `cancelled`. */
+export type MeetingBookingStatus = 'requested' | 'booked' | 'declined' | 'cancelled'
 
 export interface MeetingAvailabilityDay {
   date: string
@@ -1031,6 +1044,9 @@ export interface MeetingBookingBody {
   message: string
   language: 'fr' | 'en'
   meetingType: MeetingType
+  /** Where to meet, for `address` and `hotel`: required then (1 to 200
+   *  characters once trimmed), ignored for the other ways to meet. */
+  place?: string
   /** The `?invite=` token from a CadenceE invitation, when there is one. */
   invite?: string
   /** The `?link=` token from this site's booking link, when there is one. */
@@ -1045,6 +1061,10 @@ export interface MeetingBookingResponse {
   /** ISO 8601 with the Zurich offset, e.g. "2026-11-20T10:00:00+01:00". */
   startsAt: string
   meetingType: MeetingType
+  /** The place typed for `address` and `hotel`; empty otherwise. */
+  place: string
+  /** `requested`: the team has yet to approve or decline it. */
+  status: MeetingBookingStatus
 }
 
 /** At most 92 days per call (`errorType: "invalid_range"` beyond). */
@@ -1075,9 +1095,11 @@ export async function requestMeetingBookingLink(email: string, language: 'fr' | 
   })
 }
 
-/** Rejects with {@link ApiError}: 409 `slot_unavailable` when the time was
- *  just taken (or is no longer bookable), 400 `invalid_booking` with the
- *  message for a field, 403 `waitlist_required` when the waitlist comes first
+/** Sends a meeting request: it answers `status: "requested"`, and the person
+ *  hears by email once the team has approved or declined it. Rejects with
+ *  {@link ApiError}: 409 `slot_unavailable` when the time was just taken (or
+ *  is no longer bookable), 400 `invalid_booking` with the `field` it is about
+ *  (`place` among them), 403 `waitlist_required` when the waitlist comes first
  *  and neither an invitation nor a booking link was valid, 429 `rate_limited`. */
 export async function bookMeeting(body: MeetingBookingBody): Promise<MeetingBookingResponse> {
   return jsonRequest<MeetingBookingResponse>('/api/meetings/bookings', {
@@ -1154,13 +1176,18 @@ export interface MeetingBookingDto {
   message: string
   language: 'fr' | 'en'
   meetingType: MeetingType
+  /** Where to meet, for `address` and `hotel`; empty when none. */
+  place: string
   /** Booked with a booking link this site emailed (a waitlist applicant or a member). */
   viaBookingLink: boolean
   crmLeadId: string
   crmOrganizationId: string
   code: string
-  status: 'booked' | 'cancelled'
+  /** Rows from before requests existed are `booked` or `cancelled`. */
+  status: MeetingBookingStatus
   createdAt: string
+  /** When the team approved or declined the request. */
+  decidedAt?: string | null
   cancelledAt?: string
   crm: MeetingCrmStateDto
 }
@@ -1184,7 +1211,10 @@ export interface AdminMeetingBookingsResponse {
   /** Upcoming first (soonest at the top), then past ones, most recent first. */
   bookings: MeetingBookingDto[]
   total: number
+  /** Confirmed meetings still to come. */
   upcoming: number
+  /** Requests still to come that the team has not answered yet. */
+  requested: number
   /** Bookings CadenceE does not have up to date yet. */
   notInCrm: number
 }
@@ -1230,7 +1260,7 @@ export async function adminSetMeetingDay(
 
 export async function adminListMeetingBookings(
   token: string,
-  params: { from?: string; to?: string; status?: 'all' | 'booked' | 'cancelled' } = {},
+  params: { from?: string; to?: string; status?: 'all' | MeetingBookingStatus } = {},
 ): Promise<AdminMeetingBookingsResponse> {
   const search = new URLSearchParams()
   if (params.from) search.set('from', params.from)
@@ -1255,8 +1285,35 @@ export async function adminResendMeetingBooking(
   })
 }
 
-/** Frees the slot and emails the person a short note (`emailed` says whether
- *  it went). Rejects with 409 `already_cancelled` or 404 `not_found`. */
+/** Approves a request: the meeting is confirmed (`booked`) and the person is
+ *  emailed their confirmation (`emailed` says whether it went). Rejects with
+ *  409 `not_pending` when it is no longer a request waiting for an answer, or
+ *  404 `not_found`. */
+export async function adminApproveMeetingBooking(
+  token: string,
+  id: string,
+): Promise<{ booking: MeetingBookingDto; emailed: boolean }> {
+  return jsonRequest(`/api/admin/meetings/bookings/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    headers: bearer(token),
+  })
+}
+
+/** Declines a request: the slot is free again and the person is emailed
+ *  (`emailed` says whether it went). Rejects as approving does. */
+export async function adminDeclineMeetingBooking(
+  token: string,
+  id: string,
+): Promise<{ booking: MeetingBookingDto; emailed: boolean }> {
+  return jsonRequest(`/api/admin/meetings/bookings/${encodeURIComponent(id)}/decline`, {
+    method: 'POST',
+    headers: bearer(token),
+  })
+}
+
+/** For a confirmed meeting: frees the slot and emails the person a short note
+ *  (`emailed` says whether it went). Rejects with 409 `already_cancelled` or
+ *  404 `not_found`. */
 export async function adminCancelMeetingBooking(
   token: string,
   id: string,

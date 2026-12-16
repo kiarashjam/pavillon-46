@@ -9,7 +9,8 @@ namespace Pavillon46.Api.Controllers;
 /// <summary>
 /// The public booking page (/rendez-vous, /en/meeting): free slots, the
 /// CadenceE invitation or the site's own booking link behind a personal link,
-/// asking for that booking link, and the booking itself. Anonymous. See
+/// asking for that booking link, and the meeting request itself (which the team
+/// then approves or declines). Anonymous. See
 /// backend/README.md for the contract.
 /// </summary>
 [ApiController]
@@ -199,6 +200,10 @@ public class MeetingsController : ControllerBase
             durationMinutes = b.DurationMinutes,
             startsAt = MeetingCalendar.StartsAt(b.Date, b.Time),
             meetingType = b.MeetingType,
+            place = b.Place,
+            // "requested": the page says the request was sent, not that the
+            // meeting is confirmed. That comes by email, once the team approves.
+            status = b.Status,
         });
     }
 }

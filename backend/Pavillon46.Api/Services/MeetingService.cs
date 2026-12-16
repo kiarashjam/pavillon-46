@@ -9,9 +9,24 @@ public interface IMeetingService
     /// <summary>Plans every date from <paramref name="from"/> to <paramref name="to"/>, inclusive.</summary>
     Task<(MeetingSettings Settings, List<MeetingCalendar.DayPlan> Days)> PlanAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
 
+    /// <summary>
+    /// Saves a meeting request: it holds its slot, the person is told it was
+    /// received, the team and the CRM are told it waits for an answer.
+    /// </summary>
     Task<MeetingBookingResult> BookAsync(MeetingBookingRequest request, CancellationToken ct = default);
 
-    /// <summary>Cancels a booking, frees its slot, emails the person and tells the CRM. Null when there is no such booking.</summary>
+    /// <summary>
+    /// The team's answer to a request. Approving confirms the meeting and emails
+    /// the person the confirmation; declining frees the slot and emails them a
+    /// link to choose another time. Either way the CRM is told. Null when there
+    /// is no such booking.
+    /// </summary>
+    Task<MeetingDecisionResult?> DecideAsync(string id, bool approve, CancellationToken ct = default);
+
+    /// <summary>The booking with this id, as stored; null when there is none.</summary>
+    Task<MeetingBooking?> FindBookingAsync(string id, CancellationToken ct = default);
+
+    /// <summary>Cancels a confirmed meeting, frees its slot, emails the person and tells the CRM. Null when there is no such booking.</summary>
     Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, CancellationToken ct = default);
 
     /// <summary>Sets a date's status ("open", "full", "closed", or "default" to follow its weekday again).</summary>
@@ -43,9 +58,18 @@ public sealed record MeetingBookingResult(
     string? Field = null);
 
 /// <summary>
-/// Booking, cancelling and planning. Bookings are checked and saved under one
-/// lock, so two people choosing the same slot at the same moment cannot both
-/// get it.
+/// What became of a decision. <see cref="Refusal"/> is null when the booking now
+/// stands as asked: just decided (<see cref="Changed"/>), or already so, which a
+/// repeated click or a retried call from the CRM must not turn into an error or
+/// a second email. Otherwise "not_pending" (it was answered the other way, or
+/// cancelled since) or "past" (approving a time that has gone by).
+/// </summary>
+public sealed record MeetingDecisionResult(MeetingBooking Booking, bool Changed, bool Emailed, string? Refusal = null);
+
+/// <summary>
+/// Requesting, deciding, cancelling and planning. Requests are checked and
+/// saved under one lock, so two people choosing the same slot at the same
+/// moment cannot both get it.
 /// </summary>
 /// <remarks>
 /// The lock is in-process: right for the single App Service instance this API
@@ -93,7 +117,7 @@ public class MeetingService : IMeetingService
         var overrides = (await _store.ListDayOverridesAsync(ct))
             .Where(o => !string.IsNullOrEmpty(o.Id))
             .GroupBy(o => o.Id).ToDictionary(g => g.Key, g => g.Last());
-        var bookings = (await _store.ListBookingsAsync(ct)).Where(b => b.IsBooked()).ToLookup(b => b.Date);
+        var bookings = (await _store.ListBookingsAsync(ct)).Where(b => b.HoldsSlot()).ToLookup(b => b.Date);
         var now = DateTime.UtcNow;
 
         var days = new List<MeetingCalendar.DayPlan>();
@@ -109,10 +133,10 @@ public class MeetingService : IMeetingService
     {
         static MeetingBookingResult Invalid(string field, string message) => new(null, 400, "invalid_booking", message, field);
 
-        // A valid invitation links the booking to its CRM lead; a booking link
+        // A valid invitation links the request to its CRM lead; a booking link
         // this site signed vouches for a waitlist applicant or a member. Anything
-        // else (no token, a forged or expired one) books as a direct visitor —
-        // unless the waitlist comes first, when it may not book at all.
+        // else (no token, a forged or expired one) asks as a direct visitor —
+        // unless the waitlist comes first, when it may not ask at all.
         var invite = string.IsNullOrWhiteSpace(request.Invite) ? null : _invites.Verify(request.Invite);
         var link = invite is null && !string.IsNullOrWhiteSpace(request.Link) ? _links.Verify(request.Link) : null;
         var settings = await _store.GetSettingsAsync(ct);
@@ -128,6 +152,11 @@ public class MeetingService : IMeetingService
         // Left out (a page from before the choice): in person, if it is offered.
         var kind = string.IsNullOrWhiteSpace(request.MeetingType) ? MeetingKinds.InPerson : request.MeetingType.Trim().ToLowerInvariant();
         if (!MeetingKinds.IsKind(kind) || !settings.MeetingTypes.Contains(kind)) return Invalid("meetingType", "Choose how you would like to meet.");
+        // An address or a hotel is the person's to name: without it the team
+        // would not know where to go. Kept for those two kinds only.
+        var place = MeetingKinds.NeedsPlace(kind) ? MeetingRules.OneLine(request.Place) : "";
+        if (MeetingKinds.NeedsPlace(kind) && place.Length is 0 or > MeetingRules.MaxPlaceLength)
+            return Invalid("place", $"Tell us where you would like to meet, in under {MeetingRules.MaxPlaceLength} characters.");
 
         var firstName = MeetingRules.OneLine(request.FirstName);
         var lastName = MeetingRules.OneLine(request.LastName);
@@ -173,12 +202,13 @@ public class MeetingService : IMeetingService
                 Message = message,
                 Language = EmailTranslations.NormalizeLang(request.Language),
                 MeetingType = kind,
+                Place = place,
                 ViaBookingLink = link is not null,
                 CrmLeadId = invite?.LeadId ?? "",
                 CrmOrganizationId = invite?.OrganizationId ?? "",
                 Code = invite?.Code ?? "",
                 CrmBaseUrl = invite?.CrmBaseUrl ?? "",
-                Status = "booked",
+                Status = MeetingStatuses.Requested,
                 CreatedAt = DateTime.UtcNow.ToString("o"),
             };
             await _store.SaveBookingAsync(booking, ct);
@@ -189,20 +219,66 @@ public class MeetingService : IMeetingService
             _bookingGate.Release();
         }
 
-        _logger.LogInformation("meetings.booked booking={Booking} date={Date} time={Time} type={Type} invitation={Invitation} link={Link}",
+        _logger.LogInformation("meetings.requested booking={Booking} date={Date} time={Time} type={Type} invitation={Invitation} link={Link}",
             booking.Id, booking.Date, booking.Time, booking.MeetingType, booking.FromInvitation(), booking.ViaBookingLink);
 
-        // Saved: from here nothing may fail the booking. The CRM is told in the
+        // Saved: from here nothing may fail the request. The CRM is told in the
         // background (and later, by the sweep, if it cannot be reached now); the
-        // two emails are awaited (they log, never throw) so the confirmation is
-        // on its way when the page says so.
+        // two emails are awaited (they log, never throw) so the acknowledgement
+        // is on its way when the page says so.
         _crm.Enqueue(booking.Id);
         await Task.WhenAll(
             _emails.NotifyTeamAsync(booking, notify, CancellationToken.None),
-            _emails.SendConfirmationAsync(booking, CancellationToken.None));
+            _emails.SendRequestReceivedAsync(booking, CancellationToken.None));
 
         return new MeetingBookingResult(booking, 200, null, null);
     }
+
+    public async Task<MeetingDecisionResult?> DecideAsync(string id, bool approve, CancellationToken ct = default)
+    {
+        var wanted = approve ? MeetingStatuses.Booked : MeetingStatuses.Declined;
+        string? refusal = null;
+        var changed = false;
+        // UpdateBookingAsync re-reads and saves under the store's lock, so two
+        // answers given at the same moment (the CRM and the console, a double
+        // click) are decided one after the other: the second sees the first.
+        var booking = await _store.UpdateBookingAsync(id, b =>
+        {
+            if (!b.IsRequested())
+            {
+                if (!string.Equals(b.Status, wanted, StringComparison.OrdinalIgnoreCase)) refusal = "not_pending";
+                return false;
+            }
+            // "Your meeting is confirmed" for a time already gone would only
+            // confuse; such a request can still be declined.
+            if (approve && DateTimeOffset.TryParse(MeetingCalendar.StartsAt(b.Date, b.Time), out var starts) && starts < DateTimeOffset.UtcNow)
+            {
+                refusal = "past";
+                return false;
+            }
+            b.Status = wanted;
+            b.DecidedAt = DateTime.UtcNow.ToString("o");
+            // A new event for the CRM: it gets its own attempts, even if an
+            // earlier post was refused.
+            b.CrmHalted = false;
+            b.CrmFailedRounds = 0;
+            b.CrmNextAttemptAt = "";
+            changed = true;
+            return true;
+        }, ct);
+        if (booking is null) return null;
+        if (!changed) return new MeetingDecisionResult(booking, false, false, refusal);
+
+        _logger.LogInformation("meetings.decided booking={Booking} decision={Decision}", booking.Id, approve ? "approved" : "declined");
+        _crm.Enqueue(booking.Id);
+        var emailed = approve
+            ? await _emails.SendConfirmationAsync(booking, CancellationToken.None)
+            : await _emails.SendDeclinedAsync(booking, CancellationToken.None);
+        return new MeetingDecisionResult(booking, true, emailed);
+    }
+
+    public Task<MeetingBooking?> FindBookingAsync(string id, CancellationToken ct = default) =>
+        string.IsNullOrWhiteSpace(id) ? Task.FromResult<MeetingBooking?>(null) : _store.GetBookingAsync(id.Trim(), ct);
 
     public async Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, CancellationToken ct = default)
     {
@@ -214,7 +290,7 @@ public class MeetingService : IMeetingService
             booking = await _store.UpdateBookingAsync(id, b =>
             {
                 if (!b.IsBooked()) return false;
-                b.Status = "cancelled";
+                b.Status = MeetingStatuses.Cancelled;
                 b.CancelledAt = DateTime.UtcNow.ToString("o");
                 // A new event for the CRM: it gets its own attempts, even if an
                 // earlier post was refused.

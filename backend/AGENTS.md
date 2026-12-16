@@ -158,6 +158,19 @@ real bug:
   prompt, keep those rules. Without `UNSPLASH_ACCESS_KEY`, no cover is chosen — the
   editor shows a keyword instead of a made-up image.
 
+## Meetings
+
+- **A booking is a request** (`MeetingStatuses`): `requested` → `booked` (approved) or
+  `declined`; `booked` → `cancelled`. A request holds its slot (`MeetingBooking.HoldsSlot()`),
+  so use that, not `IsBooked()`, wherever a slot's freedom is decided.
+- **One place answers a request:** `MeetingService.DecideAsync`, behind both the admin console
+  and the CRM's signed `meeting.decision`. It emails the person (confirmation, or a note to choose
+  another time) and tells the CRM. The same answer twice must stay a no-op with no second email:
+  the CRM retries after a lost reply.
+- The person is told "confirmed" **only** by that approval. Nothing sent when the request arrives
+  may say the meeting is confirmed.
+- `place` is what the person typed for `address` and `hotel`: HTML-encode it in emails, never log it.
+
 ## Email
 
 - `EmailService` sends through SendGrid, with copy from `EmailTranslations` in

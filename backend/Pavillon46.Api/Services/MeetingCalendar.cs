@@ -112,9 +112,13 @@ public static class MeetingCalendar
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         // Known ways to meet only, each once, in the page's order; none left
-        // would leave nothing to book, so that means all of them.
+        // would leave nothing to book, so that means the default ones. A record
+        // from before the current set of ways moves to that default, once: what
+        // is saved from here on carries the revision and keeps its choice.
         var kinds = (s.MeetingTypes ?? new()).Where(MeetingKinds.IsKind).ToHashSet();
-        s.MeetingTypes = kinds.Count == 0 ? MeetingKinds.All.ToList() : MeetingKinds.All.Where(kinds.Contains).ToList();
+        if (s.MeetingTypesRevision < MeetingKinds.Revision) kinds.Clear();
+        s.MeetingTypesRevision = MeetingKinds.Revision;
+        s.MeetingTypes = kinds.Count == 0 ? MeetingKinds.Default.ToList() : MeetingKinds.All.Where(kinds.Contains).ToList();
         return s;
     }
 
@@ -134,7 +138,7 @@ public static class MeetingCalendar
         IReadOnlyList<string> FreeSlots,
         // Every slot the hours hold, booked or not.
         int SlotCount,
-        // Bookings (status "booked") on this date.
+        // Bookings holding a slot on this date: confirmed, or requested and waiting.
         int Bookings);
 
     /// <summary>
@@ -143,7 +147,8 @@ public static class MeetingCalendar
     /// or every slot starts within the minimum notice; full when the team marked
     /// it full or every bookable slot is taken; open otherwise, with the free
     /// slots. A slot is taken when any booking overlaps it, so bookings made
-    /// before the slot length changed still block the time they hold.
+    /// before the slot length changed still block the time they hold. A request
+    /// the team has not answered yet takes its slot like a confirmed meeting.
     /// </summary>
     public static DayPlan PlanDay(
         DateOnly date,
@@ -159,7 +164,7 @@ public static class MeetingCalendar
         var source = hasOverride ? "override" : "weekday";
 
         var booked = bookings
-            .Where(b => b.IsBooked() && b.Date == FormatDate(date) && TryParseTime(b.Time, out _))
+            .Where(b => b.HoldsSlot() && b.Date == FormatDate(date) && TryParseTime(b.Time, out _))
             .Select(b =>
             {
                 TryParseTime(b.Time, out var t);

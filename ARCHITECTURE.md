@@ -93,15 +93,22 @@ pavillon-46/
    endpoint refuses them (`403 waitlist_required`). The page reads free slots from
    `GET /api/meetings/availability` (Europe/Zurich; weekly hours, day overrides, bookings, notice and
    horizon — `MeetingCalendar`; also whether the waitlist comes first and the ways to meet on offer)
-   and books with `POST /api/meetings/bookings` — in person, by video call or by phone — which checks
-   and saves under a lock (`409` when the slot was just taken). Then `MeetingEmailService` emails the
-   team and the person (each told how the meeting is held), and
+   and asks for one with `POST /api/meetings/bookings` — by video call, at an address of their
+   choice or at a hotel (they say where) — which checks
+   and saves under a lock (`409` when the slot was just taken). What is saved is a **request**: it
+   holds the slot, and nothing is confirmed yet. `MeetingEmailService` emails the
+   team (a request to answer) and the person (their request was received), and
    `MeetingCrmNotifier` tells the CRM in the background: a signed `POST {crm}/api/public/meetings`
    for an invited lead or, with `CADENCE_ORGANIZATION_ID`/`CADENCE_CRM_URL`, a walk-in (again on
-   cancellation), with its `meetingType`, else a new lead through the leads webhook. What the CRM acknowledged is stored
+   every change), with its `meetingType`, `place` and `status`, else a new lead through the leads
+   webhook. The team approves or declines the request on the lead in CadenceE, which posts a signed
+   `meeting.decision` to `POST /api/integrations/cadence/onboarding`, or in `/admin/meetings`; both
+   go through `MeetingService.DecideAsync`, which emails the person the confirmation (the time, and
+   the place they gave) or a note asking them to choose another time, and tells the CRM. What the
+   CRM acknowledged is stored
    on the booking, and a sweep resends the rest for 7 days, across restarts. Admins set days open,
-   full or closed, the hours and rules, whether the waitlist comes first and the ways to meet, cancel
-   bookings and "Send again" in `/admin/meetings`.
+   full or closed, the hours and rules, whether the waitlist comes first and the ways to meet, answer
+   requests, cancel confirmed meetings and "Send again" in `/admin/meetings`.
 9. **Daily report.** `.github/workflows/activity-daily-report.yml` calls
    `POST /api/activity/daily-report` once a day, which emails an activity summary.
 10. **Monitoring.** `GET /health` reports storage, the meetings CRM sweep (alive, and bookings

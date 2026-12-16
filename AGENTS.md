@@ -29,13 +29,14 @@ La Croix-sur-Lutry, above Lake Geneva near Lausanne (Switzerland), opening in
 Three product areas:
 
 - **Public site** — landing page, a 3-step waitlist (details; how you heard of
-  us; mobile number + SMS code), meeting booking (`/rendez-vous`, `/en/meeting`),
+  us; mobile number + SMS code), meeting requests (`/rendez-vous`, `/en/meeting`:
+  a booking is a request the team approves or declines),
   the press page (`/presse`, `/en/press`), legal and privacy pages.
 - **Member portal** (`/dashboard`) — profile, referrals, newsletters, and
   interests (kept in CadenceE).
 - **Admin console** (`/admin`) — people (admins, members, waitlist
   submitters), visitor analytics, meetings (which days are open, the hours,
-  the bookings), and newsletters: write or AI-draft them,
+  the requests to answer and the bookings), and newsletters: write or AI-draft them,
   publish them to the portal, email them to members.
 
 Production: the SPA is on Azure Static Web Apps, which forwards `/api/*` to the

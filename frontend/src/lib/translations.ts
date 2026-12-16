@@ -512,6 +512,9 @@ export interface LegalOrPrivacyTranslations {
 }
 
 export interface BookingTranslations {
+  // A meeting is requested here, then approved or declined by the team. The
+  // wording that says so (heading, lede, ways to meet, place, "Send my
+  // request", "Request sent") is provisional: the club will send its own.
   title: string
   description: string
   eyebrow: string
@@ -564,13 +567,14 @@ export interface BookingTranslations {
   optional: string
   messagePlaceholder: string
   lockedHint: string
-  confirm: string
-  confirming: string
+  sendRequest: string
+  sendingRequest: string
   errFirstName: string
   errLastName: string
   errEmail: string
   errPhone: string
   errMessage: string
+  errPlace: string
   errTaken: string
   errRateLimited: string
   errGeneric: string
@@ -578,26 +582,28 @@ export interface BookingTranslations {
   doneHeading: string
   doneHeadingNoName: string
   doneBody: string
-  addToCalendar: string
   backHome: string
   contactLine: string
-  icsTitle: string
-  icsDescription: string
   meetingTypeLegend: string
-  typeInPerson: string
-  typeInPersonHint: string
   typeVideo: string
   typeVideoHint: string
+  typeAddress: string
+  typeAddressHint: string
+  typeHotel: string
+  typeHotelHint: string
+  typeInPerson: string
+  typeInPersonHint: string
   typePhone: string
   typePhoneHint: string
+  /** The one field under the ways to meet, for an address or a hotel. */
+  placeAddressLabel: string
+  placeAddressPlaceholder: string
+  placeHotelLabel: string
+  placeHotelPlaceholder: string
   formatLabel: string
   videoValue: string
   phoneValue: string
   phoneHintCall: string
-  icsTitleVideo: string
-  icsTitlePhone: string
-  icsLocationVideo: string
-  icsLocationPhone: string
   lockedHintLink: string
   linkInvalidOpen: string
   waitlistLede: string
@@ -1037,21 +1043,21 @@ export const translations: Record<Language, Translations> = {
       bookNote: "Votre lien personnel vous attend aussi dans l'e-mail de confirmation.",
     },
     booking: {
-      title: 'Réservez votre rencontre — Pavillon 46',
-      description: "Choisissez le jour et l'heure de votre rencontre avec l'équipe du Pavillon 46.",
+      title: 'Demandez une rencontre — Pavillon 46',
+      description: "Demandez une rencontre avec l'équipe du Pavillon 46\u00a0: choisissez le jour et l'heure qui vous conviennent.",
       eyebrow: 'Rendez-vous privé',
-      headingStart: 'Réservez votre',
+      headingStart: 'Demandez une',
       headingAccent: 'rencontre',
-      lede: "Choisissez un jour, puis l'heure qui vous convient. Quelques secondes suffisent.",
-      inviteGreeting: 'Bonjour {name}, nous serions ravis de vous accueillir.',
-      inviteInvalid: "Ce lien d'invitation n'est plus valable. Vous pouvez tout de même réserver ci-dessous.",
+      lede: "Choisissez un jour, puis l'heure qui vous convient. Notre équipe vous confirmera le rendez-vous par e-mail.",
+      inviteGreeting: 'Bonjour {name}, nous serions ravis de vous rencontrer.',
+      inviteInvalid: "Ce lien d'invitation n'est plus valable. Vous pouvez tout de même demander un rendez-vous ci-dessous.",
       durationLabel: 'Durée',
       durationValue: '{minutes} minutes',
       placeLabel: 'Lieu',
       placeValue: 'Pavillon 46 · La Croix-sur-Lutry · Vaud, Suisse',
       codeLabel: 'Votre code',
       timeZoneNote: 'Heures de Suisse',
-      stepsLabel: 'Étapes de la réservation',
+      stepsLabel: 'Étapes de la demande',
       stepDay: 'Jour',
       stepTime: 'Heure',
       stepDetails: 'Coordonnées',
@@ -1078,7 +1084,7 @@ export const translations: Record<Language, Translations> = {
       loadError: 'Impossible de charger les disponibilités.',
       retry: 'Réessayer',
       yourDetails: 'Vos coordonnées',
-      selectedSlot: 'Votre rendez-vous',
+      selectedSlot: 'Le moment souhaité',
       change: 'Modifier',
       firstName: 'Prénom',
       lastName: 'Nom',
@@ -1089,49 +1095,51 @@ export const translations: Record<Language, Translations> = {
       optional: 'facultatif',
       messagePlaceholder: 'Une question, une précision ?',
       lockedHint: 'Repris de votre invitation.',
-      confirm: 'Confirmer le rendez-vous',
-      confirming: 'Réservation…',
+      sendRequest: 'Envoyer ma demande',
+      sendingRequest: 'Envoi…',
       errFirstName: 'Indiquez votre prénom.',
       errLastName: 'Indiquez votre nom.',
       errEmail: 'Indiquez une adresse e-mail valide.',
       errPhone: 'Indiquez un numéro de téléphone valide.',
       errMessage: 'Votre message est trop long (1000 caractères au plus).',
-      errTaken: "Cette heure vient d'être réservée. Choisissez-en une autre.",
+      errPlace: 'Indiquez le lieu du rendez-vous.',
+      errTaken: "Cette heure vient d'être prise. Choisissez-en une autre.",
       errRateLimited: 'Trop de tentatives. Réessayez dans quelques minutes.',
-      errGeneric: "La réservation n'a pas abouti. Réessayez, ou écrivez-nous à info@pavillon46.ch.",
-      doneEyebrow: 'Rendez-vous confirmé',
-      doneHeading: "C'est noté, {name}.",
-      doneHeadingNoName: "C'est noté.",
-      doneBody: 'Une confirmation vient de partir à {email}. Nous nous réjouissons de vous rencontrer.',
-      addToCalendar: 'Ajouter à mon calendrier',
+      errGeneric: "Votre demande n'a pas abouti. Réessayez, ou écrivez-nous à info@pavillon46.ch.",
+      doneEyebrow: 'Demande envoyée',
+      doneHeading: 'Merci, {name}.',
+      doneHeadingNoName: 'Merci.',
+      doneBody: 'Votre demande de rendez-vous nous est bien parvenue. Notre équipe vous la confirmera par e-mail à {email}.',
       backHome: "Retour à l'accueil",
       contactLine: 'Un empêchement ? Écrivez-nous à',
-      icsTitle: 'Rencontre au Pavillon 46',
-      icsDescription: "Votre rendez-vous avec l'équipe du Pavillon 46. Une question ? info@pavillon46.ch",
       meetingTypeLegend: 'Comment souhaitez-vous nous rencontrer ?',
-      typeInPerson: 'Au Pavillon 46',
-      typeInPersonHint: 'En personne, à La Croix-sur-Lutry',
       typeVideo: 'Appel vidéo',
       typeVideoHint: 'Nous vous envoyons le lien par e-mail',
+      typeAddress: "À l'adresse de votre choix",
+      typeAddressHint: 'Votre bureau, par exemple',
+      typeHotel: 'Dans un hôtel',
+      typeHotelHint: "L'hôtel de votre choix",
+      typeInPerson: 'Au Pavillon 46',
+      typeInPersonHint: 'En personne, à La Croix-sur-Lutry',
       typePhone: 'Appel téléphonique',
       typePhoneHint: 'Nous vous appelons',
+      placeAddressLabel: 'Adresse du rendez-vous',
+      placeAddressPlaceholder: 'Rue et numéro, localité',
+      placeHotelLabel: "Nom de l'hôtel et ville",
+      placeHotelPlaceholder: "Nom de l'hôtel, ville",
       formatLabel: 'Format',
       videoValue: 'Appel vidéo · le lien vous sera envoyé par e-mail avant le rendez-vous',
       phoneValue: 'Appel téléphonique · nous vous appellerons au {phone}',
       phoneHintCall: 'Nous vous appellerons à ce numéro.',
-      icsTitleVideo: 'Appel vidéo avec le Pavillon 46',
-      icsTitlePhone: 'Appel avec le Pavillon 46',
-      icsLocationVideo: 'Appel vidéo (lien envoyé par e-mail)',
-      icsLocationPhone: 'Appel téléphonique : nous vous appelons au {phone}',
       lockedHintLink: 'Repris de votre lien de réservation.',
-      linkInvalidOpen: "Ce lien de réservation n'est plus valable. Vous pouvez tout de même réserver ci-dessous.",
+      linkInvalidOpen: "Ce lien de réservation n'est plus valable. Vous pouvez tout de même demander un rendez-vous ci-dessous.",
       waitlistLede: "Une rencontre avec l'équipe, pour les personnes inscrites sur notre liste d'attente.",
       waitlistEyebrow: "Liste d'attente",
       waitlistHeading: "Nos rencontres commencent par la liste d'attente",
-      waitlistBody: "Pour préserver l'esprit du club, nous rencontrons d'abord les personnes inscrites sur notre liste d'attente. L'inscription ne prend que quelques minutes, et vous pourrez aussitôt choisir le moment de notre rencontre.",
+      waitlistBody: "Pour préserver l'esprit du club, nous rencontrons d'abord les personnes inscrites sur notre liste d'attente. L'inscription ne prend que quelques minutes, et vous pourrez aussitôt nous proposer le moment de notre rencontre.",
       waitlistJoin: "Rejoindre la liste d'attente",
       waitlistAlready: "Déjà sur la liste d'attente ?",
-      waitlistAlreadyBody: "Indiquez l'adresse e-mail de votre inscription, ou de votre compte membre : nous vous enverrons votre lien personnel pour réserver.",
+      waitlistAlreadyBody: "Indiquez l'adresse e-mail de votre inscription, ou de votre compte membre\u00a0: nous vous enverrons votre lien personnel pour demander un rendez-vous.",
       waitlistSend: 'Recevoir mon lien',
       waitlistSending: 'Envoi…',
       waitlistSent: "Merci. Si cette adresse figure sur notre liste d'attente, votre lien de réservation arrive dans quelques instants. Pensez à regarder aussi dans vos courriers indésirables.",
@@ -1610,21 +1618,21 @@ export const translations: Record<Language, Translations> = {
       bookNote: 'Your personal link is also in your confirmation email.',
     },
     booking: {
-      title: 'Book your meeting — Pavillon 46',
-      description: 'Choose the day and time of your meeting with the Pavillon 46 team.',
+      title: 'Request a meeting — Pavillon 46',
+      description: 'Request a meeting with the Pavillon 46 team: choose the day and time that suit you.',
       eyebrow: 'Private meeting',
-      headingStart: 'Book your',
+      headingStart: 'Request a',
       headingAccent: 'meeting',
-      lede: 'Pick a day, then the time that suits you. It only takes a few seconds.',
-      inviteGreeting: 'Hello {name}, we would be delighted to welcome you.',
-      inviteInvalid: 'This invitation link is no longer valid. You can still book below.',
+      lede: 'Pick a day, then the time that suits you. Our team will confirm the meeting by email.',
+      inviteGreeting: 'Hello {name}, we would be delighted to meet you.',
+      inviteInvalid: 'This invitation link is no longer valid. You can still request a meeting below.',
       durationLabel: 'Duration',
       durationValue: '{minutes} minutes',
       placeLabel: 'Place',
       placeValue: 'Pavillon 46 · La Croix-sur-Lutry · Vaud, Switzerland',
       codeLabel: 'Your code',
       timeZoneNote: 'Swiss time',
-      stepsLabel: 'Booking steps',
+      stepsLabel: 'Steps of your request',
       stepDay: 'Day',
       stepTime: 'Time',
       stepDetails: 'Details',
@@ -1651,7 +1659,7 @@ export const translations: Record<Language, Translations> = {
       loadError: "We couldn't load the availability.",
       retry: 'Try again',
       yourDetails: 'Your details',
-      selectedSlot: 'Your meeting',
+      selectedSlot: 'Your requested time',
       change: 'Change',
       firstName: 'First name',
       lastName: 'Last name',
@@ -1662,49 +1670,51 @@ export const translations: Record<Language, Translations> = {
       optional: 'optional',
       messagePlaceholder: 'A question, anything we should know?',
       lockedHint: 'From your invitation.',
-      confirm: 'Confirm the meeting',
-      confirming: 'Booking…',
+      sendRequest: 'Send my request',
+      sendingRequest: 'Sending…',
       errFirstName: 'Please enter your first name.',
       errLastName: 'Please enter your last name.',
       errEmail: 'Please enter a valid email address.',
       errPhone: 'Please enter a valid phone number.',
       errMessage: 'Your message is too long (1,000 characters at most).',
+      errPlace: 'Tell us where you would like to meet.',
       errTaken: 'This time was just taken. Please pick another.',
       errRateLimited: 'Too many attempts. Please try again in a few minutes.',
-      errGeneric: "The booking didn't go through. Please try again, or write to us at info@pavillon46.ch.",
-      doneEyebrow: 'Meeting confirmed',
-      doneHeading: 'All set, {name}.',
-      doneHeadingNoName: 'All set.',
-      doneBody: 'A confirmation is on its way to {email}. We look forward to meeting you.',
-      addToCalendar: 'Add to my calendar',
+      errGeneric: "Your request didn't go through. Please try again, or write to us at info@pavillon46.ch.",
+      doneEyebrow: 'Request sent',
+      doneHeading: 'Thank you, {name}.',
+      doneHeadingNoName: 'Thank you.',
+      doneBody: 'We have received your meeting request. Our team will confirm it by email at {email}.',
       backHome: 'Back to the home page',
       contactLine: 'Something came up? Write to us at',
-      icsTitle: 'Meeting at Pavillon 46',
-      icsDescription: 'Your meeting with the Pavillon 46 team. Any question? info@pavillon46.ch',
       meetingTypeLegend: 'How would you like to meet?',
-      typeInPerson: 'At Pavillon 46',
-      typeInPersonHint: 'In person, at La Croix-sur-Lutry',
       typeVideo: 'Video call',
       typeVideoHint: 'We email you the link',
+      typeAddress: 'At an address of your choice',
+      typeAddressHint: 'Your office, for example',
+      typeHotel: 'At a hotel',
+      typeHotelHint: 'The hotel of your choice',
+      typeInPerson: 'At Pavillon 46',
+      typeInPersonHint: 'In person, at La Croix-sur-Lutry',
       typePhone: 'Phone call',
       typePhoneHint: 'We call you',
+      placeAddressLabel: 'Address for the meeting',
+      placeAddressPlaceholder: 'Street and number, town',
+      placeHotelLabel: 'Hotel name and town',
+      placeHotelPlaceholder: 'Hotel name, town',
       formatLabel: 'Format',
       videoValue: 'Video call · we will email you the link before the meeting',
       phoneValue: 'Phone call · we will call you on {phone}',
       phoneHintCall: 'We will call you on this number.',
-      icsTitleVideo: 'Video call with Pavillon 46',
-      icsTitlePhone: 'Call with Pavillon 46',
-      icsLocationVideo: 'Video call (link sent by email)',
-      icsLocationPhone: 'Phone call: we call you on {phone}',
       lockedHintLink: 'From your booking link.',
-      linkInvalidOpen: 'This booking link is no longer valid. You can still book below.',
+      linkInvalidOpen: 'This booking link is no longer valid. You can still request a meeting below.',
       waitlistLede: 'A meeting with the team, for the people on our waitlist.',
       waitlistEyebrow: 'Waitlist',
       waitlistHeading: 'Our meetings begin with the waitlist',
-      waitlistBody: 'To keep the spirit of the club, we first meet the people on our waitlist. Joining takes only a few minutes, and you can then choose a time to meet us straight away.',
+      waitlistBody: 'To keep the spirit of the club, we first meet the people on our waitlist. Joining takes only a few minutes, and you can then request a time to meet us straight away.',
       waitlistJoin: 'Join the waitlist',
       waitlistAlready: 'Already on the waitlist?',
-      waitlistAlreadyBody: "Enter the email address you joined with, or your member account's, and we will send you your personal booking link.",
+      waitlistAlreadyBody: "Enter the email address you joined with, or your member account's, and we will send you your personal link to request a meeting.",
       waitlistSend: 'Get my booking link',
       waitlistSending: 'Sending…',
       waitlistSent: 'Thank you. If this address is on our waitlist, your booking link is on its way. Do check your spam folder too.',

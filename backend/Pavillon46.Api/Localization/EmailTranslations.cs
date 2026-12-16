@@ -216,9 +216,37 @@ public static class EmailTranslations
     }
 
     // -----------------------------------------------------------------------
-    // Meetings — MeetingEmailService. The person who booked gets their own
+    // Meetings — MeetingEmailService. The person who asked gets their own
     // language; the team's notification is French, like the rest of its mail.
+    // A request is acknowledged at once (MeetingRequest); the confirmation
+    // (MeetingConfirmation) goes only when the team approves it, and
+    // MeetingDeclined when it does not.
+    // PROVISIONAL WORDING for the request, the confirmation's first line, the
+    // declined note and the address and hotel lines: the club will send its
+    // final text; replace it here.
     // -----------------------------------------------------------------------
+    public record MeetingRequestStrings(
+        Func<string, string> Subject,
+        string Eyebrow,
+        Func<string, string> Heading,
+        string Intro,
+        string Pending
+    );
+
+    public static MeetingRequestStrings MeetingRequest(string lang) => lang == "en"
+        ? new MeetingRequestStrings(
+            Subject: when => $"We have received your meeting request — {when}",
+            Eyebrow: "Meeting request",
+            Heading: name => string.IsNullOrWhiteSpace(name) ? "Thank you for your request" : $"Thank you, {name}",
+            Intro: "We have received your request to meet the Pavillon 46 team. Here is what you asked for.",
+            Pending: "This time is not confirmed yet. Our team will confirm it by email very shortly.")
+        : new MeetingRequestStrings(
+            Subject: when => $"Nous avons bien reçu votre demande de rendez-vous — {when}",
+            Eyebrow: "Demande de rendez-vous",
+            Heading: name => string.IsNullOrWhiteSpace(name) ? "Merci pour votre demande" : $"Merci, {name}",
+            Intro: "Nous avons bien reçu votre demande de rencontre avec l'équipe du Pavillon 46. En voici le détail.",
+            Pending: "Ce rendez-vous n'est pas encore confirmé. Notre équipe vous le confirmera par e-mail très prochainement.");
+
     public record MeetingConfirmationStrings(
         Func<string, string> Subject,
         string Eyebrow,
@@ -242,7 +270,7 @@ public static class EmailTranslations
             Subject: when => $"Your meeting at Pavillon 46 is confirmed — {when}",
             Eyebrow: "Meeting confirmed",
             Heading: name => string.IsNullOrWhiteSpace(name) ? "We look forward to meeting you" : $"We look forward to meeting you, {name}",
-            Intro: "Your meeting with the Pavillon 46 team is booked. Here is everything you need.",
+            Intro: "Your meeting with the Pavillon 46 team is confirmed. Here is everything you need.",
             DateLabel: "Date",
             TimeLabel: "Time",
             DurationLabel: "Duration",
@@ -258,7 +286,7 @@ public static class EmailTranslations
             Subject: when => $"Votre rendez-vous au Pavillon 46 est confirmé — {when}",
             Eyebrow: "Rendez-vous confirmé",
             Heading: name => string.IsNullOrWhiteSpace(name) ? "À très bientôt" : $"À très bientôt, {name}",
-            Intro: "Votre rencontre avec l'équipe du Pavillon 46 est réservée. Voici l'essentiel.",
+            Intro: "Votre rencontre avec l'équipe du Pavillon 46 est confirmée. Voici l'essentiel.",
             DateLabel: "Date",
             TimeLabel: "Heure",
             DurationLabel: "Durée",
@@ -296,6 +324,32 @@ public static class EmailTranslations
             Cta: "Choisir un autre moment",
             Contact: "Une question ? Écrivez-nous à");
 
+    /// <summary>The team said no to a request: the person is asked to choose another time.</summary>
+    public record MeetingDeclinedStrings(
+        Func<string, string> Subject,
+        string Heading,
+        Func<string, string, string> Body,
+        string Body2,
+        string Cta,
+        string Contact
+    );
+
+    public static MeetingDeclinedStrings MeetingDeclined(string lang) => lang == "en"
+        ? new MeetingDeclinedStrings(
+            Subject: when => $"Your meeting request for {when} — Pavillon 46",
+            Heading: "We could not confirm this time",
+            Body: (name, when) => $"Hello {name}, thank you for your request. Unfortunately, we are not able to meet you on {when}.",
+            Body2: "Please choose another time whenever it suits you — we would be delighted to meet you.",
+            Cta: "Choose another time",
+            Contact: "Any question? Write to us at")
+        : new MeetingDeclinedStrings(
+            Subject: when => $"Votre demande de rendez-vous du {when} — Pavillon 46",
+            Heading: "Ce moment n'a pas pu être confirmé",
+            Body: (name, when) => $"Bonjour {name}, nous vous remercions de votre demande. Malheureusement, nous ne pouvons pas vous rencontrer le {when}.",
+            Body2: "Choisissez un autre moment quand il vous convient : nous serons ravis de vous rencontrer.",
+            Cta: "Choisir un autre moment",
+            Contact: "Une question ? Écrivez-nous à");
+
     public record MeetingTeamStrings(
         Func<string, string, string> Subject,
         string Heading,
@@ -315,14 +369,15 @@ public static class EmailTranslations
         string KindLabel,
         Func<string, string, string> KindValue,
         Func<string, string> KindSubject,
-        string ViaBookingLink
+        string ViaBookingLink,
+        string PlaceLabel
     );
 
     // Internal mail to the club's team: French only.
     public static MeetingTeamStrings MeetingTeam() => new(
-        Subject: (name, when) => $"Nouveau rendez-vous : {name} — {when}",
-        Heading: "Nouveau rendez-vous",
-        Intro: "Un rendez-vous vient d'être réservé sur pavillon46.ch.",
+        Subject: (name, when) => $"Demande de rendez-vous : {name} — {when}",
+        Heading: "Nouvelle demande de rendez-vous",
+        Intro: "Une demande de rendez-vous vient d'arriver de pavillon46.ch. Elle attend votre réponse : approuvez-la ou refusez-la dans CadenceE, sur la fiche du lead, ou dans la console du site. La personne ne reçoit sa confirmation qu'une fois la demande approuvée.",
         NameLabel: "Nom",
         EmailLabel: "E-mail",
         PhoneLabel: "Téléphone",
@@ -335,22 +390,35 @@ public static class EmailTranslations
         FromInvitation: code => string.IsNullOrWhiteSpace(code)
             ? "Invitation CadenceE (lead lié dans le CRM)"
             : $"Invitation CadenceE — code {code} (lead lié dans le CRM)",
-        Direct: "Réservation directe sur le site (transmise au CRM comme nouveau lead)",
-        Cta: "Voir les rendez-vous",
+        Direct: "Demande directe sur le site (transmise au CRM comme nouveau lead)",
+        Cta: "Répondre à la demande",
         KindLabel: "Format",
         // What the team has to do for each way of meeting.
         KindValue: (kind, phone) => kind switch
         {
-            "video" => "Appel vidéo — lien de l'appel à lui envoyer par e-mail avant le rendez-vous",
+            "video" => "Appel vidéo — lien de l'appel à lui envoyer par e-mail une fois le rendez-vous confirmé",
             "phone" => $"Appel téléphonique — à appeler au {phone}",
+            "address" => "À l'adresse de son choix",
+            "hotel" => "Dans un hôtel",
             _ => "Au Pavillon 46, en personne",
         },
-        KindSubject: kind => kind switch { "video" => " (appel vidéo)", "phone" => " (appel téléphonique)", _ => "" },
-        ViaBookingLink: "Lien de réservation du site (liste d'attente ou membre)");
+        KindSubject: kind => kind switch
+        {
+            "video" => " (appel vidéo)",
+            "phone" => " (appel téléphonique)",
+            "address" => " (à l'adresse de son choix)",
+            "hotel" => " (dans un hôtel)",
+            _ => "",
+        },
+        ViaBookingLink: "Lien de réservation du site (liste d'attente ou membre)",
+        // The address or the hotel, as the person wrote it.
+        PlaceLabel: "Lieu");
 
     /// <summary>
-    /// How the meeting is held, in the person's confirmation email. <c>Subject</c>
-    /// is for a video or phone call; in person keeps MeetingConfirmation's.
+    /// How the meeting is held, in the person's emails. <c>Subject</c> is the
+    /// confirmation's for anything but a meeting at the club, which keeps
+    /// MeetingConfirmation's. <c>PlaceLabel</c> names the line that repeats the
+    /// address or the hotel the person gave.
     /// </summary>
     public record MeetingKindStrings(
         string Label,
@@ -358,28 +426,54 @@ public static class EmailTranslations
         Func<string, string, string> Subject,
         string PhoneLabel,
         string VideoNote,
-        Func<string, string> PhoneNote
+        Func<string, string> PhoneNote,
+        Func<string, string> PlaceLabel,
+        string PlaceNote
     );
 
     public static MeetingKindStrings MeetingKind(string lang) => lang == "en"
         ? new MeetingKindStrings(
             Label: "Format",
-            Name: kind => kind switch { "video" => "Video call", "phone" => "Phone call", _ => "In person, at Pavillon 46" },
-            Subject: (kind, when) => kind == "video"
-                ? $"Your video call with Pavillon 46 is confirmed — {when}"
-                : $"Your call with Pavillon 46 is confirmed — {when}",
+            Name: kind => kind switch
+            {
+                "video" => "Video call",
+                "phone" => "Phone call",
+                "address" => "At an address of your choice",
+                "hotel" => "At a hotel",
+                _ => "In person, at Pavillon 46",
+            },
+            Subject: (kind, when) => kind switch
+            {
+                "video" => $"Your video call with Pavillon 46 is confirmed — {when}",
+                "phone" => $"Your call with Pavillon 46 is confirmed — {when}",
+                _ => $"Your meeting with Pavillon 46 is confirmed — {when}",
+            },
             PhoneLabel: "Your number",
             VideoNote: "We will email you the link to join the video call before the meeting.",
-            PhoneNote: phone => $"We will call you on {phone} at the time you chose.")
+            PhoneNote: phone => $"We will call you on {phone} at the time you chose.",
+            PlaceLabel: kind => kind == "hotel" ? "Hotel" : "Address",
+            PlaceNote: "A member of our team will meet you there at the time you chose.")
         : new MeetingKindStrings(
             Label: "Format",
-            Name: kind => kind switch { "video" => "Appel vidéo", "phone" => "Appel téléphonique", _ => "Au Pavillon 46, en personne" },
-            Subject: (kind, when) => kind == "video"
-                ? $"Votre appel vidéo avec le Pavillon 46 est confirmé — {when}"
-                : $"Votre appel avec le Pavillon 46 est confirmé — {when}",
+            Name: kind => kind switch
+            {
+                "video" => "Appel vidéo",
+                "phone" => "Appel téléphonique",
+                "address" => "À l'adresse de votre choix",
+                "hotel" => "Dans un hôtel",
+                _ => "Au Pavillon 46, en personne",
+            },
+            Subject: (kind, when) => kind switch
+            {
+                "video" => $"Votre appel vidéo avec le Pavillon 46 est confirmé — {when}",
+                "phone" => $"Votre appel avec le Pavillon 46 est confirmé — {when}",
+                _ => $"Votre rendez-vous avec le Pavillon 46 est confirmé — {when}",
+            },
             PhoneLabel: "Votre numéro",
             VideoNote: "Nous vous enverrons le lien de l'appel vidéo par e-mail avant le rendez-vous.",
-            PhoneNote: phone => $"Nous vous appellerons au {phone} à l'heure convenue.");
+            PhoneNote: phone => $"Nous vous appellerons au {phone} à l'heure convenue.",
+            PlaceLabel: kind => kind == "hotel" ? "Hôtel" : "Adresse",
+            PlaceNote: "Un membre de notre équipe vous y retrouvera à l'heure convenue.");
 
     /// <summary>The personal booking link, sent on request from the booking page.</summary>
     public record MeetingLinkStrings(

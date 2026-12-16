@@ -27,7 +27,7 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
 | `src/lib/translations.ts` | All French and English copy, plus `OPENING_YEAR`. |
 | `src/lib/motion.ts` | Typed easing curves for framer-motion. |
 | `src/lib/press.ts` | The press coverage: the one list behind the Press page ("Ils parlent de nous" / "As featured in") and the footers' "Vu dans / As featured in" line. An entry may have no article online (then no link is shown) and an optional logo in `public/press/` (`frontend/README.md`, Press logos); without one, `components/PressWordmark.tsx` sets the name in Jost. |
-| `src/lib/booking.ts` | Pure date, calendar-grid and `.ics` helpers for meetings (Zurich `YYYY-MM-DD` strings, no time-zone drift). |
+| `src/lib/booking.ts` | Pure date and calendar-grid helpers for meetings (Zurich `YYYY-MM-DD` strings, no time-zone drift). |
 | `src/lib/errorReporter.ts` | Reports uncaught errors and unhandled rejections to `POST /api/client-errors`; installed in `main.tsx`. |
 | `src/lib/scroll.ts` | `scrollPageToTop()`, `scrollToElement()`, `useReveal()`, `prefersReducedMotion()`. Most pages scroll inside `<body>`, not the document — see Gotchas. |
 | `src/lib/constants.ts` | App name, default language (`fr`), image paths, shared animation variants. |

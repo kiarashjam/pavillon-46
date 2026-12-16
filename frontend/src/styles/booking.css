@@ -194,6 +194,9 @@ body:has(.book-page) { height: auto; overflow: visible; }
   font-weight: 400;
   line-height: 1.5;
   color: var(--color-cream);
+  /* The place is the visitor's own text: an address without a space must not
+     widen the panel. */
+  overflow-wrap: anywhere;
 }
 .book-code {
   display: inline-block;
@@ -744,7 +747,8 @@ body:has(.book-page) { height: auto; overflow: visible; }
 }
 @keyframes bookSpin { to { transform: rotate(360deg); } }
 
-/* ---------- How to meet (radio cards) ---------- */
+/* ---------- How to meet (radio cards, then where for an address or a hotel) ---------- */
+.book-meet { display: grid; gap: 14px; min-width: 0; }
 .book-types { margin: 0; padding: 0; border: 0; min-width: 0; }
 .book-types-legend { display: block; margin-bottom: 10px; padding: 0; }
 .book-types-grid {
@@ -906,7 +910,7 @@ body:has(.book-page) { height: auto; overflow: visible; }
 }
 .book-gate-again:focus-visible { outline: 2px solid var(--color-coral); outline-offset: 3px; }
 
-/* ---------- Confirmation ---------- */
+/* ---------- Request sent ---------- */
 .book-done {
   max-width: 640px;
   text-align: center;
@@ -968,6 +972,7 @@ body:has(.book-page) { height: auto; overflow: visible; }
   margin: 0;
   font-size: 15.5px;
   color: var(--book-ink);
+  overflow-wrap: anywhere;
 }
 .book-done-actions {
   display: flex;

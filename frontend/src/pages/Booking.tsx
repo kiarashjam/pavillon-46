@@ -21,7 +21,6 @@ import {
   addDays,
   addMinutes,
   addMonths,
-  buildIcs,
   capitalise,
   firstOfMonth,
   formatLongDate,
@@ -41,13 +40,26 @@ const PATHS: Record<Language, string> = { fr: '/rendez-vous', en: '/en/meeting' 
 const CONTACT_EMAIL = 'info@pavillon46.ch'
 // One availability call covers this many days (the API allows 92).
 const WINDOW_DAYS = 92
-// Until the settings arrive: every way to meet, in the page's order.
-const ALL_TYPES: MeetingType[] = ['in_person', 'video', 'phone']
+// Until the settings arrive: the ways to meet on offer by default, in the
+// page's order. (At the club and by phone exist too, when the settings offer them.)
+const ALL_TYPES: MeetingType[] = ['video', 'address', 'hotel']
+const PLACE_MAX = 200
 
 type Stage = 'pick' | 'details' | 'done'
-type Field = 'firstName' | 'lastName' | 'email' | 'phone' | 'message'
-type ErrorKey = 'errFirstName' | 'errLastName' | 'errEmail' | 'errPhone' | 'errMessage'
+type Field = 'place' | 'firstName' | 'lastName' | 'email' | 'phone' | 'message'
+type ErrorKey = 'errPlace' | 'errFirstName' | 'errLastName' | 'errEmail' | 'errPhone' | 'errMessage'
 type BannerKey = 'errTaken' | 'errRateLimited' | 'errGeneric'
+
+/** The fields in the order the form shows them, each with what to say when it
+ *  is wrong, whether this page or the server found it so. */
+const FIELD_ERRORS: [Field, ErrorKey][] = [
+  ['place', 'errPlace'],
+  ['firstName', 'errFirstName'],
+  ['lastName', 'errLastName'],
+  ['email', 'errEmail'],
+  ['phone', 'errPhone'],
+  ['message', 'errMessage'],
+]
 
 /** The personal link the visitor came with: a CadenceE invitation
  *  (`?invite=`) or this site's own booking link (`?link=`). */
@@ -63,8 +75,14 @@ interface InviteState {
 const EMAIL_RE = /^[^\s@<>(),;:"\\]+@[^\s@<>(),;:"\\]+\.[^\s@<>(),;:"\\]{2,}$/
 const PHONE_RE = /^\+?[0-9 ().\-/]+$/
 
-function validate(form: Record<Field, string>): Partial<Record<Field, ErrorKey>> {
+/** The ways to meet that need the visitor to say where. */
+function needsPlace(type: MeetingType): type is 'address' | 'hotel' {
+  return type === 'address' || type === 'hotel'
+}
+
+function validate(form: Record<Field, string>, type: MeetingType): Partial<Record<Field, ErrorKey>> {
   const errors: Partial<Record<Field, ErrorKey>> = {}
+  if (needsPlace(type) && (!form.place.trim() || form.place.trim().length > PLACE_MAX)) errors.place = 'errPlace'
   if (!form.firstName.trim() || form.firstName.trim().length > 80) errors.firstName = 'errFirstName'
   if (!form.lastName.trim() || form.lastName.trim().length > 80) errors.lastName = 'errLastName'
   if (!EMAIL_RE.test(form.email.trim())) errors.email = 'errEmail'
@@ -89,17 +107,27 @@ function availableLabel(t: BookingTranslations, count: number): string {
 }
 
 function typeName(t: BookingTranslations, type: MeetingType): string {
-  return type === 'video' ? t.typeVideo : type === 'phone' ? t.typePhone : t.typeInPerson
+  if (type === 'video') return t.typeVideo
+  if (type === 'address') return t.typeAddress
+  if (type === 'hotel') return t.typeHotel
+  return type === 'phone' ? t.typePhone : t.typeInPerson
 }
 
 function typeHint(t: BookingTranslations, type: MeetingType): string {
-  return type === 'video' ? t.typeVideoHint : type === 'phone' ? t.typePhoneHint : t.typeInPersonHint
+  if (type === 'video') return t.typeVideoHint
+  if (type === 'address') return t.typeAddressHint
+  if (type === 'hotel') return t.typeHotelHint
+  return type === 'phone' ? t.typePhoneHint : t.typeInPersonHint
 }
 
-/** Where, or how, the meeting happens: the address in person, else what to expect. */
-function typeDetail(t: BookingTranslations, type: MeetingType, phone: string): { label: string; value: string } {
+/** Where, or how, the meeting happens: the place the visitor typed (the way
+ *  to meet until they have), the club's address, else what to expect. */
+function typeDetail(
+  t: BookingTranslations, type: MeetingType, phone: string, place: string,
+): { label: string; value: string } {
   if (type === 'video') return { label: t.formatLabel, value: t.videoValue }
   if (type === 'phone') return { label: t.formatLabel, value: fill(t.phoneValue, { phone }) }
+  if (needsPlace(type)) return { label: t.placeLabel, value: place || typeName(t, type) }
   return { label: t.placeLabel, value: t.placeValue }
 }
 
@@ -224,7 +252,9 @@ export default function Booking({ lang }: { lang: Language }) {
   const [stage, setStage] = useState<Stage>('pick')
   const [selectedDate, setSelectedDate] = useState<IsoDate | null>(null)
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
-  const [form, setForm] = useState<Record<Field, string>>({ firstName: '', lastName: '', email: '', phone: '', message: '' })
+  const [form, setForm] = useState<Record<Field, string>>({
+    place: '', firstName: '', lastName: '', email: '', phone: '', message: '',
+  })
   const [meetingType, setMeetingType] = useState<MeetingType | null>(null)
   const [errors, setErrors] = useState<Partial<Record<Field, ErrorKey>>>({})
   const [banner, setBanner] = useState<BannerKey | null>(null)
@@ -338,12 +368,19 @@ export default function Booking({ lang }: { lang: Language }) {
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }))
   }
 
+  // An address and a hotel share the one place field: what was typed stays,
+  // its error goes (it was about the other way to meet).
+  const chooseType = (type: MeetingType) => {
+    setMeetingType(type)
+    if (errors.place) setErrors((prev) => ({ ...prev, place: undefined }))
+  }
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!selectedDate || !selectedTime || submitting) return
-    const found = validate(form)
+    const found = validate(form, chosenType)
     setErrors(found)
-    const firstInvalid = (['firstName', 'lastName', 'email', 'phone', 'message'] as Field[]).find((f) => found[f])
+    const firstInvalid = FIELD_ERRORS.find(([f]) => found[f])?.[0]
     if (firstInvalid) {
       fieldRefs.current[firstInvalid]?.focus()
       return
@@ -361,6 +398,7 @@ export default function Booking({ lang }: { lang: Language }) {
         message: form.message.trim(),
         language: lang,
         meetingType: chosenType,
+        place: needsPlace(chosenType) ? form.place.trim() : undefined,
         invite: invite.status === 'valid' && invite.source === 'invite' ? inviteToken : undefined,
         link: invite.status === 'valid' && invite.source === 'link' ? linkToken : undefined,
       })
@@ -385,40 +423,30 @@ export default function Booking({ lang }: { lang: Language }) {
         setBanner('errRateLimited')
       } else {
         // 400s are caught by the checks above before they reach the server.
-        setBanner('errGeneric')
+        // Should it still refuse a field (`field` names it), the field says
+        // so in the page's language, never with the server's message.
+        const named = err instanceof ApiError && err.status === 400 ? err.field : undefined
+        const refused = FIELD_ERRORS.find(([f]) => f === named)
+        if (refused && (refused[0] !== 'place' || needsPlace(chosenType))) {
+          setErrors((prev) => ({ ...prev, [refused[0]]: refused[1] }))
+          fieldRefs.current[refused[0]]?.focus()
+        } else {
+          setBanner('errGeneric')
+        }
       }
     } finally {
       setSubmitting(false)
     }
   }
 
-  const downloadIcs = () => {
-    if (!booked) return
-    const type = booked.meetingType ?? 'in_person'
-    const phone = form.phone.trim()
-    const ics = buildIcs({
-      uid: `${booked.id}@pavillon46.ch`,
-      startsAt: booked.startsAt,
-      durationMinutes: booked.durationMinutes,
-      title: type === 'video' ? t.icsTitleVideo : type === 'phone' ? t.icsTitlePhone : t.icsTitle,
-      location: type === 'video' ? t.icsLocationVideo : type === 'phone' ? fill(t.icsLocationPhone, { phone }) : t.placeValue,
-      description: t.icsDescription,
-    })
-    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = lang === 'fr' ? 'pavillon46-rendez-vous.ics' : 'pavillon46-meeting.ics'
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-
   const step = stage === 'details' ? 3 : stage === 'done' ? 4 : selectedDate ? 2 : 1
   const greetingName = invite.status === 'valid' ? invite.firstName : ''
   const shownType = stage === 'done' && booked ? booked.meetingType ?? chosenType : chosenType
-  const fact = typeDetail(t, shownType, form.phone.trim())
-  const factValue = shownType === 'in_person' ? t.placeValue : typeName(t, shownType)
+  // On the last screen, the place as the server kept it.
+  const shownPlace = (stage === 'done' && booked?.place) || form.place.trim()
+  const fact = typeDetail(t, shownType, form.phone.trim(), shownPlace)
+  // The estate panel names the way to meet; a place replaces it once there is one.
+  const factValue = shownType === 'in_person' || needsPlace(shownType) ? fact.value : typeName(t, shownType)
 
   return (
     <div className="book-page">
@@ -635,30 +663,49 @@ export default function Booking({ lang }: { lang: Language }) {
                 </h2>
 
                 <form className="book-form" onSubmit={submit} noValidate>
-                  {offeredTypes.length > 1 && (
-                    <fieldset className="book-types">
-                      <legend className="book-label book-types-legend">{t.meetingTypeLegend}</legend>
-                      <div className="book-types-grid">
-                        {offeredTypes.map((type) => (
-                          <label key={type} className={`book-type${chosenType === type ? ' is-selected' : ''}`}>
-                            <input
-                              type="radio"
-                              name="book-type"
-                              value={type}
-                              className="book-type-input"
-                              checked={chosenType === type}
-                              onChange={() => setMeetingType(type)}
-                            />
-                            <span className="book-type-ico" aria-hidden="true">{TYPE_ICONS[type]}</span>
-                            <span className="book-type-text">
-                              <span className="book-type-name">{typeName(t, type)}</span>
-                              <span className="book-type-hint">{typeHint(t, type)}</span>
-                            </span>
-                            <span className="book-type-dot" aria-hidden="true" />
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
+                  {(offeredTypes.length > 1 || needsPlace(chosenType)) && (
+                    <div className="book-meet">
+                      {offeredTypes.length > 1 && (
+                        <fieldset className="book-types">
+                          <legend className="book-label book-types-legend">{t.meetingTypeLegend}</legend>
+                          <div className="book-types-grid">
+                            {offeredTypes.map((type) => (
+                              <label key={type} className={`book-type${chosenType === type ? ' is-selected' : ''}`}>
+                                <input
+                                  type="radio"
+                                  name="book-type"
+                                  value={type}
+                                  className="book-type-input"
+                                  checked={chosenType === type}
+                                  onChange={() => chooseType(type)}
+                                />
+                                <span className="book-type-ico" aria-hidden="true">{TYPE_ICONS[type]}</span>
+                                <span className="book-type-text">
+                                  <span className="book-type-name">{typeName(t, type)}</span>
+                                  <span className="book-type-hint">{typeHint(t, type)}</span>
+                                </span>
+                                <span className="book-type-dot" aria-hidden="true" />
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      )}
+                      {/* Where to meet, right under the ways to meet: one field
+                          for an address or a hotel, labelled for the one chosen. */}
+                      {needsPlace(chosenType) && (
+                        <TextField
+                          id="book-place"
+                          label={chosenType === 'hotel' ? t.placeHotelLabel : t.placeAddressLabel}
+                          placeholder={chosenType === 'hotel' ? t.placeHotelPlaceholder : t.placeAddressPlaceholder}
+                          value={form.place}
+                          autoComplete={chosenType === 'hotel' ? 'off' : 'street-address'}
+                          maxLength={PLACE_MAX}
+                          error={errors.place && t[errors.place]}
+                          inputRef={(el) => { fieldRefs.current.place = el }}
+                          onChange={(v) => updateField('place', v)}
+                        />
+                      )}
+                    </div>
                   )}
                   <div className="book-form-row">
                     <TextField
@@ -709,7 +756,7 @@ export default function Booking({ lang }: { lang: Language }) {
 
                   <button type="submit" className="book-btn book-btn-primary book-submit" disabled={submitting} aria-busy={submitting}>
                     {submitting && <span className="book-spinner" aria-hidden="true" />}
-                    {submitting ? t.confirming : t.confirm}
+                    {submitting ? t.sendingRequest : t.sendRequest}
                   </button>
                 </form>
               </div>
@@ -774,14 +821,9 @@ export default function Booking({ lang }: { lang: Language }) {
                   )}
                 </dl>
 
+                {/* No "add to my calendar" here: the meeting is a request until
+                    the team has confirmed it. */}
                 <div className="book-done-actions">
-                  <button type="button" className="book-btn book-btn-primary" onClick={downloadIcs}>
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="book-btn-ico">
-                      <rect x="3.5" y="5" width="17" height="15" rx="3" stroke="currentColor" strokeWidth="1.6" />
-                      <path d="M3.5 9.5h17M8 3v4M16 3v4M12 12.5v5M9.5 15h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                    </svg>
-                    {t.addToCalendar}
-                  </button>
                   <Link to="/" className="book-btn book-btn-ghost">{t.backHome}</Link>
                 </div>
                 <p className="book-done-contact">
@@ -806,6 +848,18 @@ export default function Booking({ lang }: { lang: Language }) {
 }
 
 const TYPE_ICONS: Record<MeetingType, JSX.Element> = {
+  address: (
+    <svg viewBox="0 0 24 24" fill="none">
+      <path d="M12 20.8s6.4-5.4 6.4-10.7a6.4 6.4 0 0 0-12.8 0c0 5.3 6.4 10.7 6.4 10.7z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <circle cx="12" cy="10.1" r="2.3" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  ),
+  hotel: (
+    <svg viewBox="0 0 24 24" fill="none">
+      <path d="M3.5 18.5v-12M3.5 15h17v3.5M11 15V9.6h6.5a3 3 0 0 1 3 3V15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="7.2" cy="11.3" r="1.7" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  ),
   in_person: (
     <svg viewBox="0 0 24 24" fill="none">
       <path d="M3.5 20h17M5.5 20V10.2L12 5l6.5 5.2V20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1139,7 +1193,8 @@ function SlotGroups({
 }
 
 function TextField({
-  id, label, value, onChange, type = 'text', autoComplete, inputMode, hint, error, locked, lockedHint, inputRef,
+  id, label, value, onChange, type = 'text', autoComplete, inputMode, placeholder, maxLength, hint, error, locked,
+  lockedHint, inputRef,
 }: {
   id: string
   label: string
@@ -1148,6 +1203,8 @@ function TextField({
   type?: string
   autoComplete?: string
   inputMode?: 'email' | 'tel' | 'text'
+  placeholder?: string
+  maxLength?: number
   hint?: string
   error?: string | false
   locked?: boolean
@@ -1168,6 +1225,12 @@ function TextField({
           value={value}
           autoComplete={autoComplete}
           inputMode={inputMode}
+          placeholder={placeholder}
+          maxLength={maxLength}
+          // Every field drawn with this must be filled in (the one optional
+          // field, the message, is a textarea of its own). The form is
+          // `noValidate`, so this only tells assistive technology.
+          required
           readOnly={locked}
           aria-invalid={!!error}
           aria-describedby={describedBy}

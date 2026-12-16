@@ -134,3 +134,15 @@ public class CadenceHandoffResponse
     public string Status { get; set; } = "";
     public string? Message { get; set; }
 }
+
+/// <summary>
+/// <c>meeting.decision</c>: the team's answer, given in the CRM, to a meeting
+/// request this site reported there. <c>decision</c> is "approve" or "decline";
+/// <c>bookingId</c> is the id this site sent with the request.
+/// </summary>
+public class CadenceMeetingDecisionPayload
+{
+    public int Version { get; set; }
+    public string? BookingId { get; set; }
+    public string? Decision { get; set; }
+}

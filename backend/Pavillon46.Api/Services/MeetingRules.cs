@@ -9,6 +9,8 @@ public static partial class MeetingRules
     public const int MaxEmailLength = 254;
     public const int MaxPhoneLength = 32;
     public const int MaxMessageLength = 1000;
+    // An address or a hotel's name, on one line.
+    public const int MaxPlaceLength = 200;
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
