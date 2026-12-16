@@ -111,6 +111,15 @@ Events:
   shows in their portal straight away: `200 { ok: true, credited: false, recorded }`, where
   `recorded` is false when the CRM names nobody who is a member here or the contact has no email.
   CadenceE should send it whenever "Referred by" is set or changed, signed or not.
+- `meeting.decision` — the team approved or declined a meeting request on the lead in the CRM.
+  `payload` is `{ version: 1, bookingId, decision: "approve" | "decline" }`. Answers
+  `200 { ok: true, status: "booked" | "declined", changed, emailed }`: `changed` is false when
+  the CRM repeats an answer already given (a retry after a lost reply; no second email), `emailed`
+  whether the person's email left. `404 not_found` for an unknown booking, or one of another
+  workspace (the invitation's, or `CADENCE_ORGANIZATION_ID` for a walk-in); `409 not_pending`,
+  with the booking's `status`, when the request was already answered the other way or cancelled;
+  `409 past` when approving a request whose time has gone by; `400 invalid_decision`. See
+  [Meetings](#meetings).
 - Anything else answers `200 { ok: true, ignored: true }`, so the CRM does not retry it.
 
 **Referrals.** A handoff or a `member.referrer` event credits the referral of the member the CRM
@@ -142,6 +151,8 @@ What a `deal.onboarding` does (`CadenceOnboardingService`):
    with inline styles only so the portal sends it as designed) is in `docs/cadence/`: paste
    `founders-letter.fr.html` and `founders-letter.en.html` into CadenceE's Settings › Welcome & portal,
    each under its language. Their subjects are in the comment at the top of each file.
+   (The invitation to a meeting the CRM sends leads, "Le Pavillon 46 arrive.", is in
+   `docs/cadence/invitation/`, with its images and the one-time steps in CadenceE.)
 5. **The answer:** `200 { accountId, status: "created" | "existing" }`. A handoff that can never be
    valid (no email, an unknown version) answers `200 { status: "rejected", message }` and is
    reported as `failed`, so the CRM stops retrying it; without a callback it answers `400`.
@@ -216,19 +227,28 @@ record a further referrer for the team to decide) and a meetings walk-in, as JSO
 The booking page (`/rendez-vous`, `/en/meeting`) and the admin console's Meetings section. Every
 date is `yyyy-MM-dd` and every time `HH:mm`, wall-clock **Europe/Zurich**.
 
+**A booking is a request.** What the page saves is `requested`: it holds its slot, the person is
+told the request was received, and nothing is confirmed. The team answers it, on the lead in
+CadenceE (`meeting.decision`, [the handoff contract](#cadencee-crm)) or in the admin
+console: approved, it becomes `booked` and the person gets the confirmation; declined, it becomes
+`declined`, the slot is free again and the person is asked to choose another time. A `booked`
+meeting can then be `cancelled`. Bookings from before requests existed are `booked`.
+
 | Verb | Route | Auth | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/meetings/availability?from=&to=` | public | Free slots per day, at most 92 days per call |
 | `GET` | `/api/meetings/invite?token=` | public | Checks a CadenceE invitation token. 60 per minute per IP |
 | `GET` | `/api/meetings/booking-link?token=` | public | Checks a booking link this site signed → `{ valid, firstName, lastName, email }` or `{ valid: false }`. 60 per minute per IP |
 | `POST` | `/api/meetings/booking-link` | public | "Already on the waitlist? Get your booking link": `{ email, language }` → always `200 { ok: true }` at a set pace; emails the link only to a waitlist applicant or an active member. 3 per 15 minutes per email, 20 per hour per IP (`429 rate_limited`); `400 invalid_email` |
-| `POST` | `/api/meetings/bookings` | public | Books a slot. 10 per 15 minutes per IP, 5 per hour per email. `403 waitlist_required` while the waitlist comes first and there is no valid invitation or booking link |
+| `POST` | `/api/meetings/bookings` | public | Asks for a slot: saved as a request (`status: "requested"`) that holds it until the team answers. 10 per 15 minutes per IP, 5 per hour per email. `403 waitlist_required` while the waitlist comes first and there is no valid invitation or booking link |
 | `GET` | `/api/admin/meetings/settings` | admin | Slot length, weekly hours, notice, horizon, notification addresses, waitlist first, ways to meet |
-| `PUT` | `/api/admin/meetings/settings` | admin | Change any of them (fields left out are kept): `slotMinutes`, `weekdays`, `minNoticeHours`, `horizonDays`, `notifyEmails`, `waitlistRequired` (bool), `meetingTypes` (`in_person`/`video`/`phone`, at least one, else `400 invalid_settings`). Both answers also carry the read-only `bookingLinksAvailable` |
+| `PUT` | `/api/admin/meetings/settings` | admin | Change any of them (fields left out are kept): `slotMinutes`, `weekdays`, `minNoticeHours`, `horizonDays`, `notifyEmails`, `waitlistRequired` (bool), `meetingTypes` (`video`/`address`/`hotel`/`in_person`/`phone`, at least one, else `400 invalid_settings`). Both answers also carry the read-only `bookingLinksAvailable` |
 | `GET` | `/api/admin/meetings/days?from=&to=` | admin | Each date as the team set it and as the public sees it, with bookings and free slots |
 | `PUT` | `/api/admin/meetings/days/{date}` | admin | `{ status: "open" \| "full" \| "closed" \| "default" }` for one date |
-| `GET` | `/api/admin/meetings/bookings?from=&to=&status=` | admin | Bookings, upcoming first (soonest at the top), then past ones; `status` is `all` (default), `booked` or `cancelled` |
-| `POST` | `/api/admin/meetings/bookings/{id}/cancel` | admin | Cancels: frees the slot, emails the person, tells the CRM. `409 already_cancelled`, `404 not_found` |
+| `GET` | `/api/admin/meetings/bookings?from=&to=&status=` | admin | Bookings, upcoming first (soonest at the top), then past ones; `status` is `all` (default), `requested`, `booked`, `declined` or `cancelled`. Also `upcoming` (confirmed meetings ahead) and `requested` (requests still to come that nobody answered, whatever the filter) |
+| `POST` | `/api/admin/meetings/bookings/{id}/approve` | admin | Approves a request: the meeting is `booked`, the person gets the confirmation, the CRM is told → `{ booking, emailed }`. `409 past` once its time has gone by, `409 not_pending` when it was already declined or cancelled, `404 not_found`. Approving one already approved changes nothing and sends nothing |
+| `POST` | `/api/admin/meetings/bookings/{id}/decline` | admin | Declines a request: frees the slot, asks the person to choose another time, tells the CRM → `{ booking, emailed }`. `409 not_pending` when it was already approved, `404 not_found` |
+| `POST` | `/api/admin/meetings/bookings/{id}/cancel` | admin | Cancels a confirmed meeting: frees the slot, emails the person, tells the CRM. `409 not_confirmed` for a request (approve or decline it), `409 already_cancelled`, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/resend` | admin | "Send again": one attempt now to bring CadenceE up to date with the booking, even after a refusal → `{ booking, synced }` |
 
 **The rules** (`MeetingCalendar`). Settings default to 45-minute slots, Monday to Friday 10:00–18:00
@@ -238,37 +258,53 @@ apart: `open` opens it with its weekday's hours (a single Saturday, say), `full`
 `closed` closes it; `default`, or the status its weekday already has, removes the override. The
 public status of a date is `closed` when it is past, beyond the horizon, closed, has no slot in its
 hours, or every slot starts inside the minimum notice; `full` when the team set it full or every
-bookable slot is taken; `open` otherwise. A slot is taken when any booking overlaps it, so bookings
+bookable slot is taken; `open` otherwise. A slot is taken when any request or confirmed meeting
+overlaps it (a declined or cancelled one frees it), so bookings
 made before a change of slot length still block their time. Daylight saving: a start time the
 spring-forward skips (02:00–02:59 on the last Sunday of March) is never a slot; one the autumn
 fall-back repeats is always its first occurrence, summer time (`+02:00`); `startsAt` is always a
 full date and time with its offset.
 
 `GET /api/meetings/availability` answers `{ timeZone: "Europe/Zurich", slotMinutes, today,
-lastDate, waitlistRequired, meetingTypes: ["in_person", "video", "phone"], days: [ { date, status:
+lastDate, waitlistRequired, meetingTypes: ["video", "address", "hotel"], days: [ { date, status:
 "open" | "full" | "closed", slots: ["10:00", …] } ] }` — `slots` are the free ones only; `today` and
 `lastDate` (the last bookable day) are in Zurich; `meetingTypes` are the ways to meet on offer, in
 display order. `400 invalid_range` for a missing, reversed or longer than 92-day range.
 
 `POST /api/meetings/bookings` takes `{ date, time, firstName, lastName, email, phone, message,
-language: "fr" | "en", meetingType: "in_person" | "video" | "phone", invite, link }` (`message`,
-`invite` and `link` optional; `meetingType` left out means in person) and answers `200 { id, date,
-time, durationMinutes, startsAt, meetingType }`, `startsAt` being ISO 8601 with the Zurich offset
-(`2026-11-20T10:00:00+01:00`). `409 slot_unavailable` when the slot is not, or no longer, free
+language: "fr" | "en", meetingType: "video" | "address" | "hotel" | "in_person" | "phone", place,
+invite, link }` (`message`, `invite` and `link` optional; `meetingType` left out means in person;
+`place` — the address, or the hotel and its town, one line of at most 200 characters — is required
+for `address` and `hotel` and ignored for the others) and answers `200 { id, date, time,
+durationMinutes, startsAt, meetingType, place, status: "requested" }`, `startsAt` being ISO 8601
+with the Zurich offset (`2026-11-20T10:00:00+01:00`) and `place` `""` when there is none.
+`409 slot_unavailable` when the slot is not, or no longer, free
 (checked and saved under one lock); `400 invalid_booking` with `field` for invalid input
-(`meetingType` when it is not one the settings offer); `403 waitlist_required` while the waitlist
+(`meetingType` when it is not one the settings offer, `place` when it is missing or too long);
+`403 waitlist_required` while the waitlist
 comes first and neither `invite` nor `link` is valid; `429 rate_limited`. The phone number is
 required for every booking, so a phone call always has its number. With a valid invitation the
 booking is linked to its lead and uses the invitation's email address; with a valid booking link it
 uses the link's address (and is marked `viaBookingLink`). After it is saved, nothing can fail it:
-the team (the notification addresses) gets a "Nouveau rendez-vous" email, the person a confirmation
-in their language, and the CRM is told in the background (below). Both emails say how the meeting is
-held: in person, the club's address; by video, that the team emails the link before the meeting (the
-team's email says to send it); by phone, the number the team will call.
+the team (the notification addresses) gets a "Nouvelle demande de rendez-vous" email that asks for
+an answer, the person a "we have received your request" email in their language, which says the
+time is not confirmed yet, and the CRM is told in the background (below).
 
-**The ways to meet** (`MeetingKinds`): `in_person`, `video`, `phone` — the same strings the page
-sends and CadenceE takes. Bookings from before the choice existed read as `in_person`. The admin
-settings choose which are offered (all three by default, at least one).
+**The answer** (`MeetingService.DecideAsync`, behind both the admin console and `meeting.decision`).
+Approving sends the person the confirmation, which says how the meeting is held: at the address or
+the hotel they gave; by video, that the team emails the link before the meeting; by phone, the
+number the team will call; in person, the club's address. Declining sends a short note with a link
+back to the booking page. Either is told to the CRM like any other change. The same answer twice
+changes nothing and emails nobody; the opposite answer is refused (`not_pending`), and a request
+whose time has gone by can only be declined (`past`). The wording of these emails is provisional
+(`EmailTranslations`, "PROVISIONAL WORDING"): the club will send its own.
+
+**The ways to meet** (`MeetingKinds`): `video`, `address` (an address the person chooses, their
+office for instance), `hotel` (a hotel they name), `in_person` (at the club), `phone` — the same
+strings the page sends and CadenceE takes. Bookings from before the choice existed read as
+`in_person`. The admin settings choose which are offered (`video`, `address` and `hotel` by
+default, at least one). Settings saved before `address` and `hotel` existed are moved to that
+default once (`MeetingSettings.MeetingTypesRevision`); what an admin chooses afterwards is kept.
 
 #### Waitlist first and booking links
 
@@ -318,8 +354,8 @@ splits into first word / rest. Without the secret no token is valid. `GET /api/m
 answers `{ valid: true, firstName, lastName, email, code }` or `{ valid: false }`. A booking whose
 token is invalid or expired goes through as a direct booking.
 
-**Telling the CRM** (`MeetingCrmNotifier`). Every booking, and every cancellation, is reported to
-CadenceE in the background once it is saved:
+**Telling the CRM** (`MeetingCrmNotifier`). Every request, and every change to it (approved,
+declined, cancelled), is reported to CadenceE in the background once it is saved:
 
 - **From a valid invitation** — `POST {u}/api/public/meetings`, `u` being the CRM URL the invitation
   carried.
@@ -328,17 +364,21 @@ CadenceE in the background once it is saved:
   `leadId` and `code` null; the CRM finds the lead by email or creates one with source
   "Rendez-vous pavillon46.ch".
 - **A walk-in otherwise** — a new lead through the leads webhook (`LEADS_WEBHOOK_URL` with
-  `LEADS_WEBHOOK_API_KEY`), `source: "Rendez-vous pavillon46.ch"`. The webhook has no place for
-  the time, the message or a cancellation, which is why the two settings above are preferred.
+  `LEADS_WEBHOOK_API_KEY`), `source: "Rendez-vous pavillon46.ch"`, sent once, when the request
+  arrives. The webhook has no place for the time, the message, an answer or a cancellation —
+  and the team cannot answer such a request from the CRM — which is why the two settings above
+  are preferred.
 
 The posts carry `X-Cadence-Timestamp` (Unix seconds) and `X-Cadence-Signature-256:
 sha256=<lowercase hex HMAC-SHA256(CADENCE_ONBOARDING_SECRET, "{timestamp}.{raw body}")>` — the
 scheme the CRM uses for its handoffs here — re-signed on every attempt. The body is `{
 "organizationId", "leadId", "code", "bookingId", "firstName", "lastName", "email", "phone",
 "message", "startsAt": "2026-11-20T10:00:00+01:00", "durationMinutes", "language", "meetingType":
-"in_person" | "video" | "phone", "status": "booked" | "cancelled" }`, always the booking's current
-status (a booking cancelled before the CRM
-heard of it is sent once, as cancelled). Both CRM URLs must be `https` (plain `http` in
+"video" | "address" | "hotel" | "in_person" | "phone", "place", "status": "requested" | "booked" |
+"declined" | "cancelled" }`, always the booking's current
+status (a request declined before the CRM
+heard of it is sent once, as declined). **The CRM must be deployed first**: one that does not know
+`requested` refuses the post, and the booking then shows "Refused by CadenceE" until "Send again". Both CRM URLs must be `https` (plain `http` in
 Development only), with no query, fragment or user info.
 
 **Nothing is lost.** What the CRM acknowledged (`2xx`) is recorded on the booking

@@ -7,7 +7,8 @@ namespace Pavillon46.Api.Controllers;
 
 /// <summary>
 /// The admin console's Meetings section: weekly hours and booking rules, which
-/// dates are open, full or closed, and the bookings.
+/// dates are open, full or closed, and the bookings — the requests waiting for
+/// an answer (approve or decline, as in CadenceE) and the meetings confirmed.
 /// </summary>
 [ApiController]
 [Route("api/admin/meetings")]
@@ -131,7 +132,7 @@ public class AdminMeetingsController : ControllerBase
             if (clean.Count == 0)
                 return BadRequest(Error("Offer at least one way to meet.", "invalid_settings"));
             if (clean.FirstOrDefault(k => !MeetingKinds.IsKind(k)) is { } bad)
-                return BadRequest(Error($"\"{bad}\" is not a way to meet: use in_person, video or phone.", "invalid_settings"));
+                return BadRequest(Error($"\"{bad}\" is not a way to meet: use {string.Join(", ", MeetingKinds.All)}.", "invalid_settings"));
             settings.MeetingTypes = clean;
         }
 
@@ -189,11 +190,12 @@ public class AdminMeetingsController : ControllerBase
             end = t;
         }
         var wanted = (status ?? "all").Trim().ToLowerInvariant();
-        if (wanted is not ("all" or "booked" or "cancelled"))
-            return BadRequest(Error("status must be all, booked or cancelled.", "invalid_status"));
+        if (wanted != "all" && !MeetingStatuses.IsStatus(wanted))
+            return BadRequest(Error("status must be all, requested, booked, declined or cancelled.", "invalid_status"));
 
         var now = DateTimeOffset.UtcNow;
-        var rows = (await _store.ListBookingsAsync(ct))
+        var all = await _store.ListBookingsAsync(ct);
+        var rows = all
             .Where(b => wanted == "all" || string.Equals(b.Status, wanted, StringComparison.OrdinalIgnoreCase))
             .Select(b => (Booking: b, Date: MeetingCalendar.TryParseDate(b.Date, out var d) ? d : DateOnly.MinValue,
                           StartsAt: MeetingCalendar.StartsAt(b.Date, b.Time)))
@@ -211,7 +213,38 @@ public class AdminMeetingsController : ControllerBase
             bookings = ordered,
             total = ordered.Count,
             upcoming = rows.Count(r => r.Instant >= now && r.Booking.IsBooked()),
+            // Requests still to come and waiting for an answer, whatever the
+            // filter and the dates asked for: the count behind the console's
+            // "requests to answer". (One whose time went by unanswered is
+            // listed with the past, and is no longer counted.)
+            requested = all.Count(b => b.IsRequested()
+                && DateTimeOffset.TryParse(MeetingCalendar.StartsAt(b.Date, b.Time), out var at) && at >= now),
             notInCrm = ordered.Count(b => b.Crm.Pending),
+        });
+    }
+
+    /// <summary>Approves a request: the meeting is confirmed and the person gets the confirmation email.</summary>
+    [HttpPost("bookings/{id}/approve")]
+    public Task<IActionResult> Approve(string id, CancellationToken ct) => Decide(id, approve: true, ct);
+
+    /// <summary>Declines a request: its slot is free again and the person is asked to choose another time.</summary>
+    [HttpPost("bookings/{id}/decline")]
+    public Task<IActionResult> Decline(string id, CancellationToken ct) => Decide(id, approve: false, ct);
+
+    private async Task<IActionResult> Decide(string id, bool approve, CancellationToken ct)
+    {
+        var result = await _meetings.DecideAsync(id, approve, ct);
+        if (result is null) return NotFound(Error("Booking not found.", "not_found"));
+        if (result.Refusal == "past")
+            return Conflict(Error("This meeting's time has passed: it can no longer be approved. Decline it, and the person is asked to choose another time.", "past"));
+        if (result.Refusal is not null)
+            return Conflict(Error("This request has already been answered.", "not_pending"));
+        _logger.LogInformation("meetings.decision booking={Booking} decision={Decision} changed={Changed} by={Admin}",
+            result.Booking.Id, approve ? "approved" : "declined", result.Changed, HttpContext.GetAdmin()?.MemberId);
+        return Ok(new
+        {
+            booking = BookingDto(result.Booking),
+            emailed = result.Emailed,
         });
     }
 
@@ -220,6 +253,10 @@ public class AdminMeetingsController : ControllerBase
     {
         var existing = await _store.GetBookingAsync(id, ct);
         if (existing is null) return NotFound(Error("Booking not found.", "not_found"));
+        // Only a confirmed meeting is cancelled; a request is declined instead,
+        // which tells the person something else.
+        if (existing.IsRequested()) return Conflict(Error("This request is not confirmed yet: approve or decline it.", "not_confirmed"));
+        if (existing.IsDeclined()) return Conflict(Error("This request was declined.", "already_cancelled"));
         if (!existing.IsBooked()) return Conflict(Error("This booking is already cancelled.", "already_cancelled"));
 
         var result = await _meetings.CancelAsync(existing.Id, ct);

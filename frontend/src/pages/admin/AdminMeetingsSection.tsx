@@ -2,7 +2,9 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import {
   ApiError,
+  adminApproveMeetingBooking,
   adminCancelMeetingBooking,
+  adminDeclineMeetingBooking,
   adminResendMeetingBooking,
   adminGetMeetingSettings,
   adminListMeetingBookings,
@@ -11,6 +13,7 @@ import {
   adminUpdateMeetingSettings,
   type AdminMeetingDayDto,
   type MeetingBookingDto,
+  type MeetingBookingStatus,
   type MeetingDayStatus,
   type MeetingSettingsDto,
   type MeetingType,
@@ -33,13 +36,16 @@ import {
 import type { AdminCtx } from '../../components/admin/AdminLayout'
 import AdminModal from '../../components/admin/AdminModal'
 import { AdminEmpty, AdminError, AdminSkeletonRows } from '../../components/admin/adminUi'
+import { useReveal } from '../../lib/scroll'
 
 type Tab = 'calendar' | 'bookings' | 'rules'
-type BookingFilter = 'upcoming' | 'past' | 'cancelled' | 'all'
+type BookingFilter = 'requests' | 'upcoming' | 'past' | 'closed' | 'all'
+/** What a window asks the admin to confirm for a booking. */
+type BookingAction = 'approve' | 'decline' | 'cancel'
 
 const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: 'calendar', label: 'Calendar', hint: 'Open, fill or close any day with one click' },
-  { id: 'bookings', label: 'Bookings', hint: 'Who is coming, and when' },
+  { id: 'bookings', label: 'Bookings', hint: 'Requests to answer, who is coming, and when' },
   { id: 'rules', label: 'Hours & rules', hint: 'Weekly hours, slot length, notice and who is told' },
 ]
 
@@ -48,17 +54,36 @@ const STATUSES: MeetingDayStatus[] = ['open', 'full', 'closed']
 const WEEKDAY_LONG = weekdayNames('en', 'long')
 const SLOT_CHOICES = [15, 20, 30, 45, 60, 75, 90, 120]
 const BOOKING_PAGE = '/rendez-vous'
+// In the booking page's order. The first three are on offer by default; the
+// club itself opens later, and older bookings were made there or by phone.
 const MEETING_TYPES: { id: MeetingType; label: string; hint: string }[] = [
-  { id: 'in_person', label: 'At the club', hint: 'In person, at Pavillon 46' },
   { id: 'video', label: 'Video call', hint: 'The team emails the link before the meeting' },
+  { id: 'address', label: 'At an address they chose', hint: 'Their office, for example; the page asks for the address' },
+  { id: 'hotel', label: 'At a hotel', hint: 'The page asks for the hotel and its town' },
+  { id: 'in_person', label: 'At the club', hint: 'In person, at Pavillon 46' },
   { id: 'phone', label: 'Phone call', hint: 'The team calls the number given' },
 ]
-const TYPE_LABEL: Record<MeetingType, string> = { in_person: 'In person', video: 'Video call', phone: 'Phone call' }
+const TYPE_LABEL = Object.fromEntries(MEETING_TYPES.map((m) => [m.id, m.label])) as Record<MeetingType, string>
+
+const BOOKING_STATUS: Record<MeetingBookingStatus, { label: string; pill: string }> = {
+  requested: { label: 'Requested', pill: 'is-requested' },
+  booked: { label: 'Confirmed', pill: 'is-active' },
+  declined: { label: 'Declined', pill: 'is-declined' },
+  cancelled: { label: 'Cancelled', pill: 'is-declined' },
+}
+const BOOKING_FILTERS: { id: BookingFilter; label: string }[] = [
+  { id: 'requests', label: 'Requests' },
+  { id: 'upcoming', label: 'Upcoming' },
+  { id: 'past', label: 'Past' },
+  { id: 'closed', label: 'Declined & cancelled' },
+  { id: 'all', label: 'All' },
+]
 
 /** What the team has to do for a booking, by the way it is held. */
 function typeTodo(b: MeetingBookingDto): string {
   if (b.meetingType === 'video') return `Email the video link to ${b.email} before the meeting`
   if (b.meetingType === 'phone') return `Call ${b.phone}`
+  if (b.meetingType === 'address' || b.meetingType === 'hotel') return b.place ? `Meet at ${b.place}` : 'No place given'
   return 'At the club'
 }
 
@@ -97,12 +122,15 @@ export default function AdminMeetingsSection() {
 
   // ---- bookings (also feed the KPI strip) --------------------------------
   const [bookings, setBookings] = useState<MeetingBookingDto[] | null>(null)
+  // Requests still to come that nobody has answered, as the server counts them.
+  const [requested, setRequested] = useState(0)
   const [bookingsError, setBookingsError] = useState<string | null>(null)
   const loadBookings = useCallback(async () => {
     setBookingsError(null)
     try {
       const res = await adminListMeetingBookings(token)
       setBookings(res.bookings)
+      setRequested(res.requested ?? 0)
     } catch (e) {
       setBookingsError(errorText(e, 'Could not load the bookings.'))
     }
@@ -139,11 +167,16 @@ export default function AdminMeetingsSection() {
         </div>
       </div>
 
-      <div className="adash-kpi-grid adash-kpi-grid-3">
+      <div className="adash-kpi-grid">
+        <div className={`adash-kpi adash-kpi-compact${requested > 0 ? ' adash-mtg-kpi-waiting' : ''}`}>
+          <span className="adash-kpi-label">Requests to answer</span>
+          <strong className="adash-kpi-value">{bookings ? requested : '—'}</strong>
+          <span className="adash-kpi-sub">{requested > 0 ? 'to approve or decline' : 'none waiting'}</span>
+        </div>
         <div className="adash-kpi adash-kpi-compact">
           <span className="adash-kpi-label">Upcoming</span>
           <strong className="adash-kpi-value">{bookings ? upcoming.length : '—'}</strong>
-          <span className="adash-kpi-sub">meetings booked ahead</span>
+          <span className="adash-kpi-sub">confirmed meetings ahead</span>
         </div>
         <div className="adash-kpi adash-kpi-compact">
           <span className="adash-kpi-label">Next 7 days</span>
@@ -155,7 +188,7 @@ export default function AdminMeetingsSection() {
           <strong className="adash-kpi-value adash-mtg-kpi-next">
             {next ? `${capitalise(formatLongDate(next.date, 'en').replace(/ \d{4}$/, ''))}, ${next.time}` : '—'}
           </strong>
-          <span className="adash-kpi-sub">{next ? `${next.firstName} ${next.lastName}` : 'nothing booked yet'}</span>
+          <span className="adash-kpi-sub">{next ? `${next.firstName} ${next.lastName}` : 'nothing confirmed yet'}</span>
         </div>
       </div>
 
@@ -180,6 +213,7 @@ export default function AdminMeetingsSection() {
         <MeetingBookingsPanel
           token={token}
           bookings={bookings}
+          requested={requested}
           error={bookingsError}
           onReload={loadBookings}
           dayFilter={dayFilter}
@@ -232,7 +266,8 @@ function MeetingCalendarPanel({
     }
   }, [token, month])
 
-  // Reload when the month changes, and when bookings change elsewhere (a cancel).
+  // Reload when the month changes, and when bookings change elsewhere (a
+  // request declined or a meeting cancelled frees its time).
   useEffect(() => {
     void load()
   }, [load, bookingsVersion])
@@ -371,12 +406,14 @@ function MeetingCalendarPanel({
 }
 
 // ---------------------------------------------------------------------------
-// Bookings: upcoming first, cancel with a confirmation.
+// Bookings: the requests to approve or decline, then who is coming. Each
+// answer, and a cancellation, is confirmed in a window first: it emails the guest.
 // ---------------------------------------------------------------------------
 
 function MeetingBookingsPanel({
   token,
   bookings,
+  requested,
   error,
   onReload,
   dayFilter,
@@ -384,47 +421,90 @@ function MeetingBookingsPanel({
 }: {
   token: string
   bookings: MeetingBookingDto[] | null
+  requested: number
   error: string | null
   onReload: () => Promise<void>
   dayFilter: IsoDate | null
   onClearDay: () => void
 }) {
-  const [filter, setFilter] = useState<BookingFilter>('upcoming')
-  const [confirming, setConfirming] = useState<MeetingBookingDto | null>(null)
+  // Until the admin picks one, the list opens on the requests when one is
+  // waiting, else on the upcoming meetings. Settled once, when the list first
+  // arrives: answering the last request must not move the admin elsewhere.
+  const [chosenFilter, setChosenFilter] = useState<BookingFilter | null>(null)
+  const openingFilter: BookingFilter = requested > 0 ? 'requests' : 'upcoming'
+  useEffect(() => {
+    if (bookings) setChosenFilter((f) => f ?? openingFilter)
+  }, [bookings, openingFilter])
+  const filter = chosenFilter ?? openingFilter
+
+  const [confirming, setConfirming] = useState<{ booking: MeetingBookingDto; action: BookingAction } | null>(null)
   const [busy, setBusy] = useState(false)
   const [resending, setResending] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  // `answered`: what came of a window (approve, decline, cancel). The row's
+  // buttons go with the answer and the line is above a list the admin may be
+  // far down, so it is brought into view and takes focus. "Send again" leaves
+  // both where they are.
+  const [notice, setNotice] = useState<{ text: string; answered: boolean } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const noticeRef = useReveal<HTMLParagraphElement>(notice?.answered ? notice : null)
   const titleId = useId()
 
   const now = Date.now()
+  const isFuture = (b: MeetingBookingDto) => Date.parse(b.startsAt) >= now
   const rows = (bookings ?? []).filter((b) => {
     if (dayFilter) return b.date === dayFilter
-    const future = Date.parse(b.startsAt) >= now
-    if (filter === 'upcoming') return b.status === 'booked' && future
-    if (filter === 'past') return b.status === 'booked' && !future
-    if (filter === 'cancelled') return b.status === 'cancelled'
+    if (filter === 'requests') return b.status === 'requested' && isFuture(b)
+    if (filter === 'upcoming') return b.status === 'booked' && isFuture(b)
+    // A request nobody answered before its time is past, not declined.
+    if (filter === 'past') return (b.status === 'booked' || b.status === 'requested') && !isFuture(b)
+    if (filter === 'closed') return b.status === 'declined' || b.status === 'cancelled'
     return true
   })
 
-  const cancel = async () => {
+  const ask = (booking: MeetingBookingDto, action: BookingAction) => {
+    setActionError(null)
+    setConfirming({ booking, action })
+  }
+
+  const goAhead = async () => {
     if (!confirming) return
+    const { booking, action } = confirming
     setBusy(true)
     setActionError(null)
     try {
-      const res = await adminCancelMeetingBooking(token, confirming.id)
+      const res = action === 'approve'
+        ? await adminApproveMeetingBooking(token, booking.id)
+        : action === 'decline'
+          ? await adminDeclineMeetingBooking(token, booking.id)
+          : await adminCancelMeetingBooking(token, booking.id)
       const who = `${res.booking.firstName} ${res.booking.lastName}`.trim()
-      setNotice(res.emailed
-        ? `Cancelled. ${who} has been emailed a short note.`
-        : `Cancelled. No email could be sent to ${who} — let them know yourself.`)
+      const done = action === 'approve' ? 'Confirmed' : action === 'decline' ? 'Declined' : 'Cancelled'
+      const emailed = action === 'approve'
+        ? `${who} has been emailed the confirmation.`
+        : action === 'decline'
+          ? `${who} has been emailed, with a link to choose another time.`
+          : `${who} has been emailed a short note.`
+      setNotice({
+        text: res.emailed ? `${done}. ${emailed}` : `${done}. No email could be sent to ${who} — let them know yourself.`,
+        answered: true,
+      })
       setConfirming(null)
       await onReload()
     } catch (e) {
-      if (e instanceof ApiError && e.errorType === 'already_cancelled') {
+      if (e instanceof ApiError && e.errorType === 'not_pending') {
+        // Someone else answered it meanwhile: the window has nothing left to
+        // confirm, so the page says it, above the list brought up to date.
+        setConfirming(null)
+        setNotice(null)
+        setActionError('This request was already answered. The list below is up to date.')
+        await onReload()
+      } else if (e instanceof ApiError && e.errorType === 'already_cancelled') {
         setConfirming(null)
         await onReload()
       } else {
-        setActionError(errorText(e, 'Could not cancel this booking.'))
+        setActionError(errorText(e, action === 'approve'
+          ? 'Could not approve this request.'
+          : action === 'decline' ? 'Could not decline this request.' : 'Could not cancel this booking.'))
       }
     } finally {
       setBusy(false)
@@ -438,9 +518,12 @@ function MeetingBookingsPanel({
     try {
       const res = await adminResendMeetingBooking(token, b.id)
       const who = `${b.firstName} ${b.lastName}`.trim()
-      setNotice(res.synced
-        ? `${who} is now in CadenceE.`
-        : `Still not in CadenceE: ${res.booking.crm.lastError ?? 'it could not be sent'}`)
+      setNotice({
+        text: res.synced
+          ? `${who} is now in CadenceE.`
+          : `Still not in CadenceE: ${res.booking.crm.lastError ?? 'it could not be sent'}`,
+        answered: false,
+      })
       await onReload()
     } catch (e) {
       setActionError(errorText(e, 'Could not send it again.'))
@@ -453,12 +536,28 @@ function MeetingBookingsPanel({
   // turn up on the page, which now goes to an error when one appears.
   const closeConfirm = () => { setActionError(null); setConfirming(null) }
 
+  const showRequests = () => {
+    onClearDay()
+    setChosenFilter('requests')
+  }
+
   const pendingCount = (bookings ?? []).filter((b) => b.crm.pending).length
 
   const fmtWhen = (b: MeetingBookingDto) => capitalise(formatLongDate(b.date, 'en', true))
 
   return (
     <>
+      {requested > 0 && (
+        <p className="adash-mtg-requests" role="status">
+          <span>{requested} meeting request{requested === 1 ? '' : 's'} waiting for an answer.</span>
+          {(dayFilter || filter !== 'requests') && (
+            <button type="button" className="adash-link" onClick={showRequests}>
+              Show {requested === 1 ? 'it' : 'them'}
+            </button>
+          )}
+        </p>
+      )}
+
       <div className="adash-head-actions adash-people-toolbar">
         {dayFilter ? (
           <span className="adash-mtg-chip">
@@ -466,10 +565,10 @@ function MeetingBookingsPanel({
             <button type="button" className="adash-link" onClick={onClearDay}>Show all</button>
           </span>
         ) : (
-          <div className="adash-seg" role="group" aria-label="Show">
-            {(['upcoming', 'past', 'cancelled', 'all'] as BookingFilter[]).map((f) => (
-              <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                {f === 'upcoming' ? 'Upcoming' : f === 'past' ? 'Past' : f === 'cancelled' ? 'Cancelled' : 'All'}
+          <div className="adash-seg adash-mtg-filters" role="group" aria-label="Show">
+            {BOOKING_FILTERS.map((f) => (
+              <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setChosenFilter(f.id)}>
+                {f.label}
               </button>
             ))}
           </div>
@@ -479,11 +578,11 @@ function MeetingBookingsPanel({
         </button>
       </div>
 
-      {notice && <p className="adash-mtg-ok" role="status">{notice}</p>}
+      {notice && <p className="adash-mtg-ok" role="status" tabIndex={-1} ref={noticeRef}>{notice.text}</p>}
       {error && <p className="adash-error" role="alert">{error}</p>}
-      {/* On the page only when the cancellation window is closed (it says its
-          own), and brought into view: "Send again" is pressed on a row that
-          may be far down the list. */}
+      {/* On the page only when no window is open (a window says its own), and
+          brought into view: "Send again" is pressed on a row that may be far
+          down the list. */}
       <AdminError message={confirming ? null : actionError} />
       {pendingCount > 0 && (
         <p className="adash-mtg-warn" role="status">
@@ -500,14 +599,21 @@ function MeetingBookingsPanel({
           </div>
         ) : rows.length === 0 ? (
           <AdminEmpty
-            title={dayFilter ? 'No booking that day' : filter === 'upcoming' ? 'No upcoming meeting' : 'Nothing here'}
-            hint={filter === 'upcoming' && !dayFilter
-              ? 'Bookings from the page and from CadenceE invitations appear here as they arrive.'
-              : undefined}
+            title={dayFilter
+              ? 'No booking that day'
+              : filter === 'requests' ? 'No request waiting' : filter === 'upcoming' ? 'No upcoming meeting' : 'Nothing here'}
+            hint={dayFilter
+              ? undefined
+              : filter === 'requests'
+                ? 'Requests from the page and from CadenceE invitations appear here as they arrive, to approve or decline.'
+                : filter === 'upcoming' ? 'A meeting appears here once its request is approved.' : undefined}
           />
         ) : (
           <div className="adash-table-wrap">
-            <table className="adash-table">
+            {/* Each cell carries its column's name: where the columns do not
+                fit (admin.css), a booking is laid out as a block and the
+                names label its parts. */}
+            <table className="adash-table adash-mtg-bookings">
               <thead>
                 <tr>
                   <th scope="col">When</th>
@@ -520,76 +626,110 @@ function MeetingBookingsPanel({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((b) => (
-                  <tr key={b.id}>
-                    <td>
-                      <span className="adash-strong">{fmtWhen(b)}</span>
-                      <br />
-                      <span className="adash-person-sub">{b.time} · {b.durationMinutes} min</span>
-                    </td>
-                    <td>
-                      <span className="adash-strong">{b.firstName} {b.lastName}</span>
-                      <br />
-                      <a className="adash-link" href={`mailto:${b.email}`}>{b.email}</a>
-                      <br />
-                      <a className="adash-person-sub adash-mtg-tel" href={`tel:${b.phone.replace(/[^\d+]/g, '')}`}>{b.phone}</a>
-                    </td>
-                    <td>
-                      <span className={`adash-mtg-type is-${b.meetingType}`}>{TYPE_LABEL[b.meetingType] ?? TYPE_LABEL.in_person}</span>
-                      {b.meetingType !== 'in_person' && (
-                        <>
-                          <br />
-                          <span className="adash-person-sub">{typeTodo(b)}</span>
-                        </>
-                      )}
-                    </td>
-                    <td className="adash-mtg-msg">{b.message ? <span title={b.message}>{b.message}</span> : <span className="adash-person-sub">—</span>}</td>
-                    <td>
-                      {b.crmLeadId ? (
-                        <span className="adash-pill is-tag" title="Linked to the lead in CadenceE">{b.code || 'CadenceE'}</span>
-                      ) : b.viaBookingLink ? (
-                        <span className="adash-pill is-tag adash-mtg-nowrap" title="Booked with the personal link this site emailed to a waitlist applicant or a member">Booking link</span>
-                      ) : (
-                        <span className="adash-person-sub">Direct</span>
-                      )}
-                      <br />
-                      <span className="adash-person-sub">{b.language.toUpperCase()}</span>
-                      {b.crm.pending && (
-                        <span className="adash-mtg-crm">
-                          <span
-                            className={`adash-mtg-crm-flag${b.crm.halted ? ' is-halted' : ''}`}
-                            title={[b.crm.lastError, b.crm.nextAttemptAt && !b.crm.halted
-                              ? `Next automatic try: ${new Date(b.crm.nextAttemptAt).toLocaleString('en-GB')}`
-                              : null].filter(Boolean).join(' — ') || undefined}
-                          >
-                            {b.crm.halted ? 'Refused by CadenceE' : 'Not yet in CadenceE'}
+                {rows.map((b) => {
+                  const status = BOOKING_STATUS[b.status] ?? BOOKING_STATUS.booked
+                  const future = isFuture(b)
+                  const who = `${b.firstName} ${b.lastName}`.trim()
+                  return (
+                    <tr key={b.id}>
+                      <td data-label="When">
+                        <span className="adash-strong">{fmtWhen(b)}</span>
+                        <br />
+                        <span className="adash-person-sub">{b.time} · {b.durationMinutes} min</span>
+                      </td>
+                      <td data-label="Who">
+                        <span className="adash-strong">{b.firstName} {b.lastName}</span>
+                        <br />
+                        <a className="adash-link" href={`mailto:${b.email}`}>{b.email}</a>
+                        <br />
+                        <a className="adash-person-sub adash-mtg-tel" href={`tel:${b.phone.replace(/[^\d+]/g, '')}`}>{b.phone}</a>
+                      </td>
+                      <td className="adash-mtg-how" data-label="How">
+                        <span className={`adash-mtg-type is-${b.meetingType}`}>{TYPE_LABEL[b.meetingType] ?? TYPE_LABEL.in_person}</span>
+                        {b.meetingType !== 'in_person' && (
+                          <>
+                            <br />
+                            <span className="adash-person-sub">{typeTodo(b)}</span>
+                          </>
+                        )}
+                      </td>
+                      <td className="adash-mtg-msg" data-label="Message">{b.message ? <span title={b.message}>{b.message}</span> : <span className="adash-person-sub">—</span>}</td>
+                      <td data-label="From">
+                        {b.crmLeadId ? (
+                          <span className="adash-pill is-tag" title="Linked to the lead in CadenceE">{b.code || 'CadenceE'}</span>
+                        ) : b.viaBookingLink ? (
+                          <span className="adash-pill is-tag adash-mtg-nowrap" title="Booked with the personal link this site emailed to a waitlist applicant or a member">Booking link</span>
+                        ) : (
+                          <span className="adash-person-sub">Direct</span>
+                        )}
+                        <br />
+                        <span className="adash-person-sub">{b.language.toUpperCase()}</span>
+                        {b.crm.pending && (
+                          <span className="adash-mtg-crm">
+                            <span
+                              className={`adash-mtg-crm-flag${b.crm.halted ? ' is-halted' : ''}`}
+                              title={[b.crm.lastError, b.crm.nextAttemptAt && !b.crm.halted
+                                ? `Next automatic try: ${new Date(b.crm.nextAttemptAt).toLocaleString('en-GB')}`
+                                : null].filter(Boolean).join(' — ') || undefined}
+                            >
+                              {b.crm.halted ? 'Refused by CadenceE' : 'Not yet in CadenceE'}
+                            </span>
+                            <button
+                              type="button"
+                              className="adash-link"
+                              onClick={() => void resend(b)}
+                              disabled={resending === b.id}
+                              aria-label={`Send ${b.firstName} ${b.lastName}'s booking to CadenceE again`}
+                            >
+                              {resending === b.id ? 'Sending…' : 'Send again'}
+                            </button>
                           </span>
-                          <button
-                            type="button"
-                            className="adash-link"
-                            onClick={() => void resend(b)}
-                            disabled={resending === b.id}
-                            aria-label={`Send ${b.firstName} ${b.lastName}'s booking to CadenceE again`}
-                          >
-                            {resending === b.id ? 'Sending…' : 'Send again'}
-                          </button>
+                        )}
+                      </td>
+                      <td data-label="Status">
+                        <span
+                          className={`adash-pill ${status.pill}`}
+                          title={b.decidedAt ? `Answered ${new Date(b.decidedAt).toLocaleString('en-GB')}` : undefined}
+                        >
+                          {status.label}
                         </span>
-                      )}
-                    </td>
-                    <td>
-                      <span className={`adash-pill ${b.status === 'booked' ? 'is-active' : 'is-declined'}`}>
-                        {b.status === 'booked' ? 'Booked' : 'Cancelled'}
-                      </span>
-                    </td>
-                    <td>
-                      {b.status === 'booked' && Date.parse(b.startsAt) >= now && (
-                        <button type="button" className="adash-btn adash-btn-danger adash-btn-sm" onClick={() => { setActionError(null); setConfirming(b) }}>
-                          Cancel
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                        {b.status === 'requested' && !future && (
+                          <>
+                            <br />
+                            <span className="adash-person-sub adash-mtg-nowrap">Never answered</span>
+                          </>
+                        )}
+                      </td>
+                      <td className="adash-mtg-act">
+                        {b.status === 'requested' && future && (
+                          <div className="adash-mtg-actions">
+                            <button
+                              type="button"
+                              className="adash-btn adash-btn-primary adash-btn-sm"
+                              onClick={() => ask(b, 'approve')}
+                              aria-label={`Approve ${who}'s request`}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="adash-btn adash-btn-danger adash-btn-sm"
+                              onClick={() => ask(b, 'decline')}
+                              aria-label={`Decline ${who}'s request`}
+                            >
+                              Decline
+                            </button>
+                          </div>
+                        )}
+                        {b.status === 'booked' && future && (
+                          <button type="button" className="adash-btn adash-btn-danger adash-btn-sm" onClick={() => ask(b, 'cancel')}>
+                            Cancel
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -597,32 +737,89 @@ function MeetingBookingsPanel({
       </div>
 
       {confirming && (
-        <AdminModal titleId={titleId} onClose={() => !busy && closeConfirm()}>
-          <div className="adash-modal-head">
-            <div>
-              <h2 id={titleId}>Cancel this meeting?</h2>
-              <p>{confirming.firstName} {confirming.lastName} · {fmtWhen(confirming)} at {confirming.time} · {TYPE_LABEL[confirming.meetingType] ?? TYPE_LABEL.in_person}</p>
-            </div>
-          </div>
-          <p className="adash-hint">
-            The time becomes free again, {confirming.firstName || 'the person'} receives a short, polite email
-            {confirming.crmLeadId ? ', and CadenceE is told so the lead shows it' : ''}. This cannot be undone.
-          </p>
-          <AdminError message={actionError} />
-          <div className="adash-detail-foot">
-            <button type="button" className="adash-btn adash-btn-danger" onClick={() => void cancel()} disabled={busy}>
-              {busy ? 'Cancelling…' : 'Cancel the meeting'}
-            </button>
-            {/* The window opens with focus here, not on the button before it:
-                Enter pressed twice on a booking's "Cancel" cancelled the
-                meeting and emailed the guest. */}
-            <button type="button" className="adash-btn adash-btn-ghost" onClick={closeConfirm} disabled={busy} data-autofocus>
-              Keep it
-            </button>
-          </div>
-        </AdminModal>
+        <BookingConfirmWindow
+          titleId={titleId}
+          booking={confirming.booking}
+          action={confirming.action}
+          when={fmtWhen(confirming.booking)}
+          busy={busy}
+          error={actionError}
+          onConfirm={() => void goAhead()}
+          onClose={closeConfirm}
+        />
       )}
     </>
+  )
+}
+
+/** The three windows that ask before an answer goes through: each emails the guest. */
+const BOOKING_WINDOWS: Record<BookingAction, { title: string; go: string; going: string; keep: string; danger: boolean }> = {
+  approve: { title: 'Approve this meeting?', go: 'Approve and email', going: 'Approving…', keep: 'Not yet', danger: false },
+  decline: { title: 'Decline this request?', go: 'Decline the request', going: 'Declining…', keep: 'Keep it', danger: true },
+  cancel: { title: 'Cancel this meeting?', go: 'Cancel the meeting', going: 'Cancelling…', keep: 'Keep it', danger: true },
+}
+
+function BookingConfirmWindow({
+  titleId, booking, action, when, busy, error, onConfirm, onClose,
+}: {
+  titleId: string
+  booking: MeetingBookingDto
+  action: BookingAction
+  when: string
+  busy: boolean
+  error: string | null
+  onConfirm: () => void
+  onClose: () => void
+}) {
+  const copy = BOOKING_WINDOWS[action]
+  const name = `${booking.firstName} ${booking.lastName}`.trim() || 'The guest'
+  const place = (booking.meetingType === 'address' || booking.meetingType === 'hotel') && booking.place
+  return (
+    <AdminModal titleId={titleId} onClose={() => !busy && onClose()}>
+      <div className="adash-modal-head">
+        <div>
+          <h2 id={titleId}>{copy.title}</h2>
+          <p>
+            {booking.firstName} {booking.lastName} · {when} at {booking.time} · {TYPE_LABEL[booking.meetingType] ?? TYPE_LABEL.in_person}
+            {place ? ` · ${place}` : ''}
+          </p>
+        </div>
+      </div>
+      <p className="adash-hint">
+        {action === 'approve' && (
+          <>{name} will be emailed that the meeting on {when} at {booking.time} is confirmed.</>
+        )}
+        {action === 'decline' && (
+          <>
+            {name} will be emailed that we cannot meet at that time, with a link to choose another.
+            The slot becomes free again. This cannot be undone.
+          </>
+        )}
+        {action === 'cancel' && (
+          <>
+            The time becomes free again, {booking.firstName || 'the person'} receives a short, polite email
+            {booking.crmLeadId ? ', and CadenceE is told so the lead shows it' : ''}. This cannot be undone.
+          </>
+        )}
+      </p>
+      <AdminError message={error} />
+      <div className="adash-detail-foot">
+        <button
+          type="button"
+          className={`adash-btn ${copy.danger ? 'adash-btn-danger' : 'adash-btn-primary'}`}
+          onClick={onConfirm}
+          disabled={busy}
+        >
+          {busy ? copy.going : copy.go}
+        </button>
+        {/* The window opens with focus here, not on the button before it:
+            Enter pressed twice on a booking's "Cancel" cancelled the
+            meeting and emailed the guest. The same goes for an answer. */}
+        <button type="button" className="adash-btn adash-btn-ghost" onClick={onClose} disabled={busy} data-autofocus>
+          {copy.keep}
+        </button>
+      </div>
+    </AdminModal>
   )
 }
 
@@ -758,7 +955,7 @@ function MeetingRulesPanel({ token }: { token: string }) {
         <p id="mtg-waitlist-hint" className="adash-hint adash-mtg-toggle-hint">
           {draft.waitlistRequired
             ? 'On: a visitor without a personal link sees the waitlist instead of the calendar. Waitlist applicants and members get their booking link by email (on request from the page, and right after joining the waitlist); CadenceE invitations work as before.'
-            : 'Off: anyone can book from the page, as today.'}
+            : 'Off: anyone can request a meeting from the page.'}
         </p>
         {draft.waitlistRequired && !draft.bookingLinksAvailable && (
           <p className="adash-mtg-warn" role="status">

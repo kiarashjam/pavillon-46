@@ -10,7 +10,8 @@ using Pavillon46.Api.Services;
 namespace Pavillon46.Api.Controllers;
 
 /// <summary>
-/// Where the CadenceE CRM hands over a new member when a deal is won there.
+/// Where the CadenceE CRM hands over a new member when a deal is won there, and
+/// where it sends the team's answer to a meeting request (<c>meeting.decision</c>).
 /// Anonymous, and proven instead by an HMAC signature with the secret both sides
 /// share (<c>CADENCE_ONBOARDING_SECRET</c>). See backend/README.md for the contract.
 /// </summary>
@@ -34,6 +35,7 @@ public class CadenceIntegrationController : ControllerBase
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly ICadenceOnboardingService _onboarding;
+    private readonly IMeetingService _meetings;
     private readonly IEmailService _email;
     private readonly KeyedRateLimiter _rateLimiter;
     private readonly CadenceOptions _options;
@@ -41,12 +43,14 @@ public class CadenceIntegrationController : ControllerBase
 
     public CadenceIntegrationController(
         ICadenceOnboardingService onboarding,
+        IMeetingService meetings,
         IEmailService email,
         KeyedRateLimiter rateLimiter,
         IOptions<CadenceOptions> options,
         ILogger<CadenceIntegrationController> logger)
     {
         _onboarding = onboarding;
+        _meetings = meetings;
         _email = email;
         _rateLimiter = rateLimiter;
         _options = options.Value;
@@ -145,11 +149,77 @@ public class CadenceIntegrationController : ControllerBase
                 }
                 return Ok(await _onboarding.HandleReferrerAsync(referrer, ct));
 
+            case "meeting.decision":
+                CadenceMeetingDecisionPayload? decision;
+                try
+                {
+                    decision = envelope.Payload.ValueKind == JsonValueKind.Object
+                        ? envelope.Payload.Deserialize<CadenceMeetingDecisionPayload>(Json)
+                        : null;
+                }
+                catch (JsonException)
+                {
+                    decision = null;
+                }
+                return await DecideMeetingAsync(envelope, decision, ct);
+
             default:
                 // Answered 200 so the CRM does not retry an event this portal
                 // has no use for; it is not an error on either side.
                 return Ok(new { ok = true, ignored = true });
         }
+    }
+
+    /// <summary>
+    /// The team approved or declined a meeting request in the CRM. Answers what
+    /// the booking is now and whether the person was emailed; the same answer
+    /// again when the CRM repeats a decision already taken (a retry after a lost
+    /// reply), without a second email. 409 when the request was answered the
+    /// other way, or its time has passed.
+    /// </summary>
+    private async Task<IActionResult> DecideMeetingAsync(CadenceEnvelope envelope, CadenceMeetingDecisionPayload? payload, CancellationToken ct)
+    {
+        var bookingId = (payload?.BookingId ?? "").Trim();
+        var wanted = (payload?.Decision ?? "").Trim().ToLowerInvariant();
+        if (bookingId.Length == 0 || wanted is not ("approve" or "decline"))
+        {
+            return BadRequest(new { message = "The decision needs a bookingId and a decision: approve or decline.", errorType = "invalid_decision" });
+        }
+
+        // A booking belongs to one workspace: the one whose invitation it came
+        // from, or, for a walk-in, the one this site reports walk-ins to
+        // (CADENCE_ORGANIZATION_ID). Another workspace's decision is answered as
+        // if there were no such booking. The signature remains the proof: where
+        // neither names a workspace, there is nothing to compare.
+        var existing = await _meetings.FindBookingAsync(bookingId, ct);
+        var ownerId = string.IsNullOrWhiteSpace(existing?.CrmOrganizationId) ? _options.OrganizationId : existing!.CrmOrganizationId;
+        if (existing is null
+            || (Guid.TryParse(ownerId, out var owner)
+                && Guid.TryParse(envelope.OrganizationId, out var caller)
+                && owner != caller))
+        {
+            return NotFound(new { message = "There is no such meeting request.", errorType = "not_found" });
+        }
+
+        var result = await _meetings.DecideAsync(existing.Id, wanted == "approve", ct);
+        if (result is null)
+        {
+            return NotFound(new { message = "There is no such meeting request.", errorType = "not_found" });
+        }
+        if (result.Refusal is { } refusal)
+        {
+            return Conflict(new
+            {
+                message = refusal == "past"
+                    ? "This meeting's time has passed: it can no longer be approved."
+                    : "This request has already been answered.",
+                errorType = refusal,
+                status = result.Booking.Status,
+            });
+        }
+        _logger.LogInformation("cadence.meeting.decision booking={Booking} decision={Decision} changed={Changed} emailed={Emailed}",
+            result.Booking.Id, wanted, result.Changed, result.Emailed);
+        return Ok(new { ok = true, status = result.Booking.Status, changed = result.Changed, emailed = result.Emailed });
     }
 
     /// <summary>

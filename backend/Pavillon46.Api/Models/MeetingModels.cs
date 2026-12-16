@@ -2,7 +2,9 @@ namespace Pavillon46.Api.Models;
 
 // ---------------------------------------------------------------------------
 // Meeting booking: a prospect opens /rendez-vous (often from a CadenceE
-// invitation), picks a free slot and books it. The team decides in the admin
+// invitation), picks a free slot and asks for it. That is a request: the team
+// approves or declines it, in CadenceE or in the admin console, and only then
+// is the person told the meeting is confirmed. The team decides in the admin
 // console which days are open, full or closed, and the hours. All dates and
 // times here are wall-clock Europe/Zurich ("yyyy-MM-dd", "HH:mm"); see
 // MeetingCalendar for the slot maths. backend/README.md has the contract.
@@ -29,9 +31,14 @@ public class MeetingSettings
     // signed (MeetingLinkTokenService), which waitlist applicants and members get.
     public bool WaitlistRequired { get; set; }
     // The ways to meet the booking page offers, in this order; at least one
-    // (MeetingCalendar.Normalize). Records saved before the choice existed have
-    // none stored and get all three.
-    public List<string> MeetingTypes { get; set; } = MeetingKinds.All.ToList();
+    // (MeetingCalendar.Normalize).
+    public List<string> MeetingTypes { get; set; } = MeetingKinds.Default.ToList();
+    // Which set of ways to meet MeetingTypes was chosen from. A record saved
+    // before the current set (MeetingKinds.Revision) chose among ways the page
+    // no longer leads with, so it moves once to the new default; the team's
+    // choice is kept from then on. 0 on purpose: a stored record without the
+    // field must read as "before", not as current.
+    public int MeetingTypesRevision { get; set; }
     public string UpdatedAt { get; set; } = "";
 }
 
@@ -41,16 +48,56 @@ public class MeetingSettings
 /// </summary>
 public static class MeetingKinds
 {
-    public const string InPerson = "in_person";
     public const string Video = "video";
+    // Somewhere the person chooses and names (MeetingBooking.Place): their
+    // office, their home, a café.
+    public const string Address = "address";
+    // A hotel the person names (MeetingBooking.Place).
+    public const string Hotel = "hotel";
+    // At the club itself, and by phone: no longer offered by default, still
+    // valid for the bookings made with them and for a team that wants them back.
+    public const string InPerson = "in_person";
     public const string Phone = "phone";
 
-    public static readonly IReadOnlyList<string> All = new[] { InPerson, Video, Phone };
+    /// <summary>Every way to meet, in the order the booking page shows them.</summary>
+    public static readonly IReadOnlyList<string> All = new[] { Video, Address, Hotel, InPerson, Phone };
 
-    public static bool IsKind(string? value) => value is InPerson or Video or Phone;
+    /// <summary>What the page offers until the team chooses otherwise.</summary>
+    public static readonly IReadOnlyList<string> Default = new[] { Video, Address, Hotel };
 
-    /// <summary>A stored value as one of the three; anything else (an old row: empty) is in person.</summary>
+    /// <summary>
+    /// The set <see cref="Default"/> belongs to (MeetingSettings.MeetingTypesRevision).
+    /// 1: video, an address of the person's choice, or a hotel, in place of at
+    /// the club, video or phone.
+    /// </summary>
+    public const int Revision = 1;
+
+    public static bool IsKind(string? value) => value is Video or Address or Hotel or InPerson or Phone;
+
+    /// <summary>The person says where: the booking needs a <c>place</c>.</summary>
+    public static bool NeedsPlace(string? value) => value is Address or Hotel;
+
+    /// <summary>A stored value as one of the five; anything else (an old row: empty) is in person.</summary>
     public static string Of(string? value) => IsKind(value) ? value! : InPerson;
+}
+
+/// <summary>
+/// Where a booking stands. These exact strings are a contract too: the admin
+/// console filters on them and CadenceE takes them as <c>status</c>.
+/// </summary>
+public static class MeetingStatuses
+{
+    // Asked for on the booking page; holds its slot while the team decides.
+    public const string Requested = "requested";
+    // Approved by the team: the meeting is confirmed. (The word predates
+    // requests, when booking confirmed at once; rows from then are confirmed.)
+    public const string Booked = "booked";
+    // The team said no to the request; the slot is free again.
+    public const string Declined = "declined";
+    // A confirmed meeting the team called off; the slot is free again.
+    public const string Cancelled = "cancelled";
+
+    public static bool IsStatus(string? value) => value is Requested or Booked or Declined or Cancelled;
 }
 
 /// <summary>
@@ -96,9 +143,12 @@ public class MeetingBooking
     public string Phone { get; set; } = "";
     public string Message { get; set; } = "";
     public string Language { get; set; } = "fr";
-    // MeetingKinds: at the club, by video call or by phone. Rows from before the
-    // choice existed have none stored and read as in person.
+    // MeetingKinds. Rows from before the choice existed have none stored and
+    // read as in person.
     public string MeetingType { get; set; } = MeetingKinds.InPerson;
+    // Where, in the person's own words, for the kinds that need it
+    // (MeetingKinds.NeedsPlace): an address, or a hotel's name. Empty otherwise.
+    public string Place { get; set; } = "";
     // Booked with a booking link this site signed (a waitlist applicant or a
     // member), rather than a CadenceE invitation or the open page.
     public bool ViaBookingLink { get; set; }
@@ -109,13 +159,17 @@ public class MeetingBooking
     // The invitation's "u": where this booking (and its cancellation) is posted.
     // Never returned by an endpoint.
     public string CrmBaseUrl { get; set; } = "";
-    // "booked" | "cancelled"
-    public string Status { get; set; } = "booked";
+    // MeetingStatuses: "requested" → "booked" (approved) or "declined";
+    // "booked" → "cancelled".
+    public string Status { get; set; } = MeetingStatuses.Booked;
     public string CreatedAt { get; set; } = "";
+    // When the team approved or declined the request. Empty while it waits, and
+    // on rows from before requests existed.
+    public string DecidedAt { get; set; } = "";
     public string CancelledAt { get; set; } = "";
 
     // ---- CadenceE sync (MeetingCrmNotifier) ----
-    // The status the CRM last acknowledged ("booked" | "cancelled"); the booking
+    // The status the CRM last acknowledged (a MeetingStatuses value); the booking
     // is in sync when it equals Status. Kept on the row so a restart, or a CRM
     // that is down for hours, loses nothing: the sweep resends what is not.
     public string CrmSyncedStatus { get; set; } = "";
@@ -128,7 +182,12 @@ public class MeetingBooking
     public int CrmFailedRounds { get; set; }
     public string CrmNextAttemptAt { get; set; } = "";
 
-    public bool IsBooked() => string.Equals(Status, "booked", StringComparison.OrdinalIgnoreCase);
+    public bool IsRequested() => string.Equals(Status, MeetingStatuses.Requested, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Confirmed: the team approved it (or it was booked before requests existed).</summary>
+    public bool IsBooked() => string.Equals(Status, MeetingStatuses.Booked, StringComparison.OrdinalIgnoreCase);
+    public bool IsDeclined() => string.Equals(Status, MeetingStatuses.Declined, StringComparison.OrdinalIgnoreCase);
+    /// <summary>A request holds its slot while it waits, as a confirmed meeting does: two people are never offered the same time.</summary>
+    public bool HoldsSlot() => IsRequested() || IsBooked();
     public bool FromInvitation() => !string.IsNullOrWhiteSpace(CrmLeadId);
 }
 
@@ -161,7 +220,8 @@ public record MeetingBookingRequest(
     string? Language,
     string? Invite,
     string? MeetingType = null,
-    string? Link = null);
+    string? Link = null,
+    string? Place = null);
 
 /// <summary>"Already on the waitlist? Get your booking link."</summary>
 public record MeetingBookingLinkRequest(string? Email, string? Language);
@@ -193,18 +253,23 @@ public record MeetingBookingDto(
     string Message,
     string Language,
     string MeetingType,
+    // The address or hotel the person gave; "" for the ways to meet that have none.
+    string Place,
     bool ViaBookingLink,
     string CrmLeadId,
     string CrmOrganizationId,
     string Code,
     string Status,
     string CreatedAt,
+    string? DecidedAt,
     string? CancelledAt,
     MeetingCrmState Crm)
 {
     public static MeetingBookingDto From(MeetingBooking b, string startsAt, MeetingCrmState crm) => new(
         b.Id, b.Date, b.Time, b.DurationMinutes, startsAt, b.FirstName, b.LastName, b.Email, b.Phone,
-        b.Message, b.Language, MeetingKinds.Of(b.MeetingType), b.ViaBookingLink, b.CrmLeadId, b.CrmOrganizationId, b.Code, b.Status, b.CreatedAt,
+        b.Message, b.Language, MeetingKinds.Of(b.MeetingType), b.Place ?? "",
+        b.ViaBookingLink, b.CrmLeadId, b.CrmOrganizationId, b.Code, b.Status, b.CreatedAt,
+        string.IsNullOrEmpty(b.DecidedAt) ? null : b.DecidedAt,
         string.IsNullOrEmpty(b.CancelledAt) ? null : b.CancelledAt, crm);
 }
 
@@ -212,7 +277,7 @@ public record MeetingBookingDto(
 /// Where a booking goes in CadenceE and whether it got there. Channel:
 /// "invitation" (posted to the CRM that sent the invitation), "cadence" (a
 /// walk-in posted to CADENCE_CRM_URL), "leads-webhook" (a walk-in sent as a
-/// lead) or "none" (nothing to send, e.g. a cancelled walk-in with no CRM URL).
+/// lead, once) or "none" (nothing to send, e.g. a declined walk-in with no CRM URL).
 /// </summary>
 public record MeetingCrmState(
     string Channel,

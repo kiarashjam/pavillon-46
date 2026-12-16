@@ -656,6 +656,9 @@
 .adash-pill.is-reviewing { background: rgba(255,200,80,0.18); color: #ffd887; }
 .adash-pill.is-accepted, .adash-pill.is-active, .adash-pill.is-published { background: rgba(127,214,168,0.18); color: #8fe3b4; }
 .adash-pill.is-declined, .adash-pill.is-suspended { background: rgba(255,110,80,0.2); color: #ffb1a0; }
+/* A meeting request waiting for the team's answer: the one pill with a solid
+   fill, so it is the first thing seen in a list of tinted ones. */
+.adash-pill.is-requested { background: var(--ad-lavender); color: var(--ad-bg-2); }
 /* Newsletter lifecycle: draft (neutral ivory) → published (reuses the active
    green above) → sent (calm blue, so a delivered issue reads as terminal). */
 .adash-pill.is-draft { background: rgba(243,239,233,0.1); color: rgba(243,239,233,0.66); }
@@ -892,6 +895,12 @@
 /* ---------- Meetings (calendar, bookings, hours & rules) ---------- */
 .adash-mtg-page-link { text-decoration: none; }
 .adash-kpi-value.adash-mtg-kpi-next { font-size: 19px; line-height: 1.3; font-weight: 500; }
+/* "Requests to answer" while there are some: the tile that asks for something. */
+.adash-kpi.adash-mtg-kpi-waiting {
+  border-color: color-mix(in srgb, var(--ad-lavender) 55%, transparent);
+  box-shadow: inset 3px 0 0 var(--ad-lavender);
+}
+.adash-mtg-kpi-waiting .adash-kpi-value { color: var(--ad-lavender); }
 .adash-mtg-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .adash-mtg-cal-title { text-align: center; }
 .adash-mtg-cal-title h3 { margin: 0; font-size: 20px; font-weight: 400; }
@@ -931,6 +940,9 @@
 .adash-mtg-day-sub { flex: 1; margin: 0; font-size: 11.5px; line-height: 1.35; color: var(--ad-muted); }
 .adash-mtg-seg { display: flex; width: 100%; }
 .adash-mtg-seg button { flex: 1; min-width: 0; padding: 5px 0; font-size: 11px; }
+/* Five filters: on a phone they take two rows, each label on one line. */
+.adash-mtg-filters { flex-wrap: wrap; }
+.adash-mtg-filters button { white-space: nowrap; }
 .adash-mtg-chip {
   display: inline-flex; align-items: center; gap: 12px; padding: 7px 14px; border-radius: 999px;
   background: var(--ad-surface); border: 1px solid var(--ad-border); font-size: 13.5px;
@@ -945,6 +957,32 @@
   background: color-mix(in srgb, var(--ad-lavender) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--ad-lavender) 40%, transparent); color: var(--ad-text);
 }
+/* Requests waiting, said above the bookings whichever filter is on. */
+.adash-mtg-requests {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px;
+  margin: 0; padding: 12px 16px; border-radius: 11px; font-size: 14px; font-weight: 500; color: var(--ad-text);
+  background: color-mix(in srgb, var(--ad-lavender) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ad-lavender) 55%, transparent);
+  box-shadow: inset 3px 0 0 var(--ad-lavender);
+}
+.adash-mtg-requests .adash-link { padding: 0; font-family: var(--font-primary); }
+/* What came of an answer takes focus and is brought into view (as .adash-error
+   is, clear of the sticky bars). */
+.adash-mtg-ok { scroll-margin: 124px 0 116px; }
+.adash-mtg-ok:focus-visible { outline: 2px solid var(--ad-coral); outline-offset: 2px; }
+/* Approve and Decline: side by side where the row has room, one above the
+   other, at one width, where it has not. */
+.adash-mtg-actions { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.adash-mtg-actions .adash-btn { flex: 1 1 0; justify-content: center; }
+/* The place is the guest's own text, up to 200 characters; and the longer
+   ways to meet may take two lines, so that the row's buttons stay in view. */
+.adash-mtg-how { max-width: 280px; }
+.adash-mtg-how .adash-person-sub { overflow-wrap: break-word; }
+.adash-mtg-how .adash-mtg-type { white-space: normal; align-items: flex-start; }
+.adash-mtg-how .adash-mtg-type::before { flex: none; margin-top: 6px; }
+/* Seven columns: a little less air between them, and they fit beside the
+   sidebar from 1240px. */
+.adash-mtg-bookings th, .adash-mtg-bookings td { padding-left: 12px; padding-right: 12px; }
 .adash-mtg-crm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
 .adash-mtg-crm-flag {
   display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--ad-lavender);
@@ -974,6 +1012,7 @@
 .adash-mtg-type::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ad-muted); }
 .adash-mtg-type.is-video::before { background: var(--ad-lavender); }
 .adash-mtg-type.is-phone::before { background: var(--ad-coral); }
+.adash-mtg-type.is-address::before, .adash-mtg-type.is-hotel::before { background: var(--ad-success); }
 .adash-mtg-nowrap { white-space: nowrap; }
 .adash-mtg-week { display: grid; gap: 8px; margin-bottom: 12px; }
 .adash-mtg-weekday {
@@ -1001,7 +1040,26 @@
   .adash-mtg-seg button { padding: 6px 12px; font-size: 12px; }
   .adash-mtg-legend-note { margin-left: 0; }
 }
+/* Below this the bookings' columns no longer fit, and the answer to a
+   request (Approve, Decline) would be off to the side of a table that
+   scrolls. Each booking becomes a block instead, its parts under the names
+   of their columns, its buttons across the bottom. */
+@media (max-width: 1239px) {
+  .adash-mtg-bookings { display: block; min-width: 0; }
+  .adash-mtg-bookings thead { display: none; }
+  .adash-mtg-bookings tbody { display: block; }
+  .adash-mtg-bookings tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; padding: 16px; }
+  .adash-mtg-bookings td { display: block; min-width: 0; max-width: none; padding: 0; }
+  .adash-mtg-bookings td::before {
+    content: attr(data-label); display: block; margin-bottom: 5px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ad-muted);
+  }
+  .adash-mtg-bookings .adash-mtg-act { grid-column: 1 / -1; }
+  .adash-mtg-bookings .adash-mtg-act::before { content: none; }
+  .adash-mtg-bookings .adash-mtg-act:empty { display: none; }
+}
 @media (max-width: 640px) {
+  .adash-mtg-bookings tbody tr { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .adash-mtg-day { grid-template-columns: minmax(0, 1fr); }
   .adash-mtg-seg { grid-column: 1; grid-row: auto; margin-top: 6px; }
   .adash-mtg-seg button { flex: 1; }

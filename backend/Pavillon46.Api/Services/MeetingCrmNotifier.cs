@@ -15,8 +15,8 @@ namespace Pavillon46.Api.Services;
 public interface IMeetingCrmNotifier
 {
     /// <summary>
-    /// Queues bringing CadenceE up to date with a booking (just booked, or just
-    /// cancelled). Returns at once and never throws; what cannot be sent now is
+    /// Queues bringing CadenceE up to date with a booking (just requested,
+    /// approved, declined or cancelled). Returns at once and never throws; what cannot be sent now is
     /// resent later by the sweep, since the sync state lives on the booking.
     /// </summary>
     void Enqueue(string bookingId);
@@ -53,15 +53,18 @@ public sealed record MeetingCrmBacklog(int Unsynced, int Halted);
 /// <c>u</c> being the CRM URL the signed invitation carried. A walk-in, to
 /// <c>{CADENCE_CRM_URL}/api/public/meetings</c> under <c>CADENCE_ORGANIZATION_ID</c>
 /// with no lead id and no code (the CRM finds the lead by email or creates it);
-/// without those two settings, to the leads webhook as a new lead, which has no
-/// place for the time or a cancellation. Posts are signed the way the CRM signs
+/// without those two settings, to the leads webhook as a new lead, once, which
+/// has no place for the time, the team's answer or a cancellation. Posts are signed the way the CRM signs
 /// its handoffs here — <c>X-Cadence-Timestamp</c> and
 /// <c>X-Cadence-Signature-256: sha256=hex(HMAC-SHA256(secret, "{timestamp}.{body}"))</c>
 /// — and re-signed on every attempt.
 /// </para>
 /// <para>
-/// Each post carries the booking's current status, so a booking cancelled before
-/// the CRM heard of it is simply sent as cancelled. Delivery: up to four quick
+/// Each post carries the booking's current status ("requested", "booked" once
+/// the team approved it, "declined" or "cancelled"), so a request declined before
+/// the CRM heard of it is simply sent as declined. The team's answer can come from
+/// the CRM itself (the <c>meeting.decision</c> event, CadenceIntegrationController);
+/// the status it leads to is still reported back here like any other change. Delivery: up to four quick
 /// attempts (now, 2 s, 10 s, 1 min); then the sweep, every few minutes, retries
 /// with a backoff of 5 minutes doubling to 6 hours, for bookings changed in the
 /// last 7 days. A refusal (4xx other than 408/429: a wrong secret, an unknown
@@ -166,8 +169,10 @@ public sealed class MeetingCrmNotifier : BackgroundService, IMeetingCrmNotifier
             return url is null ? (Route.Unreachable, null) : (Route.Invitation, url);
         }
         if (WalkInEndpoint() is { } walkIn) return (Route.Cadence, walkIn);
-        // The leads webhook knows new leads only: a cancellation has nowhere to go.
-        return b.IsBooked() ? (Route.LeadsWebhook, null) : (Route.None, null);
+        // The leads webhook knows new leads only: the person is sent once, when
+        // they ask. The team's answer or a cancellation has nowhere to go, and
+        // sending again would make a second lead of the same person.
+        return b.HoldsSlot() && string.IsNullOrEmpty(b.CrmSyncedStatus) ? (Route.LeadsWebhook, null) : (Route.None, null);
     }
 
     private bool NeedsSync(MeetingBooking b) =>
@@ -308,9 +313,13 @@ public sealed class MeetingCrmNotifier : BackgroundService, IMeetingCrmNotifier
     {
         DateTimeOffset? Parse(string s) =>
             DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null;
-        var created = Parse(b.CreatedAt);
-        var cancelled = Parse(b.CancelledAt);
-        return cancelled is { } c && (created is null || c > created) ? c : created;
+        // Asked for, answered by the team, cancelled: the latest of the three.
+        DateTimeOffset? last = null;
+        foreach (var at in new[] { Parse(b.CreatedAt), Parse(b.DecidedAt), Parse(b.CancelledAt) })
+        {
+            if (at is { } a && (last is null || a > last)) last = a;
+        }
+        return last;
     }
 
     // ---- delivery ------------------------------------------------------------
@@ -426,7 +435,9 @@ public sealed class MeetingCrmNotifier : BackgroundService, IMeetingCrmNotifier
     /// <summary>
     /// The exact body posted to the CRM. From an invitation: its organisation,
     /// lead and code. A walk-in (a booking link included): <paramref name="walkInOrganizationId"/>,
-    /// and no lead id or code (null). <c>meetingType</c> says how it is held.
+    /// and no lead id or code (null). <c>meetingType</c> says how it is held,
+    /// <c>place</c> where (the address or hotel the person gave; "" otherwise),
+    /// <c>status</c> where it stands.
     /// </summary>
     internal static byte[] MeetingBody(MeetingBooking b, string? walkInOrganizationId = null) => JsonSerializer.SerializeToUtf8Bytes(new
     {
@@ -442,10 +453,18 @@ public sealed class MeetingCrmNotifier : BackgroundService, IMeetingCrmNotifier
         startsAt = MeetingCalendar.StartsAt(b.Date, b.Time),
         durationMinutes = b.DurationMinutes,
         language = b.Language,
-        // "in_person" | "video" | "phone", exactly as CadenceE takes them.
+        // MeetingKinds and MeetingStatuses, exactly as CadenceE takes them.
         meetingType = MeetingKinds.Of(b.MeetingType),
-        status = b.IsBooked() ? "booked" : "cancelled",
+        place = b.Place,
+        status = StatusOf(b),
     }, Json);
+
+    /// <summary>A stored status as one of the four; anything else (never written) reads as cancelled.</summary>
+    private static string StatusOf(MeetingBooking b) =>
+        b.IsRequested() ? MeetingStatuses.Requested
+        : b.IsBooked() ? MeetingStatuses.Booked
+        : b.IsDeclined() ? MeetingStatuses.Declined
+        : MeetingStatuses.Cancelled;
 
     /// <summary>"sha256=" + lowercase hex HMAC-SHA256(secret, "{timestamp}.{body}").</summary>
     internal static string Sign(string secret, string timestamp, byte[] body)
