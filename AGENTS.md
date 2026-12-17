@@ -36,7 +36,7 @@ Three product areas:
   interests (kept in CadenceE).
 - **Admin console** (`/admin`) — people (admins, members, waitlist
   submitters), visitor analytics, meetings (which days are open, the hours,
-  the requests to answer and the bookings), and newsletters: write or AI-draft them,
+  who of the team takes them and when, the requests to answer and the bookings), and newsletters: write or AI-draft them,
   publish them to the portal, email them to members.
 
 Production: the SPA is on Azure Static Web Apps, which forwards `/api/*` to the

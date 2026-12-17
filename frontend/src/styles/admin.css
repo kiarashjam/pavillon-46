@@ -1025,6 +1025,37 @@
 .adash-mtg-time input { width: 100%; color-scheme: dark; }
 .adash-mtg-weekday-count { font-size: 12.5px; color: var(--ad-muted); text-align: right; }
 .adash-mtg-weekday-count.is-bad { color: var(--ad-coral); }
+/* Who takes a booking, under how it is held: a name, or the list to change it. */
+.adash-mtg-with { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--ad-text); }
+.adash-mtg-with > span:first-child { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ad-muted); }
+.adash-mtg-with select { min-width: 0; max-width: 170px; padding-top: 5px; padding-bottom: 5px; font-size: 13px; }
+/* Time kept free around a meeting: one row per way to meet. */
+.adash-mtg-buffers { display: grid; gap: 8px; margin-bottom: 12px; }
+.adash-mtg-buffer {
+  display: grid; grid-template-columns: minmax(170px, 1.4fr) minmax(130px, 1fr) minmax(130px, 1fr);
+  align-items: center; gap: 12px; padding: 8px 12px; border-radius: 12px; background: var(--ad-surface);
+}
+.adash-mtg-buffer-name { font-size: 14px; font-weight: 500; }
+.adash-mtg-buffer label { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ad-muted); }
+.adash-mtg-buffer select { flex: 1; min-width: 0; }
+/* Availability: whose, then their hours, ways and dates. */
+.adash-mtg-people-hint { margin: 0 0 14px; max-width: 78ch; }
+.adash-mtg-people { flex-wrap: wrap; margin-bottom: 14px; }
+.adash-mtg-people button { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.adash-mtg-people button:disabled { opacity: 0.5; cursor: not-allowed; }
+.adash-mtg-person-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ad-muted); }
+.adash-mtg-person-dot.is-on { background: var(--ad-success); border-color: var(--ad-success); }
+.adash-mtg-host-toggle { margin-top: 16px; }
+.adash-mtg-host-types { margin-top: 0; padding-top: 0; border-top: 0; }
+.adash-mtg-apart { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.adash-mtg-apart li {
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 9px 12px; border-radius: 12px; background: var(--ad-surface); font-size: 14px;
+}
+.adash-mtg-apart .adash-link { padding: 0; font-family: var(--font-primary); }
+.adash-mtg-apart-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
+.adash-mtg-apart-add .adash-field { flex: 1 1 150px; margin: 0; }
+.adash-mtg-apart-add input { color-scheme: dark; }
 @media (max-width: 1100px) {
   .adash-mtg-grid { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   /* As a list, past days are only noise above the dates that matter. */
@@ -1065,6 +1096,10 @@
   .adash-mtg-seg button { flex: 1; }
   .adash-mtg-weekday { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
   .adash-mtg-weekday-name, .adash-mtg-weekday-count { grid-column: 1 / -1; text-align: left; }
+  .adash-mtg-buffer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adash-mtg-buffer-name { grid-column: 1 / -1; }
+  .adash-mtg-apart li { grid-template-columns: minmax(0, 1fr) auto; }
+  .adash-mtg-apart li .adash-strong { grid-column: 1 / -1; }
 }
 
 /* ---------- Responsive ---------- */

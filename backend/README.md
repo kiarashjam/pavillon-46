@@ -236,18 +236,21 @@ meeting can then be `cancelled`. Bookings from before requests existed are `book
 
 | Verb | Route | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/meetings/availability?from=&to=` | public | Free slots per day, at most 92 days per call |
+| `GET` | `/api/meetings/availability?from=&to=` | public | Free slots per day and the ways to meet each one allows, at most 92 days per call |
 | `GET` | `/api/meetings/invite?token=` | public | Checks a CadenceE invitation token. 60 per minute per IP |
 | `GET` | `/api/meetings/booking-link?token=` | public | Checks a booking link this site signed → `{ valid, firstName, lastName, email }` or `{ valid: false }`. 60 per minute per IP |
 | `POST` | `/api/meetings/booking-link` | public | "Already on the waitlist? Get your booking link": `{ email, language }` → always `200 { ok: true }` at a set pace; emails the link only to a waitlist applicant or an active member. 3 per 15 minutes per email, 20 per hour per IP (`429 rate_limited`); `400 invalid_email` |
-| `POST` | `/api/meetings/bookings` | public | Asks for a slot: saved as a request (`status: "requested"`) that holds it until the team answers. 10 per 15 minutes per IP, 5 per hour per email. `403 waitlist_required` while the waitlist comes first and there is no valid invitation or booking link |
-| `GET` | `/api/admin/meetings/settings` | admin | Slot length, weekly hours, notice, horizon, notification addresses, waitlist first, ways to meet |
-| `PUT` | `/api/admin/meetings/settings` | admin | Change any of them (fields left out are kept): `slotMinutes`, `weekdays`, `minNoticeHours`, `horizonDays`, `notifyEmails`, `waitlistRequired` (bool), `meetingTypes` (`video`/`address`/`hotel`/`in_person`/`phone`, at least one, else `400 invalid_settings`). Both answers also carry the read-only `bookingLinksAvailable` |
-| `GET` | `/api/admin/meetings/days?from=&to=` | admin | Each date as the team set it and as the public sees it, with bookings and free slots |
+| `POST` | `/api/meetings/bookings` | public | Asks for a slot: saved as a request (`status: "requested"`) that holds it until the team answers, given to one of the team who is free (the answer never says who). 10 per 15 minutes per IP, 5 per hour per email. `409 slot_unavailable`, `409 type_unavailable`; `403 waitlist_required` while the waitlist comes first and there is no valid invitation or booking link |
+| `GET` | `/api/admin/meetings/settings` | admin | Slot length, weekly hours, notice, horizon, notification addresses, waitlist first, ways to meet, the time kept free around a meeting |
+| `PUT` | `/api/admin/meetings/settings` | admin | Change any of them (fields left out are kept): `slotMinutes`, `weekdays`, `minNoticeHours`, `horizonDays`, `notifyEmails`, `waitlistRequired` (bool), `meetingTypes` (`video`/`address`/`hotel`/`in_person`/`phone`, at least one, else `400 invalid_settings`), `buffers` (`[{ type, before, after }]`, minutes, 0–240 in steps of 5; a way left out keeps its own). Both answers also carry the read-only `bookingLinksAvailable` |
+| `GET` | `/api/admin/meetings/hosts` | admin | Who takes meetings → `{ me, meetingTypes, hosts: [{ id, name, active, weekdays, meetingTypes, days: [{ date, available, from, to }] }] }`, one entry per active admin (`active: false` until switched on) |
+| `PUT` | `/api/admin/meetings/hosts/{id}` | admin | One person's availability (fields left out are kept): `active`, `weekdays`, `meetingTypes`, `days` (the dates that differ, the whole list, at most 180). Any admin may set anyone's. `400 invalid_host`, `404 not_found` for an id that is not an active admin |
+| `GET` | `/api/admin/meetings/days?from=&to=` | admin | Each date as the team set it and as the public sees it, with bookings, free slots and `people` (how many of the team can take a slot that day) |
 | `PUT` | `/api/admin/meetings/days/{date}` | admin | `{ status: "open" \| "full" \| "closed" \| "default" }` for one date |
 | `GET` | `/api/admin/meetings/bookings?from=&to=&status=` | admin | Bookings, upcoming first (soonest at the top), then past ones; `status` is `all` (default), `requested`, `booked`, `declined` or `cancelled`. Also `upcoming` (confirmed meetings ahead) and `requested` (requests still to come that nobody answered, whatever the filter) |
 | `POST` | `/api/admin/meetings/bookings/{id}/approve` | admin | Approves a request: the meeting is `booked`, the person gets the confirmation, the CRM is told → `{ booking, emailed }`. `409 past` once its time has gone by, `409 not_pending` when it was already declined or cancelled, `404 not_found`. Approving one already approved changes nothing and sends nothing |
 | `POST` | `/api/admin/meetings/bookings/{id}/decline` | admin | Declines a request: frees the slot, asks the person to choose another time, tells the CRM → `{ booking, emailed }`. `409 not_pending` when it was already approved, `404 not_found` |
+| `POST` | `/api/admin/meetings/bookings/{id}/host` | admin | `{ hostId }`: gives a request or a confirmed meeting to another of the team → `{ booking }`. Nothing is sent to the guest. `409 host_busy` when they have another meeting too close, `409 closed` for a declined or cancelled one, `400 unknown_host` for someone who takes no meetings, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/cancel` | admin | Cancels a confirmed meeting: frees the slot, emails the person, tells the CRM. `409 not_confirmed` for a request (approve or decline it), `409 already_cancelled`, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/resend` | admin | "Send again": one attempt now to bring CadenceE up to date with the booking, even after a refusal → `{ booking, synced }` |
 
@@ -258,16 +261,40 @@ apart: `open` opens it with its weekday's hours (a single Saturday, say), `full`
 `closed` closes it; `default`, or the status its weekday already has, removes the override. The
 public status of a date is `closed` when it is past, beyond the horizon, closed, has no slot in its
 hours, or every slot starts inside the minimum notice; `full` when the team set it full or every
-bookable slot is taken; `open` otherwise. A slot is taken when any request or confirmed meeting
-overlaps it (a declined or cancelled one frees it), so bookings
+bookable slot is taken; `open` otherwise. A slot is taken when a request or a confirmed meeting
+overlaps it or stands too close to it (a declined or cancelled one frees it), so bookings
 made before a change of slot length still block their time. Daylight saving: a start time the
 spring-forward skips (02:00–02:59 on the last Sunday of March) is never a slot; one the autumn
 fall-back repeats is always its first occurrence, summer time (`+02:00`); `startsAt` is always a
 full date and time with its offset.
 
+**Time kept free around a meeting** (`MeetingSettings.Buffers`, the admin's "Hours & rules"). Each
+way to meet has minutes kept free `before` and `after` it: 30 and 30 for `address` (the drive there
+and back) and 0 and 15 for every other way until an admin saves their own. Two meetings of the same
+person must be apart by the larger of the earlier one's `after` and the later one's `before`; a time
+that would leave less is not offered for that way. Slots still start every slot length, so a buffer
+can take the neighbouring slot with it.
+
+**Who takes meetings** (`MeetingHost`, the admin's "Availability"). Each admin can be switched on
+with their own weekly hours, the ways they meet (one may leave out `video`) and dates that differ
+(away, or there on other hours). The team's weekly hours and the calendar stay the frame: they
+decide which days are open and where the slots start. Inside it, a slot is offered for a way to
+meet when at least one person is there for the whole slot, meets that way, and has no other meeting
+too close. Each request is given to one of them: the one who meets the fewest ways first (so
+whoever can also take a video call stays free), then the one with the lighter day
+(`MeetingBooking.HostId`, `HostName`). An admin can give it to someone else, which is refused only
+when it would be too close to another meeting of theirs. **The guest is never told who**: no public
+answer and no email to them carries the name. The team's notification email does, and the person's
+own address is added to its recipients. A held booking with no name (from before, or taken while
+nobody was switched on) blocks its time for everyone; one whose person no longer takes meetings
+blocks nobody, so give it to someone else. A day nobody covers is `closed` to the public.
+**While nobody is switched on, nothing of this applies**: the team's hours are one diary, as before.
+
 `GET /api/meetings/availability` answers `{ timeZone: "Europe/Zurich", slotMinutes, today,
 lastDate, waitlistRequired, meetingTypes: ["video", "address", "hotel"], days: [ { date, status:
-"open" | "full" | "closed", slots: ["10:00", …] } ] }` — `slots` are the free ones only; `today` and
+"open" | "full" | "closed", slots: ["10:00", …], slotTypes: { "10:00": ["address", "hotel"], … }
+} ] }` — `slots` are the free ones only, and `slotTypes` says which of the ways on offer each one
+can be held (a slot is in `slots` when at least one can); `today` and
 `lastDate` (the last bookable day) are in Zurich; `meetingTypes` are the ways to meet on offer, in
 display order. `400 invalid_range` for a missing, reversed or longer than 92-day range.
 
@@ -278,7 +305,8 @@ invite, link }` (`message`, `invite` and `link` optional; `meetingType` left out
 for `address` and `hotel` and ignored for the others) and answers `200 { id, date, time,
 durationMinutes, startsAt, meetingType, place, status: "requested" }`, `startsAt` being ISO 8601
 with the Zurich offset (`2026-11-20T10:00:00+01:00`) and `place` `""` when there is none.
-`409 slot_unavailable` when the slot is not, or no longer, free
+`409 slot_unavailable` when the slot is not, or no longer, free, and `409 type_unavailable` when
+it is free but not for the way asked
 (checked and saved under one lock); `400 invalid_booking` with `field` for invalid input
 (`meetingType` when it is not one the settings offer, `place` when it is missing or too long);
 `403 waitlist_required` while the waitlist
@@ -286,8 +314,8 @@ comes first and neither `invite` nor `link` is valid; `429 rate_limited`. The ph
 required for every booking, so a phone call always has its number. With a valid invitation the
 booking is linked to its lead and uses the invitation's email address; with a valid booking link it
 uses the link's address (and is marked `viaBookingLink`). After it is saved, nothing can fail it:
-the team (the notification addresses) gets a "Nouvelle demande de rendez-vous" email that asks for
-an answer, the person a "we have received your request" email in their language, which says the
+the team (the notification addresses, and whoever the request was given to) gets a "Nouvelle
+demande de rendez-vous" email that asks for an answer and says who takes it, the person a "we have received your request" email in their language, which says the
 time is not confirmed yet, and the CRM is told in the background (below).
 
 **The answer** (`MeetingService.DecideAsync`, behind both the admin console and `meeting.decision`).
@@ -566,7 +594,7 @@ Optional:
 | `CADENCE_ORGANIZATION_ID` | No | The CadenceE workspace id. With `CADENCE_CRM_URL`, walk-ins are reported to the CRM itself (time, message, cancellation). Also needed for [member interests](#member-interests-cadencee) |
 | `CADENCE_CRM_URL` | No | The CRM's base URL without `/api`, e.g. `https://api.cadencee.ai`. `https` only outside Development. Also needed for [member interests](#member-interests-cadencee) |
 | `LEADS_WEBHOOK_API_KEY` | For the fallback | Walk-ins go to the leads webhook when the two settings above are not set; without the key they reach the CRM not at all (marked "Not yet in CadenceE" in the console) |
-| `AZURE_STORAGE_MEETINGS_TABLE` | No | Defaults to `Meetings` (settings, day overrides and bookings, one partition each) |
+| `AZURE_STORAGE_MEETINGS_TABLE` | No | Defaults to `Meetings` (settings, day overrides, bookings and each person's availability, one partition each) |
 
 Emails need SendGrid; without it the booking still succeeds and the missing emails are logged.
 

@@ -48,7 +48,7 @@ const PLACE_MAX = 200
 type Stage = 'pick' | 'details' | 'done'
 type Field = 'place' | 'firstName' | 'lastName' | 'email' | 'phone' | 'message'
 type ErrorKey = 'errPlace' | 'errFirstName' | 'errLastName' | 'errEmail' | 'errPhone' | 'errMessage'
-type BannerKey = 'errTaken' | 'errRateLimited' | 'errGeneric'
+type BannerKey = 'errTaken' | 'errTypeTaken' | 'errRateLimited' | 'errGeneric'
 
 /** The fields in the order the form shows them, each with what to say when it
  *  is wrong, whether this page or the server found it so. */
@@ -311,7 +311,13 @@ export default function Booking({ lang }: { lang: Language }) {
   const slotMinutes = meta?.slotMinutes ?? 45
   const selectedDay = selectedDate ? days[selectedDate] : undefined
   const offeredTypes = meta?.meetingTypes ?? ALL_TYPES
-  const chosenType: MeetingType = meetingType && offeredTypes.includes(meetingType) ? meetingType : offeredTypes[0]
+  // The ways the time chosen can be held: not everyone of the team meets
+  // every way, and an address needs more room around it. An API from before
+  // this says nothing, and then every way on offer stands.
+  const atTime = selectedTime ? selectedDay?.slotTypes?.[selectedTime] : undefined
+  const possibleTypes = atTime?.length ? offeredTypes.filter((type) => atTime.includes(type)) : []
+  const typesNow = possibleTypes.length > 0 ? possibleTypes : offeredTypes
+  const chosenType: MeetingType = meetingType && typesNow.includes(meetingType) ? meetingType : typesNow[0]
   // "Ask people to join the waitlist before they book": without a valid
   // invitation or booking link, the waitlist comes instead of the calendar.
   const waitlistFirst = !!meta?.waitlistRequired
@@ -407,7 +413,8 @@ export default function Booking({ lang }: { lang: Language }) {
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         // Someone else was quicker: back to the times, with fresh availability.
-        setBanner('errTaken')
+        // (`type_unavailable`: the time is still free, but no longer this way.)
+        setBanner(err.errorType === 'type_unavailable' ? 'errTypeTaken' : 'errTaken')
         setSelectedTime(null)
         goToStage('pick')
         const from = zurichToday()
@@ -669,7 +676,7 @@ export default function Booking({ lang }: { lang: Language }) {
                         <fieldset className="book-types">
                           <legend className="book-label book-types-legend">{t.meetingTypeLegend}</legend>
                           <div className="book-types-grid">
-                            {offeredTypes.map((type) => (
+                            {typesNow.map((type) => (
                               <label key={type} className={`book-type${chosenType === type ? ' is-selected' : ''}`}>
                                 <input
                                   type="radio"
@@ -688,6 +695,9 @@ export default function Booking({ lang }: { lang: Language }) {
                               </label>
                             ))}
                           </div>
+                          {typesNow.length < offeredTypes.length && (
+                            <p className="book-hint book-types-note">{t.meetingTypesLimited}</p>
+                          )}
                         </fieldset>
                       )}
                       {/* Where to meet, right under the ways to meet: one field

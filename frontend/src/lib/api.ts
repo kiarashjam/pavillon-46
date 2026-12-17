@@ -1008,6 +1008,10 @@ export interface MeetingAvailabilityDay {
   status: MeetingDayStatus
   /** Free start times, only for an "open" day. */
   slots: string[]
+  /** For each free time, the ways it can be held, in display order: not
+   *  everyone of the team meets every way, and an address needs more room
+   *  around it. Absent from an older API: then every way on offer. */
+  slotTypes?: Record<string, MeetingType[]>
 }
 
 export interface MeetingAvailabilityDto {
@@ -1127,18 +1131,64 @@ export interface MeetingSettingsDto {
   waitlistRequired: boolean
   /** The ways to meet the booking page offers; at least one. */
   meetingTypes: MeetingType[]
+  /** The minutes kept free before and after a meeting, one entry per way to
+   *  meet, in display order. */
+  buffers: MeetingBufferDto[]
   /** False when the server cannot sign booking links (no secret set): with
    *  the waitlist first, only CadenceE invitations could book. Read-only. */
   bookingLinksAvailable: boolean
   updatedAt?: string
 }
 
+export interface MeetingBufferDto {
+  type: MeetingType
+  /** Minutes, 0–240 in steps of 5. */
+  before: number
+  after: number
+}
+
 export type UpdateMeetingSettingsBody = Partial<
   Pick<
     MeetingSettingsDto,
-    'slotMinutes' | 'weekdays' | 'minNoticeHours' | 'horizonDays' | 'notifyEmails' | 'waitlistRequired' | 'meetingTypes'
+    'slotMinutes' | 'weekdays' | 'minNoticeHours' | 'horizonDays' | 'notifyEmails' | 'waitlistRequired' | 'meetingTypes' | 'buffers'
   >
 >
+
+/** A date one person set apart from their weekly hours: away, or there for these hours. */
+export interface MeetingHostDayDto {
+  date: string
+  available: boolean
+  /** "HH:mm"; empty when away. */
+  from: string
+  to: string
+}
+
+/** One admin and their availability for meetings. The booking page offers a
+ *  time when the day is open and at least one of them is free for it. */
+export interface MeetingHostDto {
+  /** The admin's id. */
+  id: string
+  name: string
+  /** False until this person's availability was saved once. */
+  saved: boolean
+  /** Takes meetings. */
+  active: boolean
+  weekdays: MeetingWeekdayDto[]
+  /** The ways this person meets. */
+  meetingTypes: MeetingType[]
+  days: MeetingHostDayDto[]
+  updatedAt?: string | null
+}
+
+export interface MeetingHostsResponse {
+  /** The signed-in admin's id. */
+  me?: string
+  /** The ways the booking page offers. */
+  meetingTypes: MeetingType[]
+  hosts: MeetingHostDto[]
+}
+
+export type UpdateMeetingHostBody = Partial<Pick<MeetingHostDto, 'active' | 'weekdays' | 'meetingTypes' | 'days'>>
 
 export interface AdminMeetingDayDto {
   date: string
@@ -1153,6 +1203,9 @@ export interface AdminMeetingDayDto {
   slots: number
   free: number
   bookings: number
+  /** How many of the team have hours that date (1 while nobody is set up
+   *  under Availability). 0 on an open day: the page shows it closed. */
+  people: number
 }
 
 export interface AdminMeetingDaysResponse {
@@ -1178,6 +1231,9 @@ export interface MeetingBookingDto {
   meetingType: MeetingType
   /** Where to meet, for `address` and `hotel`; empty when none. */
   place: string
+  /** Who of the team takes it (an admin's id and name); empty when nobody is named. */
+  hostId: string
+  hostName: string
   /** Booked with a booking link this site emailed (a waitlist applicant or a member). */
   viaBookingLink: boolean
   crmLeadId: string
@@ -1308,6 +1364,40 @@ export async function adminDeclineMeetingBooking(
   return jsonRequest(`/api/admin/meetings/bookings/${encodeURIComponent(id)}/decline`, {
     method: 'POST',
     headers: bearer(token),
+  })
+}
+
+/** Everyone who can take meetings (the active admins), each with their
+ *  availability. */
+export async function adminListMeetingHosts(token: string): Promise<MeetingHostsResponse> {
+  return jsonRequest<MeetingHostsResponse>('/api/admin/meetings/hosts', { headers: bearer(token) })
+}
+
+/** Saves one person's availability; any admin may set anyone's. */
+export async function adminUpdateMeetingHost(
+  token: string,
+  id: string,
+  body: UpdateMeetingHostBody,
+): Promise<MeetingHostDto> {
+  return jsonRequest<MeetingHostDto>(`/api/admin/meetings/hosts/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: bearer(token),
+    body: JSON.stringify(body),
+  })
+}
+
+/** Gives a request or a confirmed meeting to another of the team; the guest is
+ *  told nothing. Rejects with 409 `host_busy` (too close to another meeting of
+ *  theirs) or `closed`, 400 `unknown_host`, 404 `not_found`. */
+export async function adminAssignMeetingHost(
+  token: string,
+  id: string,
+  hostId: string,
+): Promise<{ booking: MeetingBookingDto }> {
+  return jsonRequest(`/api/admin/meetings/bookings/${encodeURIComponent(id)}/host`, {
+    method: 'POST',
+    headers: bearer(token),
+    body: JSON.stringify({ hostId }),
   })
 }
 

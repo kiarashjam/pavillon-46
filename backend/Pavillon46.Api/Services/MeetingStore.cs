@@ -13,6 +13,10 @@ public interface IMeetingStore
     Task SaveDayOverrideAsync(MeetingDayOverride day, CancellationToken ct = default);
     Task DeleteDayOverrideAsync(string date, CancellationToken ct = default);
 
+    /// <summary>Every host saved, normalised, whether or not they still take meetings.</summary>
+    Task<List<MeetingHost>> ListHostsAsync(CancellationToken ct = default);
+    Task SaveHostAsync(MeetingHost host, CancellationToken ct = default);
+
     Task<List<MeetingBooking>> ListBookingsAsync(CancellationToken ct = default);
     Task<MeetingBooking?> GetBookingAsync(string id, CancellationToken ct = default);
     Task SaveBookingAsync(MeetingBooking booking, CancellationToken ct = default);
@@ -27,16 +31,17 @@ public interface IMeetingStore
 }
 
 /// <summary>
-/// Meeting settings, day overrides and bookings: one Azure table
+/// Meeting settings, day overrides, hosts and bookings: one Azure table
 /// (<see cref="AzureStorageOptions.MeetingsTableName"/>), one partition each. The
 /// JSONL fallback needs a file per kind (each store rewrites its whole file), so
-/// the three are given their own paths beside the other stores' files.
+/// the four are given their own paths beside the other stores' files.
 /// </summary>
 public class MeetingStore : IMeetingStore
 {
     private readonly SettingsStore _settings;
     private readonly DayStore _days;
     private readonly BookingStore _bookings;
+    private readonly HostStore _hosts;
     private readonly MeetingOptions _options;
 
     public MeetingStore(
@@ -55,6 +60,7 @@ public class MeetingStore : IMeetingStore
         _settings = new SettingsStore(conn, table, Path.Combine(dir, "meeting_settings.jsonl"), noFile, logger);
         _days = new DayStore(conn, table, Path.Combine(dir, "meeting_days.jsonl"), noFile, logger);
         _bookings = new BookingStore(conn, table, Path.Combine(dir, "meeting_bookings.jsonl"), noFile, logger);
+        _hosts = new HostStore(conn, table, Path.Combine(dir, "meeting_hosts.jsonl"), noFile, logger);
     }
 
     public async Task<MeetingSettings> GetSettingsAsync(CancellationToken ct = default)
@@ -74,6 +80,18 @@ public class MeetingStore : IMeetingStore
     public Task SaveDayOverrideAsync(MeetingDayOverride day, CancellationToken ct = default) => _days.UpsertAsync(day, ct);
 
     public Task DeleteDayOverrideAsync(string date, CancellationToken ct = default) => _days.DeleteAsync(date, ct);
+
+    public async Task<List<MeetingHost>> ListHostsAsync(CancellationToken ct = default)
+    {
+        var today = MeetingCalendar.TodayInZurich(DateTime.UtcNow);
+        return (await _hosts.ListAsync(ct))
+            .Where(h => h is not null && !string.IsNullOrWhiteSpace(h.Id))
+            .Select(h => MeetingCalendar.Normalize(h, today))
+            .ToList();
+    }
+
+    public Task SaveHostAsync(MeetingHost host, CancellationToken ct = default) =>
+        _hosts.UpsertAsync(MeetingCalendar.Normalize(host, MeetingCalendar.TodayInZurich(DateTime.UtcNow)), ct);
 
     public Task<List<MeetingBooking>> ListBookingsAsync(CancellationToken ct = default) => _bookings.ListAsync(ct);
 
@@ -116,6 +134,15 @@ public class MeetingStore : IMeetingStore
 
         protected override string Partition => "meeting-day";
         protected override string GetId(MeetingDayOverride item) => item.Id;
+    }
+
+    private sealed class HostStore : JsonTableStore<MeetingHost>
+    {
+        public HostStore(string conn, string table, string filePath, bool fileDisabled, ILogger logger)
+            : base(conn, table, filePath, fileDisabled, logger) { }
+
+        protected override string Partition => "meeting-host";
+        protected override string GetId(MeetingHost item) => item.Id;
     }
 
     private sealed class BookingStore : JsonTableStore<MeetingBooking>

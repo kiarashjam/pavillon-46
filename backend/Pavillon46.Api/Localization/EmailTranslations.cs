@@ -370,7 +370,8 @@ public static class EmailTranslations
         Func<string, string, string> KindValue,
         Func<string, string> KindSubject,
         string ViaBookingLink,
-        string PlaceLabel
+        string PlaceLabel,
+        string HostLabel
     );
 
     // Internal mail to the club's team: French only.
@@ -412,7 +413,9 @@ public static class EmailTranslations
         },
         ViaBookingLink: "Lien de réservation du site (liste d'attente ou membre)",
         // The address or the hotel, as the person wrote it.
-        PlaceLabel: "Lieu");
+        PlaceLabel: "Lieu",
+        // Who of the team takes the meeting (changeable in the site's console).
+        HostLabel: "Pris en charge par");
 
     /// <summary>
     /// How the meeting is held, in the person's emails. <c>Subject</c> is the

@@ -751,6 +751,8 @@ body:has(.book-page) { height: auto; overflow: visible; }
 .book-meet { display: grid; gap: 14px; min-width: 0; }
 .book-types { margin: 0; padding: 0; border: 0; min-width: 0; }
 .book-types-legend { display: block; margin-bottom: 10px; padding: 0; }
+/* Said when the time chosen cannot be held every way on offer. */
+.book-types-note { margin: 10px 0 0; }
 .book-types-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

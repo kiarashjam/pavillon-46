@@ -576,6 +576,8 @@ export interface BookingTranslations {
   errMessage: string
   errPlace: string
   errTaken: string
+  /** The time is free, but nobody who meets the way asked for is. */
+  errTypeTaken: string
   errRateLimited: string
   errGeneric: string
   doneEyebrow: string
@@ -585,6 +587,8 @@ export interface BookingTranslations {
   backHome: string
   contactLine: string
   meetingTypeLegend: string
+  /** Under the ways to meet, when the time chosen cannot be held every way on offer. */
+  meetingTypesLimited: string
   typeVideo: string
   typeVideoHint: string
   typeAddress: string
@@ -1104,6 +1108,7 @@ export const translations: Record<Language, Translations> = {
       errMessage: 'Votre message est trop long (1000 caractères au plus).',
       errPlace: 'Indiquez le lieu du rendez-vous.',
       errTaken: "Cette heure vient d'être prise. Choisissez-en une autre.",
+      errTypeTaken: "Cette façon de nous rencontrer n'est plus possible à cette heure. Choisissez une autre heure.",
       errRateLimited: 'Trop de tentatives. Réessayez dans quelques minutes.',
       errGeneric: "Votre demande n'a pas abouti. Réessayez, ou écrivez-nous à info@pavillon46.ch.",
       doneEyebrow: 'Demande envoyée',
@@ -1113,6 +1118,7 @@ export const translations: Record<Language, Translations> = {
       backHome: "Retour à l'accueil",
       contactLine: 'Un empêchement ? Écrivez-nous à',
       meetingTypeLegend: 'Comment souhaitez-vous nous rencontrer ?',
+      meetingTypesLimited: "D'autres façons de nous rencontrer sont proposées à d'autres heures.",
       typeVideo: 'Appel vidéo',
       typeVideoHint: 'Nous vous envoyons le lien par e-mail',
       typeAddress: "À l'adresse de votre choix",
@@ -1679,6 +1685,7 @@ export const translations: Record<Language, Translations> = {
       errMessage: 'Your message is too long (1,000 characters at most).',
       errPlace: 'Tell us where you would like to meet.',
       errTaken: 'This time was just taken. Please pick another.',
+      errTypeTaken: 'This way to meet is no longer possible at this time. Please pick another time.',
       errRateLimited: 'Too many attempts. Please try again in a few minutes.',
       errGeneric: "Your request didn't go through. Please try again, or write to us at info@pavillon46.ch.",
       doneEyebrow: 'Request sent',
@@ -1688,6 +1695,7 @@ export const translations: Record<Language, Translations> = {
       backHome: 'Back to the home page',
       contactLine: 'Something came up? Write to us at',
       meetingTypeLegend: 'How would you like to meet?',
+      meetingTypesLimited: 'Other ways to meet are offered at other times.',
       typeVideo: 'Video call',
       typeVideoHint: 'We email you the link',
       typeAddress: 'At an address of your choice',

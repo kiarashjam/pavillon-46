@@ -7,8 +7,9 @@ namespace Pavillon46.Api.Controllers;
 
 /// <summary>
 /// The admin console's Meetings section: weekly hours and booking rules, which
-/// dates are open, full or closed, and the bookings — the requests waiting for
-/// an answer (approve or decline, as in CadenceE) and the meetings confirmed.
+/// dates are open, full or closed, who of the team takes meetings and when,
+/// and the bookings — the requests waiting for an answer (approve or decline,
+/// as in CadenceE) and the meetings confirmed.
 /// </summary>
 [ApiController]
 [Route("api/admin/meetings")]
@@ -21,14 +22,16 @@ public class AdminMeetingsController : ControllerBase
     private readonly IMeetingStore _store;
     private readonly IMeetingCrmNotifier _crm;
     private readonly IMeetingLinkTokenService _links;
+    private readonly IAdminStore _admins;
     private readonly ILogger<AdminMeetingsController> _logger;
 
-    public AdminMeetingsController(IMeetingService meetings, IMeetingStore store, IMeetingCrmNotifier crm, IMeetingLinkTokenService links, ILogger<AdminMeetingsController> logger)
+    public AdminMeetingsController(IMeetingService meetings, IMeetingStore store, IMeetingCrmNotifier crm, IMeetingLinkTokenService links, IAdminStore admins, ILogger<AdminMeetingsController> logger)
     {
         _meetings = meetings;
         _store = store;
         _crm = crm;
         _links = links;
+        _admins = admins;
         _logger = logger;
     }
 
@@ -45,6 +48,8 @@ public class AdminMeetingsController : ControllerBase
         notifyEmails = s.NotifyEmails,
         waitlistRequired = s.WaitlistRequired,
         meetingTypes = s.MeetingTypes,
+        // One per way to meet, in the page's order.
+        buffers = s.Buffers.Select(b => new { type = b.Type, before = b.Before, after = b.After }),
         // False when this site cannot sign booking links (no usable secret,
         // outside Development): with the waitlist first, only CadenceE
         // invitations could book. Admin-only: /health must not say it.
@@ -64,6 +69,23 @@ public class AdminMeetingsController : ControllerBase
         slots = d.SlotCount,
         free = d.FreeSlots.Count,
         bookings = d.Bookings,
+        // Who of the team has hours that date (1 when nobody is set up as a
+        // host): 0 on an open day is why the page shows it closed.
+        people = d.People,
+    };
+
+    private static object HostDto(Admin admin, MeetingHost? host, IReadOnlyList<string> offered) => new
+    {
+        id = admin.Id,
+        name = MeetingService.HostName(admin),
+        // Set up: this person has saved their availability at least once.
+        saved = host is not null,
+        active = host?.Active ?? false,
+        weekdays = (host?.Weekdays ?? MeetingWeekday.Defaults()).Select(w => new { day = w.Day, open = w.Open, from = w.From, to = w.To }),
+        // Someone new starts with every way the page offers.
+        meetingTypes = host?.MeetingTypes ?? offered.ToList(),
+        days = (host?.Days ?? new()).Select(d => new { date = d.Date, available = d.Available, from = d.From, to = d.To }),
+        updatedAt = string.IsNullOrEmpty(host?.UpdatedAt) ? null : host!.UpdatedAt,
     };
 
     private static object Error(string message, string errorType) => new { message, errorType };
@@ -136,11 +158,119 @@ public class AdminMeetingsController : ControllerBase
             settings.MeetingTypes = clean;
         }
 
+        if (body.Buffers is { } buffers)
+        {
+            foreach (var b in buffers)
+            {
+                var type = (b?.Type ?? "").Trim().ToLowerInvariant();
+                if (b is null || !MeetingKinds.IsKind(type))
+                    return BadRequest(Error($"Each buffer names a way to meet: use {string.Join(", ", MeetingKinds.All)}.", "invalid_settings"));
+                if (b.Before < 0 || b.Before > MeetingBuffer.MaxMinutes || b.After < 0 || b.After > MeetingBuffer.MaxMinutes || b.Before % 5 != 0 || b.After % 5 != 0)
+                    return BadRequest(Error($"A buffer is 0–{MeetingBuffer.MaxMinutes} minutes, in steps of 5.", "invalid_settings"));
+            }
+            // Ways left out keep their current buffer.
+            var sent = buffers.GroupBy(b => b.Type!.Trim().ToLowerInvariant()).ToDictionary(g => g.Key, g => g.Last());
+            settings.Buffers = settings.Buffers
+                .Select(b => sent.TryGetValue(b.Type, out var n) ? new MeetingBuffer { Type = b.Type, Before = n.Before, After = n.After } : b)
+                .ToList();
+        }
+
         settings.UpdatedAt = DateTime.UtcNow.ToString("o");
         await _store.SaveSettingsAsync(settings, ct);
         _logger.LogInformation("meetings.settings.saved waitlist={Waitlist} types={Types} by={Admin}",
             settings.WaitlistRequired, string.Join(",", settings.MeetingTypes), HttpContext.GetAdmin()?.MemberId);
         return Ok(SettingsDto(await _store.GetSettingsAsync(ct)));
+    }
+
+    /// <summary>
+    /// Every active admin, with their availability: who takes meetings, on
+    /// which hours, which ways, and the dates they set apart. <c>me</c> is the
+    /// caller, so the console opens on their own.
+    /// </summary>
+    [HttpGet("hosts")]
+    public async Task<IActionResult> ListHosts(CancellationToken ct)
+    {
+        var settings = await _store.GetSettingsAsync(ct);
+        var hosts = (await _store.ListHostsAsync(ct)).ToDictionary(h => h.Id, StringComparer.Ordinal);
+        var admins = (await _admins.ListAsync(ct)).Where(a => a.IsActive())
+            .OrderBy(a => MeetingService.HostName(a), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return Ok(new
+        {
+            me = HttpContext.GetAdmin()?.MemberId,
+            meetingTypes = settings.MeetingTypes,
+            hosts = admins.Select(a => HostDto(a, hosts.GetValueOrDefault(a.Id), settings.MeetingTypes)),
+        });
+    }
+
+    /// <summary>
+    /// Saves one person's availability. Any admin may set anyone's: the team is
+    /// small, and someone has to be able to set it up for a colleague.
+    /// </summary>
+    [HttpPut("hosts/{id}")]
+    public async Task<IActionResult> SaveHost(string id, [FromBody] MeetingHostRequest? body, CancellationToken ct)
+    {
+        if (body is null) return BadRequest(Error("Invalid request body.", "invalid_host"));
+        var admin = await _admins.GetByIdAsync(id, ct);
+        if (admin is null || !admin.IsActive()) return NotFound(Error("No such admin.", "not_found"));
+
+        var settings = await _store.GetSettingsAsync(ct);
+        var host = (await _store.ListHostsAsync(ct)).FirstOrDefault(h => h.Id == admin.Id)
+            ?? new MeetingHost { Id = admin.Id, Active = false, MeetingTypes = settings.MeetingTypes.ToList() };
+        host.Name = MeetingService.HostName(admin);
+
+        if (body.Active is { } active) host.Active = active;
+        if (body.Weekdays is { } weekdays)
+        {
+            var next = new List<MeetingWeekday>();
+            foreach (var w in weekdays)
+            {
+                if (w is null || w.Day is < 1 or > 7)
+                    return BadRequest(Error("Each weekday needs a day from 1 (Monday) to 7 (Sunday).", "invalid_host"));
+                if (!MeetingCalendar.TryParseTime(w.From, out var from) || !MeetingCalendar.TryParseTime(w.To, out var to) || to <= from)
+                    return BadRequest(Error("Each weekday needs hours as HH:mm, the end after the start.", "invalid_host"));
+                next.Add(new MeetingWeekday { Day = w.Day, Open = w.Open, From = MeetingCalendar.FormatTime(from), To = MeetingCalendar.FormatTime(to) });
+            }
+            if (next.Select(w => w.Day).Distinct().Count() != next.Count)
+                return BadRequest(Error("Each weekday may appear once.", "invalid_host"));
+            host.Weekdays = host.Weekdays.Select(w => next.FirstOrDefault(n => n.Day == w.Day) ?? w).ToList();
+        }
+        if (body.MeetingTypes is { } kinds)
+        {
+            var clean = kinds.Select(k => (k ?? "").Trim().ToLowerInvariant()).Distinct().ToList();
+            if (clean.FirstOrDefault(k => !MeetingKinds.IsKind(k)) is { } bad)
+                return BadRequest(Error($"\"{bad}\" is not a way to meet: use {string.Join(", ", MeetingKinds.All)}.", "invalid_host"));
+            host.MeetingTypes = clean;
+        }
+        if (body.Days is { } days)
+        {
+            if (days.Count > MeetingHost.MaxDays)
+                return BadRequest(Error($"At most {MeetingHost.MaxDays} dates set apart.", "invalid_host"));
+            var next = new List<MeetingHostDay>();
+            foreach (var d in days)
+            {
+                if (d is null || !MeetingCalendar.TryParseDate(d.Date, out var date))
+                    return BadRequest(Error("Each date set apart must be yyyy-MM-dd.", "invalid_host"));
+                if (!d.Available)
+                {
+                    next.Add(new MeetingHostDay { Date = MeetingCalendar.FormatDate(date), Available = false });
+                    continue;
+                }
+                if (!MeetingCalendar.TryParseTime(d.From, out var from) || !MeetingCalendar.TryParseTime(d.To, out var to) || to <= from)
+                    return BadRequest(Error("A date someone is there needs hours as HH:mm, the end after the start.", "invalid_host"));
+                next.Add(new MeetingHostDay { Date = MeetingCalendar.FormatDate(date), Available = true, From = MeetingCalendar.FormatTime(from), To = MeetingCalendar.FormatTime(to) });
+            }
+            if (next.Select(d => d.Date).Distinct().Count() != next.Count)
+                return BadRequest(Error("Each date may be set apart once.", "invalid_host"));
+            host.Days = next;
+        }
+
+        host.UpdatedAt = DateTime.UtcNow.ToString("o");
+        await _store.SaveHostAsync(host, ct);
+        _logger.LogInformation("meetings.host.saved host={Host} active={Active} types={Types} days={Days} by={Admin}",
+            host.Id, host.Active, string.Join(",", host.MeetingTypes), host.Days.Count, HttpContext.GetAdmin()?.MemberId);
+        var saved = (await _store.ListHostsAsync(ct)).FirstOrDefault(h => h.Id == admin.Id);
+        return Ok(HostDto(admin, saved, settings.MeetingTypes));
     }
 
     [HttpGet("days")]
@@ -246,6 +376,27 @@ public class AdminMeetingsController : ControllerBase
             booking = BookingDto(result.Booking),
             emailed = result.Emailed,
         });
+    }
+
+    /// <summary>
+    /// Gives a request or a confirmed meeting to another of the team. Nothing is
+    /// sent to the guest, who is never told who takes it.
+    /// </summary>
+    [HttpPost("bookings/{id}/host")]
+    public async Task<IActionResult> AssignHost(string id, [FromBody] MeetingAssignHostRequest? body, CancellationToken ct)
+    {
+        var hostId = (body?.HostId ?? "").Trim();
+        if (hostId.Length == 0) return BadRequest(Error("Say who takes it.", "unknown_host"));
+        var result = await _meetings.AssignHostAsync(id, hostId, ct);
+        if (result is not { } r) return NotFound(Error("Booking not found.", "not_found"));
+        if (r.Refusal == "unknown_host")
+            return BadRequest(Error("This person does not take meetings: switch them on under Availability first.", "unknown_host"));
+        if (r.Refusal == "closed")
+            return Conflict(Error("This booking was declined or cancelled: nobody takes it.", "closed"));
+        if (r.Refusal == "host_busy")
+            return Conflict(Error("They have another meeting too close to this one.", "host_busy"));
+        _logger.LogInformation("meetings.host.assign booking={Booking} host={Host} by={Admin}", r.Booking.Id, r.Booking.HostId, HttpContext.GetAdmin()?.MemberId);
+        return Ok(new { booking = BookingDto(r.Booking) });
     }
 
     [HttpPost("bookings/{id}/cancel")]
