@@ -117,7 +117,9 @@ Pipeline: `AdminNewslettersController` → `NewsletterSender` (who gets it,
 batching, SendGrid personalisations) → `NewsletterEmailRenderer` (Markdown to
 email HTML and plain text) → SendGrid. Drafting: `NewsletterAiService`
 (Anthropic Claude for copy, Unsplash for the cover photo). Members read
-newsletters in the portal and unsubscribe via `NewslettersController`.
+newsletters in the portal. They stop the emails with the link in each one
+(`NewslettersController`) or on the portal's Newsletters page
+(`MembersController`, `newsletters/opt-out`), which also takes them again.
 
 Invariants — each is there because its absence caused, or nearly caused, a
 real bug:

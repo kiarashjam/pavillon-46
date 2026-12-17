@@ -299,11 +299,15 @@ export interface DashboardTranslations {
   newslettersEmptyTitle: string
   newslettersEmptyHint: string
   newslettersReadMore: string
+  newslettersPrefLabel: string
+  newslettersSubscribed: string
+  newslettersUnsubscribe: string
   newslettersUnsubscribed: string
   newslettersResubscribe: string
   newslettersDatePrefix: string
   newslettersOptOutSuccess: string
   newslettersOptInSuccess: string
+  newslettersOptOutError: string
   newslettersOptInError: string
   newslettersBack: string
   // Newsletters (admin console: AI drafting, delete, send confirm)
@@ -896,11 +900,15 @@ export const translations: Record<Language, Translations> = {
       newslettersEmptyTitle: "Rien à lire pour l'instant",
       newslettersEmptyHint: 'La prochaine newsletter arrivera bientôt.',
       newslettersReadMore: 'Lire',
+      newslettersPrefLabel: 'Newsletters par e-mail',
+      newslettersSubscribed: 'Vous recevez nos newsletters par e-mail.',
+      newslettersUnsubscribe: 'Se désabonner',
       newslettersUnsubscribed: 'Vous ne recevez plus nos newsletters par e-mail.',
       newslettersResubscribe: 'Se réabonner',
       newslettersDatePrefix: 'Publiée le',
       newslettersOptOutSuccess: 'Désabonnement confirmé.',
       newslettersOptInSuccess: 'Réabonnement confirmé.',
+      newslettersOptOutError: 'Le désabonnement a échoué. Veuillez réessayer.',
       newslettersOptInError: 'Le réabonnement a échoué. Veuillez réessayer.',
       newslettersBack: 'Retour',
       newsletterAiRateLimited: 'Trop de brouillons générés. Réessayez dans quelques minutes.',
@@ -1476,11 +1484,15 @@ export const translations: Record<Language, Translations> = {
       newslettersEmptyTitle: 'Nothing to read yet',
       newslettersEmptyHint: 'The next one will arrive soon.',
       newslettersReadMore: 'Read',
+      newslettersPrefLabel: 'Newsletters by email',
+      newslettersSubscribed: 'You receive our newsletters by email.',
+      newslettersUnsubscribe: 'Unsubscribe',
       newslettersUnsubscribed: 'You no longer receive our newsletters by email.',
       newslettersResubscribe: 'Resubscribe',
       newslettersDatePrefix: 'Published on',
       newslettersOptOutSuccess: 'Unsubscribed successfully.',
       newslettersOptInSuccess: 'You are subscribed again.',
+      newslettersOptOutError: 'Unsubscribing failed. Please try again.',
       newslettersOptInError: 'Resubscribing failed. Please try again.',
       newslettersBack: 'Back',
       newsletterAiRateLimited: 'Too many drafts generated. Please try again in a few minutes.',

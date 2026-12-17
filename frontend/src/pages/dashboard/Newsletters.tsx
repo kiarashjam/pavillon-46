@@ -10,14 +10,18 @@ import { scrollToElement } from '../../lib/scroll'
 import {
   getMemberNewsletters,
   memberOptInNewsletters,
+  memberOptOutNewsletters,
   type MemberNewsletterDto,
 } from '../../lib/api'
 
 /** Rough preview length used for the card body excerpt. */
 const PREVIEW_CHARS = 200
 
-/** How long the re-subscribe confirmation stays on screen. */
-const OPT_IN_FLASH_MS = 6000
+/** How long the confirmation of a stopped or resumed subscription stays on screen. */
+const PREF_FLASH_MS = 6000
+
+/** Stopping the emails, or taking them again. */
+type EmailChoice = 'out' | 'in'
 
 /* The three inline style objects that used to live here — the card link's
  * `color: inherit`, the stretched hit overlay, and the detail cover's explicit
@@ -143,15 +147,17 @@ export default function Newsletters() {
   // Bumped by the retry button to re-run the load effect below.
   const [reloadNonce, setReloadNonce] = useState(0)
 
-  // Re-subscribe ("opt back in") state for the unsubscribed banner.
-  const [optInPending, setOptInPending] = useState(false)
-  const [optInError, setOptInError] = useState<string | null>(null)
-  // `optInDone` is sticky — once the POST succeeded the member is subscribed
-  // again for the rest of the visit. `optInFlash` is only the confirmation
+  // The emails, stopped or taken again from the panel at the foot of the page.
+  const [prefPending, setPrefPending] = useState(false)
+  // Which of the two failed, not its sentence: the sentence is read from `t`
+  // when shown, so it follows a change of language.
+  const [prefFailed, setPrefFailed] = useState<EmailChoice | null>(null)
+  // `chosenHere` is sticky — once the POST succeeded, that is the member's
+  // choice for the rest of the visit. `prefFlash` is only the confirmation
   // message, which dismisses itself; the two used to be one flag, so the
   // confirmation sat under the page until a reload.
-  const [optInDone, setOptInDone] = useState(false)
-  const [optInFlash, setOptInFlash] = useState(false)
+  const [chosenHere, setChosenHere] = useState<EmailChoice | null>(null)
+  const [prefFlash, setPrefFlash] = useState<EmailChoice | null>(null)
 
   // Focus bookkeeping for the list <-> detail transition. Both are read from an
   // effect after the commit that swapped the two views, so the target element
@@ -243,10 +249,10 @@ export default function Newsletters() {
 
   // The confirmation is a flash, not a state.
   useEffect(() => {
-    if (!optInFlash) return
-    const timer = window.setTimeout(() => setOptInFlash(false), OPT_IN_FLASH_MS)
+    if (!prefFlash) return
+    const timer = window.setTimeout(() => setPrefFlash(null), PREF_FLASH_MS)
     return () => window.clearTimeout(timer)
-  }, [optInFlash])
+  }, [prefFlash])
 
   /** Same route with `?id=` set. A real URL is what makes the card title a real
    *  link — middle-click, ⌘-click and "copy link address" all work again. */
@@ -264,36 +270,40 @@ export default function Newsletters() {
 
   const retryLoad = () => setReloadNonce((n) => n + 1)
 
-  const resubscribe = async () => {
-    if (!token || optInPending) return
-    setOptInPending(true)
-    setOptInError(null)
+  /** Stops the newsletter emails ('out') or takes them again ('in'). Either can
+   *  be undone with the same button, so neither asks to be confirmed. */
+  const chooseEmails = async (choice: EmailChoice) => {
+    if (!token || prefPending) return
+    setPrefPending(true)
+    setPrefFailed(null)
     try {
-      await memberOptInNewsletters(token)
-      setOptInDone(true)
-      setOptInFlash(true)
+      await (choice === 'out' ? memberOptOutNewsletters(token) : memberOptInNewsletters(token))
+      setChosenHere(choice)
+      setPrefFlash(choice)
       // Pull the member down again so the stored `newsletterOptOut` flag (and
       // every other view reading it) reflects the change.
       await refresh()
     } catch (err) {
-      console.error('[newsletters] opt-in failed', err)
+      console.error(`[newsletters] opt-${choice} failed`, err)
       // A write failure needs its own copy — reusing loadError would tell the
       // member we "couldn't load data" when the read actually succeeded.
-      setOptInError(t.newslettersOptInError)
+      setPrefFailed(choice)
     } finally {
-      setOptInPending(false)
+      setPrefPending(false)
     }
   }
 
-  // Once the opt-in POST has succeeded the member is subscribed again, even if
-  // the follow-up member refresh failed — so the local flag wins over the DTO.
-  const showUnsubscribedBanner = member?.newsletterOptOut === true && !optInDone
+  // Once the POST has succeeded the choice is made, even if the follow-up
+  // member refresh failed — so the local flag wins over the DTO.
+  const optedOut = chosenHere ? chosenHere === 'out' : member?.newsletterOptOut === true
 
   // A polite live region only announces reliably when it was already in the DOM
   // before its text changed, so one always-mounted, screen-reader-only span
   // carries every non-error status change on this page. Failures get their own
   // role="alert" at the point they render.
-  const announcement = loading ? t.loading : optInFlash ? t.newslettersOptInSuccess : ''
+  const flashText =
+    prefFlash === 'out' ? t.newslettersOptOutSuccess : prefFlash === 'in' ? t.newslettersOptInSuccess : ''
+  const announcement = loading ? t.loading : flashText
 
   const bodyComponents = useMemo(() => shiftedHeadings(active?.body ?? ''), [active?.body])
 
@@ -482,39 +492,49 @@ export default function Newsletters() {
       {/* Subscription preference, last on the page. It used to sit directly
           under the hero, which made an opt-out setting the second thing an
           unsubscribed member read on every visit, ahead of the newsletters
-          they came for. */}
-      {(showUnsubscribedBanner || optInFlash) && (
-        <motion.section variants={animationVariants.item} className="dash-panel dash-newsletter-banner">
-          {showUnsubscribedBanner ? (
-            <>
-              <div className="dash-form-actions">
-                <p>{t.newslettersUnsubscribed}</p>
-                {/* The label names the action even while the POST is in flight
-                    — it used to swap to t.loading ("Chargement…"), which
-                    described nothing the member had asked for. `disabled` plus
-                    aria-busy carry the pending state instead. A dedicated
-                    `newslettersResubscribing` key would say it better still. */}
-                <button
-                  type="button"
-                  className="dash-btn dash-btn-ghost"
-                  onClick={() => void resubscribe()}
-                  disabled={optInPending}
-                  aria-busy={optInPending}
-                >
-                  {t.newslettersResubscribe}
-                </button>
-              </div>
-              {optInError && (
-                // Inline spacing only: the banner stylesheet zeroes <p> margins.
-                <p className="dash-error" role="alert" style={{ marginTop: 12 }}>
-                  {optInError}
-                </p>
-              )}
-            </>
-          ) : (
+          they came for.
+
+          Shown to every member, whichever way they chose: it used to appear
+          only once the emails were stopped, so the portal could resume them
+          but not stop them, and the welcome letter's "Unsubscribe" link, which
+          opens the portal, led to nothing that did. */}
+      {member && (
+        <motion.section
+          variants={animationVariants.item}
+          className={`dash-panel dash-newsletter-banner${optedOut ? ' dash-newsletter-banner--off' : ''}`}
+          aria-label={t.newslettersPrefLabel}
+        >
+          <div className="dash-form-actions">
+            <p>{optedOut ? t.newslettersUnsubscribed : t.newslettersSubscribed}</p>
+            {/* One button for both ways, so focus stays on it when its meaning
+                turns. The label names the action even while the POST is in
+                flight — it used to swap to t.loading ("Chargement…"), which
+                described nothing the member had asked for. aria-disabled plus
+                aria-busy carry the pending state instead; not `disabled`,
+                which takes focus off the button a keyboard visitor just
+                pressed. chooseEmails ignores a press while one is pending. */}
+            <button
+              type="button"
+              className="dash-btn dash-btn-ghost"
+              onClick={() => void chooseEmails(optedOut ? 'in' : 'out')}
+              aria-disabled={prefPending || undefined}
+              aria-busy={prefPending}
+            >
+              {optedOut ? t.newslettersResubscribe : t.newslettersUnsubscribe}
+            </button>
+          </div>
+          {prefFailed && (
+            // Inline spacing only: the banner stylesheet zeroes <p> margins.
+            <p className="dash-error" role="alert" style={{ marginTop: 12 }}>
+              {prefFailed === 'out' ? t.newslettersOptOutError : t.newslettersOptInError}
+            </p>
+          )}
+          {flashText && (
             // Announced through the live region above, so no role here — that
             // would read the same sentence twice.
-            <p className="dash-saved-flash">{t.newslettersOptInSuccess}</p>
+            <p className="dash-saved-flash" style={{ marginTop: 12 }}>
+              {flashText}
+            </p>
           )}
         </motion.section>
       )}
