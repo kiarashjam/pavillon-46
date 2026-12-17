@@ -89,6 +89,10 @@ public class MeetingEmailService : IMeetingEmailService
         // An address or a hotel: where, in the person's own words.
         if (MeetingKinds.NeedsPlace(kind) && !string.IsNullOrWhiteSpace(booking.Place))
             rows.Add((t.PlaceLabel, $"<strong>{E(booking.Place)}</strong>", booking.Place));
+        // Who of the team it was given to. An admin's name is typed by an
+        // admin: encoded like everything else a person typed.
+        if (!string.IsNullOrWhiteSpace(booking.HostName))
+            rows.Add((t.HostLabel, E(booking.HostName), booking.HostName));
         rows.AddRange(new (string Label, string Html, string Plain)[]
         {
             (t.OriginLabel, E(origin), origin),

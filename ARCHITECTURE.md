@@ -92,11 +92,14 @@ pavillon-46/
    same answer for any address; sent only to a waitlist applicant or a member), and the booking
    endpoint refuses them (`403 waitlist_required`). The page reads free slots from
    `GET /api/meetings/availability` (Europe/Zurich; weekly hours, day overrides, bookings, notice and
-   horizon — `MeetingCalendar`; also whether the waitlist comes first and the ways to meet on offer)
+   horizon, and, once admins have switched themselves on, who of the team is free, the ways each
+   meets and the time kept free around a meeting — `MeetingCalendar`; also whether the waitlist
+   comes first and the ways to meet on offer, per slot)
    and asks for one with `POST /api/meetings/bookings` — by video call, at an address of their
    choice or at a hotel (they say where) — which checks
    and saves under a lock (`409` when the slot was just taken). What is saved is a **request**: it
-   holds the slot, and nothing is confirmed yet. `MeetingEmailService` emails the
+   holds the slot, is given to one of the team who is free (the guest is never told who), and
+   nothing is confirmed yet. `MeetingEmailService` emails the
    team (a request to answer) and the person (their request was received), and
    `MeetingCrmNotifier` tells the CRM in the background: a signed `POST {crm}/api/public/meetings`
    for an invited lead or, with `CADENCE_ORGANIZATION_ID`/`CADENCE_CRM_URL`, a walk-in (again on
@@ -107,8 +110,9 @@ pavillon-46/
    the place they gave) or a note asking them to choose another time, and tells the CRM. What the
    CRM acknowledged is stored
    on the booking, and a sweep resends the rest for 7 days, across restarts. Admins set days open,
-   full or closed, the hours and rules, whether the waitlist comes first and the ways to meet, answer
-   requests, cancel confirmed meetings and "Send again" in `/admin/meetings`.
+   full or closed, the hours and rules, whether the waitlist comes first and the ways to meet, their
+   own availability and the time kept free around a meeting, answer requests, change who takes one,
+   cancel confirmed meetings and "Send again" in `/admin/meetings`.
 9. **Daily report.** `.github/workflows/activity-daily-report.yml` calls
    `POST /api/activity/daily-report` once a day, which emails an activity summary.
 10. **Monitoring.** `GET /health` reports storage, the meetings CRM sweep (alive, and bookings
@@ -138,7 +142,7 @@ Every record is stored as JSON in Azure Table Storage, one table per kind:
 | `PasswordResetTokens` | Hashed, single-use reset tokens |
 | `Newsletters` | Newsletters, their send history and failed recipients |
 | `CadenceEvents` | CadenceE handoff events already processed (kept 30 days), so a retry acts once |
-| `Meetings` | Meeting settings, day overrides and bookings (one partition each) |
+| `Meetings` | Meeting settings, day overrides, bookings and each person's availability (one partition each) |
 
 Without `AZURE_STORAGE_CONNECTION_STRING` each store falls back to a JSONL file, then to memory —
 for development only.

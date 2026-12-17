@@ -119,7 +119,60 @@ public static class MeetingCalendar
         if (s.MeetingTypesRevision < MeetingKinds.Revision) kinds.Clear();
         s.MeetingTypesRevision = MeetingKinds.Revision;
         s.MeetingTypes = kinds.Count == 0 ? MeetingKinds.Default.ToList() : MeetingKinds.All.Where(kinds.Contains).ToList();
+        // One buffer per way to meet, in the page's order: the stored one,
+        // within bounds, else the default for that way.
+        var stored = (s.Buffers ?? new()).Where(b => b is not null && MeetingKinds.IsKind(b.Type))
+            .GroupBy(b => b.Type).ToDictionary(g => g.Key, g => g.Last());
+        s.Buffers = MeetingKinds.All.Select(k =>
+        {
+            var (before, after) = stored.TryGetValue(k, out var b) ? (b.Before, b.After) : MeetingBuffer.DefaultFor(k);
+            return new MeetingBuffer
+            {
+                Type = k,
+                Before = Math.Clamp(before, 0, MeetingBuffer.MaxMinutes),
+                After = Math.Clamp(after, 0, MeetingBuffer.MaxMinutes),
+            };
+        }).ToList();
         return s;
+    }
+
+    /// <summary>
+    /// Brings a stored or submitted host within bounds, as <see cref="Normalize(MeetingSettings)"/>
+    /// does the settings: seven weekdays, known ways to meet, and its set-apart
+    /// dates valid, each once, soonest first, the past ones dropped.
+    /// </summary>
+    public static MeetingHost Normalize(MeetingHost h, DateOnly today)
+    {
+        var defaults = MeetingWeekday.Defaults();
+        var byDay = (h.Weekdays ?? new()).Where(w => w is not null && w.Day is >= 1 and <= 7)
+            .GroupBy(w => w.Day).ToDictionary(g => g.Key, g => g.Last());
+        h.Weekdays = defaults.Select(d => byDay.TryGetValue(d.Day, out var w)
+            ? new MeetingWeekday
+            {
+                Day = d.Day,
+                Open = w.Open,
+                From = TryParseTime(w.From, out var f) ? FormatTime(f) : d.From,
+                To = TryParseTime(w.To, out var t) ? FormatTime(t) : d.To,
+            }
+            : d).ToList();
+        var kinds = (h.MeetingTypes ?? new()).Where(MeetingKinds.IsKind).ToHashSet();
+        h.MeetingTypes = MeetingKinds.All.Where(kinds.Contains).ToList();
+        h.Days = (h.Days ?? new())
+            .Where(d => d is not null && TryParseDate(d.Date, out var date) && date >= today)
+            .Where(d => !d.Available || (TryParseTime(d.From, out var f) && TryParseTime(d.To, out var t) && t > f))
+            .GroupBy(d => d.Date.Trim()).Select(g => g.Last())
+            .Select(d => new MeetingHostDay
+            {
+                Date = d.Date.Trim(),
+                Available = d.Available,
+                From = d.Available && TryParseTime(d.From, out var f) ? FormatTime(f) : "",
+                To = d.Available && TryParseTime(d.To, out var t) ? FormatTime(t) : "",
+            })
+            .OrderBy(d => d.Date, StringComparer.Ordinal)
+            .Take(MeetingHost.MaxDays)
+            .ToList();
+        h.Name = (h.Name ?? "").Trim();
+        return h;
     }
 
     /// <summary>What one date looks like, to the public and to the team.</summary>
@@ -139,23 +192,141 @@ public static class MeetingCalendar
         // Every slot the hours hold, booked or not.
         int SlotCount,
         // Bookings holding a slot on this date: confirmed, or requested and waiting.
-        int Bookings);
+        int Bookings,
+        // For each free slot, who could take it, by way to meet: slot → way →
+        // host ids, the one to give it to first. A slot is free when at least
+        // one way has a taker. With no hosts the one taker is "" (nobody named).
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> Takers,
+        // How many of the team have hours that hold at least one of this
+        // date's slots, meeting a way on offer (1 with no hosts): 0 on an open
+        // day is why it shows nothing.
+        int People)
+    {
+        /// <summary>The ways to meet a free slot can be asked for, in the page's order.</summary>
+        public IReadOnlyList<string> KindsAt(string slot) =>
+            Takers.TryGetValue(slot, out var byKind) ? MeetingKinds.All.Where(byKind.ContainsKey).ToList() : Array.Empty<string>();
+    }
+
+    /// <summary>One person's hours on one date, in minutes of the day.</summary>
+    private sealed record Person(string Id, string Name, int From, int To, IReadOnlySet<string> Kinds, bool TakesAll);
+
+    /// <summary>A booking holding time on the date being planned.</summary>
+    private sealed record Held(int Start, int End, string Kind, string HostId);
+
+    private static int Minutes(TimeOnly t) => t.Hour * 60 + t.Minute;
+
+    /// <summary>
+    /// Who takes meetings on a date. With no host: one diary on the team's
+    /// hours, meeting every way on offer, holding every booking (as before
+    /// hosts). With hosts: each one who is there that date, on the hours of the
+    /// date they set apart, else of their weekday.
+    /// </summary>
+    private static List<Person> PeopleOn(DateOnly date, MeetingSettings settings, MeetingWeekday weekday, IReadOnlyList<MeetingHost>? hosts)
+    {
+        var offered = settings.MeetingTypes.ToHashSet();
+        var active = (hosts ?? Array.Empty<MeetingHost>()).Where(h => h is not null && h.Active && !string.IsNullOrEmpty(h.Id)).ToList();
+        if (active.Count == 0)
+        {
+            return TryParseTime(weekday.From, out var f) && TryParseTime(weekday.To, out var t) && t > f
+                ? new List<Person> { new("", "", Minutes(f), Minutes(t), offered, TakesAll: true) }
+                : new List<Person>();
+        }
+
+        var key = FormatDate(date);
+        var people = new List<Person>();
+        foreach (var h in active)
+        {
+            string from, to;
+            if ((h.Days ?? new()).LastOrDefault(d => d is not null && d.Date == key) is { } apart)
+            {
+                if (!apart.Available) continue;
+                (from, to) = (apart.From, apart.To);
+            }
+            else
+            {
+                var rule = (h.Weekdays ?? new()).FirstOrDefault(w => w is not null && w.Day == IsoDay(date));
+                if (rule is null || !rule.Open) continue;
+                (from, to) = (rule.From, rule.To);
+            }
+            if (!TryParseTime(from, out var f) || !TryParseTime(to, out var t) || t <= f) continue;
+            var kinds = (h.MeetingTypes ?? new()).Where(offered.Contains).ToHashSet();
+            people.Add(new Person(h.Id, h.Name ?? "", Minutes(f), Minutes(t), kinds, TakesAll: false));
+        }
+        return people;
+    }
+
+    /// <summary>
+    /// Whether a meeting of this kind at [start, end) would sit too close to one
+    /// this person already holds: overlapping it, or leaving less than the
+    /// larger of the two buffers that meet (the earlier meeting's "after", the
+    /// later one's "before"). A booking with nobody named holds everyone's time
+    /// until the team says whose it is.
+    /// </summary>
+    private static bool Clashes(Person person, int start, int end, string kind, IEnumerable<Held> held, MeetingSettings settings)
+    {
+        var mine = settings.BufferFor(kind);
+        foreach (var b in held)
+        {
+            if (!person.TakesAll && b.HostId.Length > 0 && b.HostId != person.Id) continue;
+            var theirs = settings.BufferFor(b.Kind);
+            if (end <= b.Start)
+            {
+                if (b.Start - end < Math.Max(mine.After, theirs.Before)) return true;
+            }
+            else if (b.End <= start)
+            {
+                if (start - b.End < Math.Max(theirs.After, mine.Before)) return true;
+            }
+            else return true;
+        }
+        return false;
+    }
+
+    private static List<Held> HeldOn(DateOnly date, IEnumerable<MeetingBooking> bookings, string? exceptId = null) =>
+        bookings
+            .Where(b => b.HoldsSlot() && b.Date == FormatDate(date) && b.Id != exceptId && TryParseTime(b.Time, out _))
+            .Select(b =>
+            {
+                TryParseTime(b.Time, out var t);
+                var start = Minutes(t);
+                return new Held(start, start + Math.Max(1, b.DurationMinutes), MeetingKinds.Of(b.MeetingType), b.HostId ?? "");
+            })
+            .ToList();
+
+    /// <summary>
+    /// Whether giving a booking to this host would put it too close to another
+    /// meeting of theirs that day (the console's "change who takes it"). Their
+    /// hours and the ways they meet are not checked: the team may decide
+    /// someone takes a meeting outside them.
+    /// </summary>
+    public static bool HostIsBusy(MeetingBooking booking, string hostId, MeetingSettings settings, IEnumerable<MeetingBooking> bookings)
+    {
+        if (!TryParseDate(booking.Date, out var date) || !TryParseTime(booking.Time, out var time)) return false;
+        var start = Minutes(time);
+        var held = HeldOn(date, bookings, exceptId: booking.Id).Where(b => b.HostId == hostId);
+        var person = new Person(hostId, "", 0, 24 * 60, new HashSet<string>(), TakesAll: false);
+        return Clashes(person, start, start + Math.Max(1, booking.DurationMinutes), MeetingKinds.Of(booking.MeetingType), held, settings);
+    }
 
     /// <summary>
     /// Plans one date. Public status: closed when the date is past, beyond the
     /// horizon, closed by its weekday or an override, has no slot in its hours,
     /// or every slot starts within the minimum notice; full when the team marked
     /// it full or every bookable slot is taken; open otherwise, with the free
-    /// slots. A slot is taken when any booking overlaps it, so bookings made
+    /// slots. A slot is free while someone of the team can take it one way at
+    /// least: there on those hours, meeting that way, and not too close to a
+    /// meeting they hold (overlapping it, or inside a buffer). Bookings made
     /// before the slot length changed still block the time they hold. A request
-    /// the team has not answered yet takes its slot like a confirmed meeting.
+    /// the team has not answered yet holds its time like a confirmed meeting.
+    /// A day nobody has hours on is closed, not full.
     /// </summary>
     public static DayPlan PlanDay(
         DateOnly date,
         MeetingSettings settings,
         MeetingDayOverride? dayOverride,
         IEnumerable<MeetingBooking> bookings,
-        DateTime utcNow)
+        DateTime utcNow,
+        IReadOnlyList<MeetingHost>? hosts = null)
     {
         var weekday = settings.Weekdays.FirstOrDefault(w => w.Day == IsoDay(date))
             ?? MeetingWeekday.Defaults()[IsoDay(date) - 1];
@@ -163,15 +334,8 @@ public static class MeetingCalendar
         var configured = hasOverride ? dayOverride!.Status : (weekday.Open ? "open" : "closed");
         var source = hasOverride ? "override" : "weekday";
 
-        var booked = bookings
-            .Where(b => b.HoldsSlot() && b.Date == FormatDate(date) && TryParseTime(b.Time, out _))
-            .Select(b =>
-            {
-                TryParseTime(b.Time, out var t);
-                var start = t.Hour * 60 + t.Minute;
-                return (Start: start, End: start + Math.Max(1, b.DurationMinutes));
-            })
-            .ToList();
+        var booked = HeldOn(date, bookings);
+        var people = PeopleOn(date, settings, weekday, hosts);
 
         // The day's slots. A start the spring-forward skips does not exist on
         // the clock, so it is not a slot at all (ToInstant is null for it).
@@ -187,8 +351,12 @@ public static class MeetingCalendar
             }
         }
 
-        DayPlan Plan(string status, IReadOnlyList<string> free) => new(
-            date, status, configured, source, weekday.Open, weekday.From, weekday.To, free, grid.Count, booked.Count);
+        // Who of them could take at least one of the day's slots, notice aside.
+        var covering = people.Count(p => p.Kinds.Count > 0 && grid.Any(t => Minutes(t) >= p.From && Minutes(t) + slot <= p.To));
+        var none = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>();
+        DayPlan Plan(string status, IReadOnlyList<string> free, IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>? takers = null) => new(
+            date, status, configured, source, weekday.Open, weekday.From, weekday.To, free, grid.Count, booked.Count,
+            takers ?? none, covering);
 
         var today = TodayInZurich(utcNow);
         if (date < today || date > today.AddDays(settings.HorizonDays) || configured == "closed" || grid.Count == 0)
@@ -201,14 +369,39 @@ public static class MeetingCalendar
         if (bookable.Count == 0)
             return Plan("closed", Array.Empty<string>());
 
-        var free = bookable
-            .Where(t =>
+        // Who could take each slot, each way. Given first to the person who
+        // meets the fewest ways (a video call stays possible for as long as
+        // the one who takes them is free), then to whoever has the lighter day.
+        var load = booked.Where(b => b.HostId.Length > 0).GroupBy(b => b.HostId).ToDictionary(g => g.Key, g => g.Count());
+        var takers = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>();
+        var staffed = false;
+        foreach (var t in bookable)
+        {
+            var start = Minutes(t);
+            var there = people.Where(p => p.Kinds.Count > 0 && start >= p.From && start + slot <= p.To).ToList();
+            if (there.Count == 0) continue;
+            staffed = true;
+            var byKind = new Dictionary<string, IReadOnlyList<string>>();
+            foreach (var kind in settings.MeetingTypes)
             {
-                var start = t.Hour * 60 + t.Minute;
-                return !booked.Any(b => start < b.End && b.Start < start + slot);
-            })
-            .Select(FormatTime)
-            .ToList();
-        return Plan(free.Count == 0 ? "full" : "open", free);
+                var who = there
+                    .Where(p => p.Kinds.Contains(kind) && !Clashes(p, start, start + slot, kind, booked, settings))
+                    .OrderBy(p => p.Kinds.Count)
+                    .ThenBy(p => load.GetValueOrDefault(p.Id))
+                    .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(p => p.Id, StringComparer.Ordinal)
+                    .Select(p => p.Id)
+                    .ToList();
+                if (who.Count > 0) byKind[kind] = who;
+            }
+            if (byKind.Count > 0) takers[FormatTime(t)] = byKind;
+        }
+        // Nobody has hours on any slot still bookable: there is nothing to be
+        // full of, so the day is closed.
+        if (!staffed)
+            return Plan("closed", Array.Empty<string>());
+
+        var free = bookable.Select(FormatTime).Where(takers.ContainsKey).ToList();
+        return Plan(free.Count == 0 ? "full" : "open", free, takers);
     }
 }

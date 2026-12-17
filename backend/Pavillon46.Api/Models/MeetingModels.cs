@@ -39,7 +39,39 @@ public class MeetingSettings
     // choice is kept from then on. 0 on purpose: a stored record without the
     // field must read as "before", not as current.
     public int MeetingTypesRevision { get; set; }
+    // Time kept free before and after a meeting, by the way it is held: the
+    // drive to an address and back, a breath between two calls. One entry per
+    // way to meet after MeetingCalendar.Normalize; a way with no stored entry
+    // (every record from before buffers) gets MeetingBuffer.DefaultFor.
+    public List<MeetingBuffer> Buffers { get; set; } = new();
     public string UpdatedAt { get; set; } = "";
+
+    /// <summary>The minutes kept free before and after a meeting held this way.</summary>
+    public (int Before, int After) BufferFor(string? kind)
+    {
+        var k = MeetingKinds.Of(kind);
+        return Buffers?.FirstOrDefault(b => b is not null && b.Type == k) is { } b
+            ? (Math.Max(0, b.Before), Math.Max(0, b.After))
+            : MeetingBuffer.DefaultFor(k);
+    }
+}
+
+/// <summary>The minutes kept free around a meeting held one way (MeetingKinds).</summary>
+public class MeetingBuffer
+{
+    public const int MaxMinutes = 240;
+
+    public string Type { get; set; } = "";
+    public int Before { get; set; }
+    public int After { get; set; }
+
+    /// <summary>
+    /// Until the team sets its own: half an hour each side of a meeting at the
+    /// person's address (the drive there and back), a quarter of an hour after
+    /// any other.
+    /// </summary>
+    public static (int Before, int After) DefaultFor(string kind) =>
+        kind == MeetingKinds.Address ? (30, 30) : (0, 15);
 }
 
 /// <summary>
@@ -131,6 +163,44 @@ public class MeetingDayOverride
     public string UpdatedAt { get; set; } = "";
 }
 
+/// <summary>
+/// One person of the team who takes meetings: their own hours, the ways they
+/// meet, and the dates that differ. The booking page offers a time when the
+/// day is open and at least one of them is free for it; it never says who.
+/// With no host at all the calendar is one diary on the team's hours, as it
+/// was before hosts.
+/// </summary>
+public class MeetingHost
+{
+    public const int MaxDays = 180;
+
+    // The admin's id (Admin.Id): a host is an admin who takes meetings.
+    public string Id { get; set; } = "";
+    // As the team reads it in the console and in its own emails. Never sent to a guest.
+    public string Name { get; set; } = "";
+    // Off: kept, with its hours, but takes no new meeting.
+    public bool Active { get; set; } = true;
+    // Seven entries, Monday (1) to Sunday (7), as MeetingSettings.Weekdays.
+    public List<MeetingWeekday> Weekdays { get; set; } = MeetingWeekday.Defaults();
+    // The ways this person meets (MeetingKinds). One who takes no video call
+    // is never given one.
+    public List<string> MeetingTypes { get; set; } = MeetingKinds.Default.ToList();
+    // Dates set apart from the weekly hours, soonest first.
+    public List<MeetingHostDay> Days { get; set; } = new();
+    public string UpdatedAt { get; set; } = "";
+}
+
+/// <summary>A date a host set apart: away that day, or there for these hours.</summary>
+public class MeetingHostDay
+{
+    // "yyyy-MM-dd".
+    public string Date { get; set; } = "";
+    public bool Available { get; set; }
+    // "HH:mm", read only when Available.
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
+}
+
 public class MeetingBooking
 {
     public string Id { get; set; } = "";
@@ -149,6 +219,12 @@ public class MeetingBooking
     // Where, in the person's own words, for the kinds that need it
     // (MeetingKinds.NeedsPlace): an address, or a hotel's name. Empty otherwise.
     public string Place { get; set; } = "";
+    // Who of the team takes it (MeetingHost.Id), chosen when the request
+    // arrives and changeable in the console. Empty with no hosts, and on rows
+    // from before them. The name is kept beside it for the team's emails and
+    // lists; neither is ever sent to the guest.
+    public string HostId { get; set; } = "";
+    public string HostName { get; set; } = "";
     // Booked with a booking link this site signed (a waitlist applicant or a
     // member), rather than a CadenceE invitation or the open page.
     public bool ViaBookingLink { get; set; }
@@ -233,7 +309,20 @@ public record MeetingSettingsRequest(
     int? HorizonDays,
     List<string>? NotifyEmails,
     bool? WaitlistRequired = null,
-    List<string>? MeetingTypes = null);
+    List<string>? MeetingTypes = null,
+    List<MeetingBufferRequest>? Buffers = null);
+
+public record MeetingBufferRequest(string? Type, int Before, int After);
+
+public record MeetingHostDayRequest(string? Date, bool Available, string? From, string? To);
+
+public record MeetingHostRequest(
+    bool? Active,
+    List<MeetingWeekdayRequest>? Weekdays,
+    List<string>? MeetingTypes,
+    List<MeetingHostDayRequest>? Days);
+
+public record MeetingAssignHostRequest(string? HostId);
 
 public record MeetingWeekdayRequest(int Day, bool Open, string? From, string? To);
 
@@ -255,6 +344,9 @@ public record MeetingBookingDto(
     string MeetingType,
     // The address or hotel the person gave; "" for the ways to meet that have none.
     string Place,
+    // Who of the team takes it; "" when nobody is named.
+    string HostId,
+    string HostName,
     bool ViaBookingLink,
     string CrmLeadId,
     string CrmOrganizationId,
@@ -268,6 +360,7 @@ public record MeetingBookingDto(
     public static MeetingBookingDto From(MeetingBooking b, string startsAt, MeetingCrmState crm) => new(
         b.Id, b.Date, b.Time, b.DurationMinutes, startsAt, b.FirstName, b.LastName, b.Email, b.Phone,
         b.Message, b.Language, MeetingKinds.Of(b.MeetingType), b.Place ?? "",
+        b.HostId ?? "", b.HostName ?? "",
         b.ViaBookingLink, b.CrmLeadId, b.CrmOrganizationId, b.Code, b.Status, b.CreatedAt,
         string.IsNullOrEmpty(b.DecidedAt) ? null : b.DecidedAt,
         string.IsNullOrEmpty(b.CancelledAt) ? null : b.CancelledAt, crm);

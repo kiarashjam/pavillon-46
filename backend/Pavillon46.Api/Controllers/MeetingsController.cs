@@ -91,6 +91,10 @@ public class MeetingsController : ControllerBase
                 date = MeetingCalendar.FormatDate(d.Date),
                 status = d.Status,
                 slots = d.FreeSlots,
+                // The ways each free time can be held (not every one of the
+                // team meets every way, and an address needs more room around
+                // it). Never who: the page does not say who takes a meeting.
+                slotTypes = d.FreeSlots.ToDictionary(slot => slot, slot => d.KindsAt(slot)),
             }),
         });
     }

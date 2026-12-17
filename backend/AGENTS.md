@@ -170,6 +170,13 @@ real bug:
 - The person is told "confirmed" **only** by that approval. Nothing sent when the request arrives
   may say the meeting is confirmed.
 - `place` is what the person typed for `address` and `hotel`: HTML-encode it in emails, never log it.
+- **Whether a time is free is decided in one place,** `MeetingCalendar.PlanDay`: the team's hours
+  and calendar, each person's own availability (`MeetingHost`), the ways they meet and the time
+  kept free around a meeting (`MeetingSettings.Buffers`). The public answer, the booking and the
+  admin calendar all read its `DayPlan`; don't decide it again elsewhere. With nobody switched on
+  it must behave as one diary for the team, as it did before people existed.
+- **The guest never learns who takes their meeting.** `HostId` and `HostName` stay out of every
+  public answer and every email to the guest; the team's own email and the admin console show them.
 
 ## Email
 

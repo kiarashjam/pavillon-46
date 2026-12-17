@@ -26,6 +26,20 @@ public interface IMeetingService
     /// <summary>The booking with this id, as stored; null when there is none.</summary>
     Task<MeetingBooking?> FindBookingAsync(string id, CancellationToken ct = default);
 
+    /// <summary>
+    /// The people who take meetings now: the hosts switched on whose admin
+    /// account is still active, under the name that account has today.
+    /// </summary>
+    Task<List<MeetingHost>> ActiveHostsAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Gives a request or a confirmed meeting to another host. Null when there
+    /// is no such booking; otherwise the booking, with a refusal when it stays
+    /// as it was: "unknown_host", "closed" (declined or cancelled: nobody takes
+    /// it) or "host_busy" (too close to another meeting of theirs).
+    /// </summary>
+    Task<(MeetingBooking Booking, string? Refusal)?> AssignHostAsync(string id, string hostId, CancellationToken ct = default);
+
     /// <summary>Cancels a confirmed meeting, frees its slot, emails the person and tells the CRM. Null when there is no such booking.</summary>
     Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, CancellationToken ct = default);
 
@@ -51,7 +65,9 @@ public interface IMeetingService
 public sealed record MeetingBookingResult(
     MeetingBooking? Booking,
     // 400 for invalid input, 403 when the waitlist comes first and there is no
-    // invitation or booking link, 409 when the slot is not (or no longer) free.
+    // invitation or booking link, 409 when the slot is not (or no longer) free
+    // ("slot_unavailable"), or free but not for the way to meet asked for
+    // ("type_unavailable": nobody who meets that way is free then).
     int Status,
     string? ErrorType,
     string? Message,
@@ -85,6 +101,7 @@ public class MeetingService : IMeetingService
     private readonly IMeetingCrmNotifier _crm;
     private readonly IMemberStore _members;
     private readonly IApplicantStore _applicants;
+    private readonly IAdminStore _admins;
     private readonly SiteOptions _site;
     private readonly ILogger<MeetingService> _logger;
     private readonly SemaphoreSlim _bookingGate = new(1, 1);
@@ -97,6 +114,7 @@ public class MeetingService : IMeetingService
         IMeetingCrmNotifier crm,
         IMemberStore members,
         IApplicantStore applicants,
+        IAdminStore admins,
         IOptions<SiteOptions> site,
         ILogger<MeetingService> logger)
     {
@@ -107,6 +125,7 @@ public class MeetingService : IMeetingService
         _crm = crm;
         _members = members;
         _applicants = applicants;
+        _admins = admins;
         _site = site.Value;
         _logger = logger;
     }
@@ -118,15 +137,42 @@ public class MeetingService : IMeetingService
             .Where(o => !string.IsNullOrEmpty(o.Id))
             .GroupBy(o => o.Id).ToDictionary(g => g.Key, g => g.Last());
         var bookings = (await _store.ListBookingsAsync(ct)).Where(b => b.HoldsSlot()).ToLookup(b => b.Date);
+        var hosts = await ActiveHostsAsync(ct);
         var now = DateTime.UtcNow;
 
         var days = new List<MeetingCalendar.DayPlan>();
         for (var d = from; d <= to; d = d.AddDays(1))
         {
             var key = MeetingCalendar.FormatDate(d);
-            days.Add(MeetingCalendar.PlanDay(d, settings, overrides.GetValueOrDefault(key), bookings[key], now));
+            days.Add(MeetingCalendar.PlanDay(d, settings, overrides.GetValueOrDefault(key), bookings[key], now, hosts));
         }
         return (settings, days);
+    }
+
+    public async Task<List<MeetingHost>> ActiveHostsAsync(CancellationToken ct = default)
+    {
+        var hosts = (await _store.ListHostsAsync(ct)).Where(h => h.Active).ToList();
+        if (hosts.Count == 0) return hosts;
+        // A host is an admin: one whose account was removed or switched off
+        // takes no meeting, whatever their saved hours say.
+        var admins = (await _admins.ListAsync(ct)).Where(a => a.IsActive()).ToDictionary(a => a.Id, StringComparer.Ordinal);
+        var active = new List<MeetingHost>();
+        foreach (var h in hosts)
+        {
+            if (!admins.TryGetValue(h.Id, out var admin)) continue;
+            h.Name = HostName(admin);
+            active.Add(h);
+        }
+        return active;
+    }
+
+    /// <summary>An admin as the team reads them: their name, else the part of their address before the @.</summary>
+    public static string HostName(Admin admin)
+    {
+        var name = $"{admin.FirstName} {admin.LastName}".Trim();
+        if (name.Length > 0) return name;
+        var at = (admin.Email ?? "").IndexOf('@');
+        return at > 0 ? admin.Email![..at] : "Admin";
     }
 
     public async Task<MeetingBookingResult> BookAsync(MeetingBookingRequest request, CancellationToken ct = default)
@@ -188,6 +234,18 @@ public class MeetingService : IMeetingService
                 return new MeetingBookingResult(null, 409, "slot_unavailable",
                     "This time is no longer available. Please choose another.");
             }
+            // Free, but not this way: whoever meets like that is taken then, or
+            // the buffer this way needs does not fit. The page offers a time
+            // only the ways it can be held, so this is a race or an old page.
+            if (!plan.Takers[slot].TryGetValue(kind, out var takers) || takers.Count == 0)
+            {
+                return new MeetingBookingResult(null, 409, "type_unavailable",
+                    "This way to meet is not available at this time. Please choose another way or another time.");
+            }
+            // The first who can take it (MeetingCalendar.PlanDay orders them);
+            // "" with no hosts, when nobody is named.
+            var hostId = takers[0];
+            var hostName = hostId.Length == 0 ? "" : (await ActiveHostsAsync(ct)).FirstOrDefault(h => h.Id == hostId)?.Name ?? "";
 
             booking = new MeetingBooking
             {
@@ -203,6 +261,8 @@ public class MeetingService : IMeetingService
                 Language = EmailTranslations.NormalizeLang(request.Language),
                 MeetingType = kind,
                 Place = place,
+                HostId = hostId,
+                HostName = hostName,
                 ViaBookingLink = link is not null,
                 CrmLeadId = invite?.LeadId ?? "",
                 CrmOrganizationId = invite?.OrganizationId ?? "",
@@ -219,8 +279,11 @@ public class MeetingService : IMeetingService
             _bookingGate.Release();
         }
 
-        _logger.LogInformation("meetings.requested booking={Booking} date={Date} time={Time} type={Type} invitation={Invitation} link={Link}",
-            booking.Id, booking.Date, booking.Time, booking.MeetingType, booking.FromInvitation(), booking.ViaBookingLink);
+        _logger.LogInformation("meetings.requested booking={Booking} date={Date} time={Time} type={Type} invitation={Invitation} link={Link} host={Host}",
+            booking.Id, booking.Date, booking.Time, booking.MeetingType, booking.FromInvitation(), booking.ViaBookingLink, booking.HostId);
+
+        // Whoever takes it is told with the team, at their own address.
+        notify = await WithHostAsync(notify, booking.HostId);
 
         // Saved: from here nothing may fail the request. The CRM is told in the
         // background (and later, by the sweep, if it cannot be reached now); the
@@ -279,6 +342,60 @@ public class MeetingService : IMeetingService
 
     public Task<MeetingBooking?> FindBookingAsync(string id, CancellationToken ct = default) =>
         string.IsNullOrWhiteSpace(id) ? Task.FromResult<MeetingBooking?>(null) : _store.GetBookingAsync(id.Trim(), ct);
+
+    public async Task<(MeetingBooking Booking, string? Refusal)?> AssignHostAsync(string id, string hostId, CancellationToken ct = default)
+    {
+        // Under the gate a request is saved under: the check that the host is
+        // free and the save are one step, so a request arriving at the same
+        // moment cannot be given to them for the same time.
+        await _bookingGate.WaitAsync(ct);
+        try
+        {
+            var booking = await _store.GetBookingAsync(id, ct);
+            if (booking is null) return null;
+            var host = (await ActiveHostsAsync(ct)).FirstOrDefault(h => h.Id == hostId);
+            if (host is null) return (booking, "unknown_host");
+            if (!booking.HoldsSlot()) return (booking, "closed");
+            if (booking.HostId == host.Id) return (booking, null);
+
+            var settings = await _store.GetSettingsAsync(ct);
+            if (MeetingCalendar.HostIsBusy(booking, host.Id, settings, await _store.ListBookingsAsync(ct)))
+                return (booking, "host_busy");
+
+            var saved = await _store.UpdateBookingAsync(id, b =>
+            {
+                b.HostId = host.Id;
+                b.HostName = host.Name;
+                return true;
+            }, ct);
+            if (saved is null) return null;
+            return (saved, null);
+        }
+        finally
+        {
+            _bookingGate.Release();
+        }
+    }
+
+    /// <summary>The notification addresses, with the host's own added (once) when the booking has one.</summary>
+    private async Task<List<string>> WithHostAsync(List<string> notify, string hostId)
+    {
+        if (string.IsNullOrEmpty(hostId)) return notify;
+        try
+        {
+            var admin = await _admins.GetByIdAsync(hostId);
+            var email = (admin?.Email ?? "").Trim();
+            if (admin is null || !admin.IsActive() || !MeetingRules.IsEmail(email)) return notify;
+            return notify.Contains(email, StringComparer.OrdinalIgnoreCase) ? notify : notify.Append(email).ToList();
+        }
+        catch (Exception ex)
+        {
+            // The request is saved: a failed lookup must not fail it. The team's
+            // own addresses are still told.
+            _logger.LogWarning("meetings.host.lookup_failed host={Host} error={Error}", hostId, ex.GetType().Name);
+            return notify;
+        }
+    }
 
     public async Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, CancellationToken ct = default)
     {
