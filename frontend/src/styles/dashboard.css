@@ -1436,11 +1436,16 @@
   outline: 2px solid var(--dash-green);
   outline-offset: 2px;
 }
-.dash-newsletter-banner {
-  border-left: 3px solid var(--dash-coral);
-  padding: 14px 20px;
-}
+/* The member's choice about the emails: a quiet row while they receive them,
+   marked in coral once they have stopped them. */
+.dash-newsletter-banner { padding: 14px 20px; }
+.dash-newsletter-banner--off { border-left: 3px solid var(--dash-coral); }
+/* Its button stays focusable while the choice is being saved (aria-disabled,
+   not disabled), so it is dimmed here as .dash-btn:disabled would be. */
+.dash-newsletter-banner .dash-btn[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
 .dash-newsletter-banner p { margin: 0; color: var(--dash-ink); font-size: 14px; }
+/* The rule above outweighs .dash-saved-flash, so the confirmation was ink. */
+.dash-newsletter-banner .dash-saved-flash { color: var(--dash-green); }
 /* The banner and the retry row both reuse .dash-form-actions, a nowrap flex
    row: at 390px the sentence and its button fought over the same line. Own
    rules here rather than a flex-wrap on .dash-form-actions itself, which the

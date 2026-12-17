@@ -153,8 +153,9 @@ export interface MemberDto {
   bonusPoints: number
   mustChangePassword: boolean
   /** Mirrors `MemberDto.NewsletterOptOut` (non-nullable `bool` server-side, so
-   *  always present in the payload). True once the member used the unsubscribe
-   *  link; the dashboard resubscribe button flips it back to false. */
+   *  always present in the payload). True once the member stopped the emails,
+   *  with the unsubscribe link of a newsletter or the portal's own button;
+   *  the portal's resubscribe button flips it back to false. */
   newsletterOptOut: boolean
   /** "yyyy-MM-dd", or "" when no start date was recorded. */
   membershipStartDate: string
