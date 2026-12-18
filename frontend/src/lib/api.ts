@@ -1191,6 +1191,26 @@ export interface MeetingHostsResponse {
 
 export type UpdateMeetingHostBody = Partial<Pick<MeetingHostDto, 'active' | 'weekdays' | 'meetingTypes' | 'days'>>
 
+/** One of the team on one date, as the admin calendar shows them. */
+export interface AdminMeetingDayHostDto {
+  id: string
+  name: string
+  /** As the date stands: there on `from`–`to`, or away (both empty). */
+  there: boolean
+  from: string
+  to: string
+  /** Set for this date; false while it follows their usual week. */
+  apart: boolean
+  /** What their usual week says for this weekday. The hours come even for a
+   *  weekday they are away, when it has some. */
+  usualThere: boolean
+  usualFrom: string
+  usualTo: string
+  /** Their hours hold one of the date's times, one of the ways on offer.
+   *  False for someone who is there: nobody can book them that date. */
+  covers: boolean
+}
+
 export interface AdminMeetingDayDto {
   date: string
   /** What the public sees now. */
@@ -1205,8 +1225,27 @@ export interface AdminMeetingDayDto {
   free: number
   bookings: number
   /** How many of the team have hours that date (1 while nobody is set up
-   *  under Availability). 0 on an open day: the page shows it closed. */
+   *  under Team). 0 on an open day: the page shows it closed. */
   people: number
+  /** Everyone who takes meetings, that date, by name. Empty while nobody is
+   *  set up under Team. */
+  hosts: AdminMeetingDayHostDto[]
+}
+
+/** One person on one date: their usual week again, away all day, or there
+ *  on `from`–`to`. */
+export interface MeetingDayHostChange {
+  id: string
+  mode: 'usual' | 'away' | 'there'
+  from?: string
+  to?: string
+}
+
+/** What to set for one date; a part left out stays as it is. `default` for
+ *  the status removes the date's override, so it follows its weekday again. */
+export interface MeetingDayChange {
+  status?: MeetingDayStatus | 'default'
+  hosts?: MeetingDayHostChange[]
 }
 
 export interface AdminMeetingDaysResponse {
@@ -1302,16 +1341,16 @@ export async function adminListMeetingDays(
   })
 }
 
-/** `default` removes the date's override, so it follows its weekday again. */
+/** Sets one date, in one request: its status, who of the team is there, or both. */
 export async function adminSetMeetingDay(
   token: string,
   date: string,
-  status: MeetingDayStatus | 'default',
+  change: MeetingDayChange,
 ): Promise<AdminMeetingDayDto> {
   return jsonRequest<AdminMeetingDayDto>(`/api/admin/meetings/days/${encodeURIComponent(date)}`, {
     method: 'PUT',
     headers: bearer(token),
-    body: JSON.stringify({ status }),
+    body: JSON.stringify(change),
   })
 }
 

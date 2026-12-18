@@ -202,6 +202,13 @@ Existing patterns to follow:
   the button that does it, marks its safe button with `data-autofocus`, as
   Meetings' "Cancel this meeting?" does. Without it, Enter pressed twice on a
   booking's "Cancel" cancelled the meeting and emailed the guest.
+- **A window that holds choices not yet saved asks before it closes.** The
+  Meetings calendar's day window (`AdminMeetingCalendar`) gives `AdminModal` a
+  close handler that, with changes, shows "not saved" with "Keep editing" and
+  "Discard changes" instead of closing: Escape, × and a click outside all
+  reach it. Its "Cancel" is the one control that discards at once. A day's
+  cell there is one button, and its "N booked" a second one laid over the
+  corner: a button cannot hold another.
 - **`public/staticwebapp.config.json` is overwritten at deploy.** The workflow
   `.github/workflows/azure-static-web-app.yml` writes the real file (including
   the `/api/*` forwarding and the security headers) from a heredoc. Change

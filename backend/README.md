@@ -244,9 +244,9 @@ meeting can then be `cancelled`. Bookings from before requests existed are `book
 | `GET` | `/api/admin/meetings/settings` | admin | Slot length, weekly hours, notice, horizon, notification addresses, waitlist first, ways to meet, the time kept free around a meeting |
 | `PUT` | `/api/admin/meetings/settings` | admin | Change any of them (fields left out are kept): `slotMinutes`, `weekdays`, `minNoticeHours`, `horizonDays`, `notifyEmails`, `waitlistRequired` (bool), `meetingTypes` (`video`/`address`/`hotel`/`in_person`/`phone`, at least one, else `400 invalid_settings`), `buffers` (`[{ type, before, after }]`, minutes, 0–240 in steps of 5; a way left out keeps its own). Both answers also carry the read-only `bookingLinksAvailable` |
 | `GET` | `/api/admin/meetings/hosts` | admin | Who takes meetings → `{ me, meetingTypes, hosts: [{ id, name, active, weekdays, meetingTypes, days: [{ date, available, from, to }] }] }`, one entry per active admin (`active: false` until switched on) |
-| `PUT` | `/api/admin/meetings/hosts/{id}` | admin | One person's availability (fields left out are kept): `active`, `weekdays`, `meetingTypes`, `days` (the dates that differ, the whole list, at most 180). Any admin may set anyone's. `400 invalid_host`, `404 not_found` for an id that is not an active admin |
-| `GET` | `/api/admin/meetings/days?from=&to=` | admin | Each date as the team set it and as the public sees it, with bookings, free slots and `people` (how many of the team can take a slot that day) |
-| `PUT` | `/api/admin/meetings/days/{date}` | admin | `{ status: "open" \| "full" \| "closed" \| "default" }` for one date |
+| `PUT` | `/api/admin/meetings/hosts/{id}` | admin | One person's usual week (fields left out are kept): `active`, `weekdays`, `meetingTypes`, `days` (the dates that differ, the whole list, at most 180; the console sets them one date at a time, below). Any admin may set anyone's. `400 invalid_host`, `404 not_found` for an id that is not an active admin |
+| `GET` | `/api/admin/meetings/days?from=&to=` | admin | Each date (at most 92 a request) as the team set it and as the public sees it, with bookings, free slots, `people` (how many of the team can take a slot that day) and `hosts`: everyone who takes meetings, that date → `[{ id, name, there, from, to, apart, usualThere, usualFrom, usualTo, covers }]` (`apart`: set for this date, not their usual week; `covers`: their hours hold one of the date's slots) |
+| `PUT` | `/api/admin/meetings/days/{date}` | admin | One date, in one request: `{ status?: "open" \| "full" \| "closed" \| "default", hosts?: [{ id, mode: "usual" \| "away" \| "there", from?, to? }] }` (one of the two is needed). `default` puts the date back on its weekday's rule; `usual` puts a person back on their usual week for it. All of it is checked before any of it is saved. Answers the date as `GET` does. `400 invalid_date`, `invalid_status`, `invalid_host`, `past` (people on a date gone by), `too_many_dates` (a person already has 180 dates that differ); `404 not_found` for an id that is not an active admin |
 | `GET` | `/api/admin/meetings/bookings?from=&to=&status=` | admin | Bookings, upcoming first (soonest at the top), then past ones; `status` is `all` (default), `requested`, `booked`, `declined` or `cancelled`. Also `upcoming` (confirmed meetings ahead) and `requested` (requests still to come that nobody answered, whatever the filter) |
 | `POST` | `/api/admin/meetings/bookings/{id}/approve` | admin | Approves a request: the meeting is `booked`, the person gets the confirmation, the CRM is told → `{ booking, emailed }`. `409 past` once its time has gone by, `409 not_pending` when it was already declined or cancelled, `404 not_found`. Approving one already approved changes nothing and sends nothing |
 | `POST` | `/api/admin/meetings/bookings/{id}/decline` | admin | Declines a request: frees the slot, asks the person to choose another time, tells the CRM → `{ booking, emailed }`. `409 not_pending` when it was already approved, `404 not_found` |
@@ -275,9 +275,11 @@ person must be apart by the larger of the earlier one's `after` and the later on
 that would leave less is not offered for that way. Slots still start every slot length, so a buffer
 can take the neighbouring slot with it.
 
-**Who takes meetings** (`MeetingHost`, the admin's "Availability"). Each admin can be switched on
-with their own weekly hours, the ways they meet (one may leave out `video`) and dates that differ
-(away, or there on other hours). The team's weekly hours and the calendar stay the frame: they
+**Who takes meetings** (`MeetingHost`, the admin's "Team" tab and its Calendar). Each admin can be
+switched on with their own usual week (the hours that repeat every week), the ways they meet (one
+may leave out `video`) and dates that differ (away, or there on other hours). The usual week is set
+under Team; a date that differs is set in the Calendar, in the day's window, with everyone else's
+for that date (`PUT /api/admin/meetings/days/{date}`). The team's weekly hours and the calendar stay the frame: they
 decide which days are open and where the slots start. Inside it, a slot is offered for a way to
 meet when at least one person is there for the whole slot, meets that way, and has no other meeting
 too close. Each request is given to one of them: the one who meets the fewest ways first (so
