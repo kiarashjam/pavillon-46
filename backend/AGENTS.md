@@ -179,6 +179,12 @@ real bug:
   it must behave as one diary for the team, as it did before people existed.
 - **The guest never learns who takes their meeting.** `HostId` and `HostName` stay out of every
   public answer and every email to the guest; the team's own email and the admin console show them.
+  The same goes for `DayPlan.Team`, who is in on a date: the admin calendar reads it, and the public
+  availability answer is built by hand so that it cannot.
+- **A date is set in one request** (`AdminMeetingsController.SetDay`): its status, who is in and on
+  which hours, or both. Everything is checked before anything is saved, so a refusal leaves the date
+  as it was. Someone back on their usual week has the date removed from `MeetingHost.Days`, not
+  written again: a person keeps at most `MeetingHost.MaxDays` dates.
 
 ## Email
 

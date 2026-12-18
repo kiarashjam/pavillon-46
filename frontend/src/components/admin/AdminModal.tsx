@@ -8,10 +8,13 @@ import { useEffect, useRef, type ReactNode } from 'react'
 export default function AdminModal({
   titleId,
   onClose,
+  wide = false,
   children,
 }: {
   titleId: string
   onClose: () => void
+  /** A window with rows to compare side by side (a day's people and hours). */
+  wide?: boolean
   children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -91,7 +94,7 @@ export default function AdminModal({
   return (
     <div className="adash-modal-scrim" onClick={onClose}>
       <div
-        className="adash-modal"
+        className={`adash-modal${wide ? ' adash-modal-wide' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

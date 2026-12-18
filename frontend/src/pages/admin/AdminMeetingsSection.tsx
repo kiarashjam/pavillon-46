@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import {
   ApiError,
@@ -9,40 +9,24 @@ import {
   adminResendMeetingBooking,
   adminGetMeetingSettings,
   adminListMeetingBookings,
-  adminListMeetingDays,
   adminListMeetingHosts,
-  adminSetMeetingDay,
   adminUpdateMeetingHost,
   adminUpdateMeetingSettings,
-  type AdminMeetingDayDto,
   type MeetingBookingDto,
   type MeetingBookingStatus,
   type MeetingBufferDto,
-  type MeetingDayStatus,
-  type MeetingHostDayDto,
   type MeetingHostDto,
   type MeetingSettingsDto,
   type MeetingType,
   type MeetingWeekdayDto,
 } from '../../lib/api'
-import {
-  addMonths,
-  capitalise,
-  firstOfMonth,
-  formatLongDate,
-  formatMonth,
-  isoWeekday,
-  lastOfMonth,
-  monthGrid,
-  weekdayNames,
-  yearMonthOf,
-  type IsoDate,
-  type YearMonth,
-} from '../../lib/booking'
+import { capitalise, formatLongDate, type IsoDate } from '../../lib/booking'
 import type { AdminCtx } from '../../components/admin/AdminLayout'
 import AdminModal from '../../components/admin/AdminModal'
 import { AdminEmpty, AdminError, AdminSkeletonRows } from '../../components/admin/adminUi'
 import { useReveal } from '../../lib/scroll'
+import MeetingCalendarPanel from './AdminMeetingCalendar'
+import { WEEKDAY_LONG, errorText } from './meetingsShared'
 
 type Tab = 'calendar' | 'bookings' | 'people' | 'rules'
 type BookingFilter = 'requests' | 'upcoming' | 'past' | 'closed' | 'all'
@@ -50,15 +34,12 @@ type BookingFilter = 'requests' | 'upcoming' | 'past' | 'closed' | 'all'
 type BookingAction = 'approve' | 'decline' | 'cancel'
 
 const TABS: { id: Tab; label: string; hint: string }[] = [
-  { id: 'calendar', label: 'Calendar', hint: 'Open, fill or close any day with one click' },
+  { id: 'calendar', label: 'Calendar', hint: 'Every day of the year: open or close it, and say who is in and on which hours' },
   { id: 'bookings', label: 'Bookings', hint: 'Requests to answer, who is coming, and when' },
-  { id: 'people', label: 'Availability', hint: 'Who takes meetings, on which hours, and which ways' },
+  { id: 'people', label: 'Team', hint: 'Who takes meetings, the week each person repeats, and the ways they meet' },
   { id: 'rules', label: 'Hours & rules', hint: 'Weekly hours, slot length, time between meetings, notice and who is told' },
 ]
 
-const STATUS_LABEL: Record<MeetingDayStatus, string> = { open: 'Open', full: 'Full', closed: 'Closed' }
-const STATUSES: MeetingDayStatus[] = ['open', 'full', 'closed']
-const WEEKDAY_LONG = weekdayNames('en', 'long')
 const SLOT_CHOICES = [15, 20, 30, 45, 60, 75, 90, 120]
 // Minutes kept free before or after a meeting.
 const BUFFER_CHOICES = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120]
@@ -100,10 +81,6 @@ function parseTab(raw: string | null): Tab {
   return raw === 'bookings' || raw === 'rules' || raw === 'people' ? raw : 'calendar'
 }
 
-function zurichToday(): IsoDate {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date())
-}
-
 function slotCount(from: string, to: string, minutes: number): number {
   const toMin = (t: string) => {
     const [h, m] = t.split(':').map(Number)
@@ -111,10 +88,6 @@ function slotCount(from: string, to: string, minutes: number): number {
   }
   if (!/^\d{2}:\d{2}$/.test(from) || !/^\d{2}:\d{2}$/.test(to) || minutes <= 0) return 0
   return Math.max(0, Math.floor((toMin(to) - toMin(from)) / minutes))
-}
-
-function errorText(e: unknown, fallback: string): string {
-  return e instanceof Error && e.message ? e.message : fallback
 }
 
 export default function AdminMeetingsSection() {
@@ -155,7 +128,7 @@ export default function AdminMeetingsSection() {
       setHosts((await adminListMeetingHosts(token)).hosts.filter((h) => h.active))
     } catch {
       // The bookings still list without the names to choose from; the
-      // Availability tab says so itself when it cannot load.
+      // Team tab says so itself when it cannot load.
     }
   }, [token])
   useEffect(() => {
@@ -231,7 +204,9 @@ export default function AdminMeetingsSection() {
         ))}
       </div>
 
-      {tab === 'calendar' && <MeetingCalendarPanel token={token} onShowDay={showDay} bookingsVersion={bookings} />}
+      {tab === 'calendar' && (
+        <MeetingCalendarPanel token={token} bookings={bookings} onShowDay={showDay} onGoTeam={() => setTab('people')} />
+      )}
       {tab === 'bookings' && (
         <MeetingBookingsPanel
           token={token}
@@ -244,192 +219,9 @@ export default function AdminMeetingsSection() {
           onClearDay={() => setDayFilter(null)}
         />
       )}
-      {tab === 'people' && <MeetingHostsPanel token={token} onSaved={loadHosts} />}
+      {tab === 'people' && <MeetingHostsPanel token={token} onSaved={loadHosts} onOpenCalendar={() => setTab('calendar')} />}
       {tab === 'rules' && <MeetingRulesPanel token={token} />}
     </>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Calendar: one click sets a day open, full or closed.
-// ---------------------------------------------------------------------------
-
-function MeetingCalendarPanel({
-  token,
-  onShowDay,
-  bookingsVersion,
-}: {
-  token: string
-  onShowDay: (date: IsoDate) => void
-  bookingsVersion: unknown
-}) {
-  const [month, setMonth] = useState<YearMonth>(() => yearMonthOf(zurichToday()))
-  const [days, setDays] = useState<Record<IsoDate, AdminMeetingDayDto>>({})
-  const [today, setToday] = useState<IsoDate>(zurichToday())
-  const [lastDate, setLastDate] = useState<IsoDate | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState<IsoDate | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const requestId = useRef(0)
-  const headingId = useId()
-
-  const load = useCallback(async () => {
-    const id = ++requestId.current
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await adminListMeetingDays(token, firstOfMonth(month), lastOfMonth(month))
-      if (id !== requestId.current) return
-      setToday(res.today)
-      setLastDate(res.lastDate)
-      setDays(Object.fromEntries(res.days.map((d) => [d.date, d])))
-    } catch (e) {
-      if (id === requestId.current) setError(errorText(e, 'Could not load the calendar.'))
-    } finally {
-      if (id === requestId.current) setLoading(false)
-    }
-  }, [token, month])
-
-  // Reload when the month changes, and when bookings change elsewhere (a
-  // request declined or a meeting cancelled frees its time).
-  useEffect(() => {
-    void load()
-  }, [load, bookingsVersion])
-
-  const setStatus = async (date: IsoDate, status: MeetingDayStatus) => {
-    const day = days[date]
-    if (!day || day.configured === status || saving) return
-    setSaving(date)
-    setNotice(null)
-    // Back to the weekday's own rule when that is what was chosen.
-    const send = status === (day.weekdayOpen ? 'open' : 'closed') ? 'default' : status
-    try {
-      const updated = await adminSetMeetingDay(token, date, send)
-      setDays((prev) => ({ ...prev, [date]: updated }))
-      setNotice(`${capitalise(formatLongDate(date, 'en'))} is now ${STATUS_LABEL[updated.configured].toLowerCase()}.`)
-    } catch (e) {
-      setNotice(null)
-      setError(errorText(e, 'Could not change that day.'))
-    } finally {
-      setSaving(null)
-    }
-  }
-
-  const weeks = useMemo(() => monthGrid(month), [month])
-  const shortNames = weekdayNames('en', 'short')
-  const minMonth = yearMonthOf(today)
-  const monthBookings = Object.values(days).reduce((n, d) => n + d.bookings, 0)
-  const monthFree = Object.values(days).reduce((n, d) => n + (d.status === 'open' ? d.free : 0), 0)
-
-  return (
-    <section className="adash-panel adash-mtg-cal" aria-labelledby={headingId}>
-      <div className="adash-mtg-cal-head">
-        <button
-          type="button"
-          className="adash-btn adash-btn-ghost adash-btn-sm"
-          onClick={() => setMonth((m) => addMonths(m, -1))}
-          disabled={month <= minMonth}
-          aria-label="Previous month"
-        >
-          ←
-        </button>
-        <div className="adash-mtg-cal-title">
-          <h3 id={headingId}>{capitalise(formatMonth(month, 'en'))}</h3>
-          <p>{monthBookings} booked · {monthFree} free times left</p>
-        </div>
-        <button
-          type="button"
-          className="adash-btn adash-btn-ghost adash-btn-sm"
-          onClick={() => setMonth((m) => addMonths(m, 1))}
-          aria-label="Next month"
-        >
-          →
-        </button>
-      </div>
-
-      <p className="adash-mtg-legend">
-        <span><i className="is-open" /> Open — bookable</span>
-        <span><i className="is-full" /> Full — shown as full</span>
-        <span><i className="is-closed" /> Closed</span>
-        <span className="adash-mtg-legend-note">● set by hand, otherwise the weekday’s rule</span>
-      </p>
-
-      {/* Brought into view when it appears: on a phone the month is a long
-          list, and a day changed at its end is far below this line. */}
-      <AdminError message={error} />
-      <p className="adash-mtg-live" aria-live="polite">{notice}</p>
-
-      {loading && Object.keys(days).length === 0 ? (
-        <AdminSkeletonRows rows={5} />
-      ) : (
-        <div className={`adash-mtg-grid${loading ? ' is-loading' : ''}`} role="list" aria-label={`Days of ${formatMonth(month, 'en')}`}>
-          {shortNames.map((n) => (
-            <span key={n} className="adash-mtg-dow" aria-hidden="true">{n}</span>
-          ))}
-          {weeks.flat().map((date, i) => {
-            if (!date) return <span key={`pad-${i}`} className="adash-mtg-pad" aria-hidden="true" />
-            const d = days[date]
-            const past = date < today
-            const label = capitalise(formatLongDate(date, 'en'))
-            return (
-              <div
-                key={date}
-                role="listitem"
-                className={`adash-mtg-day is-${d?.configured ?? 'closed'}${past ? ' is-past' : ''}${date === today ? ' is-today' : ''}`}
-              >
-                <div className="adash-mtg-day-top">
-                  <span className="adash-mtg-day-num">
-                    <span className="adash-mtg-day-dow">{WEEKDAY_LONG[isoWeekday(date) - 1]} </span>
-                    {Number(date.slice(8))}
-                    {d?.source === 'override' && <span className="adash-mtg-day-mark" title="Set by hand for this date">●</span>}
-                  </span>
-                  {d && d.bookings > 0 ? (
-                    <button type="button" className="adash-mtg-count" onClick={() => onShowDay(date)} aria-label={`${d.bookings} booked on ${label} — show them`}>
-                      {d.bookings} booked
-                    </button>
-                  ) : null}
-                </div>
-                {d && (
-                  <p className="adash-mtg-day-sub">
-                    {past
-                      ? 'Past'
-                      : d.configured === 'open'
-                        ? d.status === 'open'
-                          ? `${d.free} free · ${d.from}–${d.to}`
-                          : d.status === 'full'
-                            ? 'No time left'
-                            : d.slots === 0
-                              ? 'No slot fits these hours'
-                              : lastDate && date > lastDate
-                                ? 'Beyond the booking horizon'
-                                // Open, with slots, and nobody of the team there to take one.
-                                : d.people === 0 ? 'Nobody is available' : 'Inside the minimum notice'
-                        : STATUS_LABEL[d.configured]}
-                  </p>
-                )}
-                {d && !past && (
-                  <div className="adash-seg adash-seg-sm adash-mtg-seg" role="group" aria-label={`${label}: availability`}>
-                    {STATUSES.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        aria-pressed={d.configured === s}
-                        disabled={saving === date}
-                        onClick={() => void setStatus(date, s)}
-                        title={STATUS_LABEL[s]}
-                      >
-                        {STATUS_LABEL[s]}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </section>
   )
 }
 
@@ -451,7 +243,7 @@ function MeetingBookingsPanel({
   token: string
   bookings: MeetingBookingDto[] | null
   requested: number
-  /** Who takes meetings now; empty while nobody is set up under Availability. */
+  /** Who takes meetings now; empty while nobody is set up under Team. */
   hosts: MeetingHostDto[]
   error: string | null
   onReload: () => Promise<void>
@@ -988,7 +780,7 @@ function MeetingRulesPanel({ token }: { token: string }) {
     >
       <section className="adash-panel" aria-labelledby="mtg-hours">
         <div className="adash-panel-head">
-          <h3 id="mtg-hours">Weekly hours <span className="adash-h3-sub">· Swiss time (Europe/Zurich)</span></h3>
+          <h3 id="mtg-hours">Weekly hours <span className="adash-h3-sub">· the team’s usual week, which repeats · Swiss time (Europe/Zurich)</span></h3>
         </div>
         <div className="adash-mtg-week">
           {draft.weekdays.map((w) => {
@@ -1150,7 +942,7 @@ function MeetingRulesPanel({ token }: { token: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Availability: who of the team takes meetings, on which hours, which ways,
+// Team: who of the team takes meetings, on which hours, which ways,
 // and the dates that differ. The booking page offers a time when the day is
 // open and at least one of them is free for it; it never says who.
 // ---------------------------------------------------------------------------
@@ -1162,7 +954,15 @@ function draftOf(h: MeetingHostDto): HostDraft {
   return { active: h.active, weekdays: h.weekdays, meetingTypes: h.meetingTypes, days: h.days }
 }
 
-function MeetingHostsPanel({ token, onSaved }: { token: string; onSaved: () => Promise<void> }) {
+function MeetingHostsPanel({
+  token,
+  onSaved,
+  onOpenCalendar,
+}: {
+  token: string
+  onSaved: () => Promise<void>
+  onOpenCalendar: () => void
+}) {
   const [hosts, setHosts] = useState<MeetingHostDto[] | null>(null)
   const [me, setMe] = useState<string | null>(null)
   const [offered, setOffered] = useState<MeetingType[]>([])
@@ -1172,9 +972,6 @@ function MeetingHostsPanel({ token, onSaved }: { token: string; onSaved: () => P
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
-  // The date being set apart, before "Add date" puts it in the list.
-  const [apart, setApart] = useState<MeetingHostDayDto>({ date: '', available: false, from: '10:00', to: '18:00' })
-  const today = zurichToday()
 
   useEffect(() => {
     let alive = true
@@ -1217,17 +1014,7 @@ function MeetingHostsPanel({ token, onSaved }: { token: string; onSaved: () => P
       meetingTypes: MEETING_TYPES.map((m) => m.id).filter((id) => (id === type ? on : d.meetingTypes.includes(id))),
     })
 
-  const apartOk = /^\d{4}-\d{2}-\d{2}$/.test(apart.date) && apart.date >= today && (!apart.available || apart.from < apart.to)
-  const addApart = () => {
-    if (!apartOk) return
-    const entry: MeetingHostDayDto = apart.available ? apart : { date: apart.date, available: false, from: '', to: '' }
-    // One entry per date, soonest first: adding a date again replaces it.
-    setDraft((d) => d && {
-      ...d,
-      days: [...d.days.filter((x) => x.date !== entry.date), entry].sort((a, b) => a.date.localeCompare(b.date)),
-    })
-    setApart((a) => ({ ...a, date: '' }))
-  }
+  // A date is set apart in the Calendar; here it can only be taken back.
   const removeApart = (date: IsoDate) => setDraft((d) => d && { ...d, days: d.days.filter((x) => x.date !== date) })
 
   const save = async () => {
@@ -1236,13 +1023,20 @@ function MeetingHostsPanel({ token, onSaved }: { token: string; onSaved: () => P
     setSaveError(null)
     setNotice(null)
     try {
-      const saved = await adminUpdateMeetingHost(token, person.id, draft)
+      // The dates go only when one was removed here: they are set in the
+      // Calendar, and a list read a while ago must not put an older one back.
+      const { days, ...usual } = draft
+      const saved = await adminUpdateMeetingHost(
+        token,
+        person.id,
+        JSON.stringify(days) === JSON.stringify(person.days) ? usual : draft,
+      )
       setHosts((list) => (list ?? []).map((h) => (h.id === saved.id ? saved : h)))
       setDraft(draftOf(saved))
       setNotice('Saved. The booking page uses it now.')
       await onSaved()
     } catch (e) {
-      setSaveError(errorText(e, 'Could not save the availability.'))
+      setSaveError(errorText(e, 'Could not save the changes.'))
     } finally {
       setSaving(false)
     }
@@ -1312,8 +1106,12 @@ function MeetingHostsPanel({ token, onSaved }: { token: string; onSaved: () => P
 
       <section className="adash-panel" aria-labelledby="mtg-host-hours">
         <div className="adash-panel-head">
-          <h3 id="mtg-host-hours">{isMe ? 'My weekly hours' : `${person.name}'s weekly hours`} <span className="adash-h3-sub">· Swiss time (Europe/Zurich)</span></h3>
+          <h3 id="mtg-host-hours">{isMe ? 'My usual week' : `${person.name}'s usual week`} <span className="adash-h3-sub">· repeats every week · Swiss time (Europe/Zurich)</span></h3>
         </div>
+        <p className="adash-hint adash-mtg-usual-hint">
+          This is the week that repeats, not this week: every Monday follows the Monday here, and so on.
+          For one date that differs (a day off, other hours, a Saturday), press that date in the Calendar.
+        </p>
         <div className="adash-mtg-week">
           {draft.weekdays.map((w) => {
             const name = WEEKDAY_LONG[w.day - 1]
@@ -1340,7 +1138,7 @@ function MeetingHostsPanel({ token, onSaved }: { token: string; onSaved: () => P
           })}
         </div>
         <p className="adash-hint">
-          Inside the team’s hours: a time is on the page only when the day is open in the Calendar and it falls in the weekly hours under Hours &amp; rules.
+          Inside the team’s hours: a time is on the booking page only when the day is open in the Calendar and it falls in the weekly hours under Hours &amp; rules.
         </p>
       </section>
 
@@ -1367,9 +1165,9 @@ function MeetingHostsPanel({ token, onSaved }: { token: string; onSaved: () => P
       </section>
 
       <section className="adash-panel" aria-labelledby="mtg-host-days">
-        <div className="adash-panel-head"><h3 id="mtg-host-days">Dates that differ</h3></div>
+        <div className="adash-panel-head"><h3 id="mtg-host-days">Dates that differ from the usual week</h3></div>
         {draft.days.length === 0 ? (
-          <p className="adash-hint" style={{ marginTop: 0 }}>None: every date follows {whose} weekly hours.</p>
+          <p className="adash-hint" style={{ marginTop: 0 }}>None: every date follows {whose} usual week.</p>
         ) : (
           <ul className="adash-mtg-apart">
             {draft.days.map((d) => (
@@ -1383,47 +1181,25 @@ function MeetingHostsPanel({ token, onSaved }: { token: string; onSaved: () => P
             ))}
           </ul>
         )}
-        <div className="adash-mtg-apart-add">
-          <div className="adash-field">
-            <label htmlFor="mtg-apart-date">Date</label>
-            <input id="mtg-apart-date" className="adash-input" type="date" min={today} value={apart.date}
-              onChange={(e) => setApart({ ...apart, date: e.target.value })} />
-          </div>
-          <div className="adash-field">
-            <label htmlFor="mtg-apart-how">That day</label>
-            <select id="mtg-apart-how" className="adash-select" value={apart.available ? 'there' : 'away'}
-              onChange={(e) => setApart({ ...apart, available: e.target.value === 'there' })}>
-              <option value="away">Away all day</option>
-              <option value="there">There, on these hours</option>
-            </select>
-          </div>
-          {apart.available && (
-            <>
-              <div className="adash-field">
-                <label htmlFor="mtg-apart-from">From</label>
-                <input id="mtg-apart-from" className="adash-input" type="time" step={300} value={apart.from}
-                  onChange={(e) => setApart({ ...apart, from: e.target.value })} />
-              </div>
-              <div className="adash-field">
-                <label htmlFor="mtg-apart-to">To</label>
-                <input id="mtg-apart-to" className="adash-input" type="time" step={300} value={apart.to}
-                  onChange={(e) => setApart({ ...apart, to: e.target.value })} />
-              </div>
-            </>
-          )}
-          <button type="button" className="adash-btn adash-btn-ghost" onClick={addApart} disabled={!apartOk}>
-            Add date
-          </button>
-        </div>
-        <p className="adash-hint">
-          A date here replaces {whose} weekly hours for that day: away, or there on other hours (a Saturday, say). The day must also be open in the Calendar.
+        <p className="adash-hint adash-mtg-apart-how">
+          Set them in the Calendar: press the date, then say whether {isMe ? 'you are' : `${person.name} is`} in or away, and on which hours.
+          The day must also be open there.
         </p>
+        <button
+          type="button"
+          className="adash-btn adash-btn-ghost adash-btn-sm"
+          onClick={onOpenCalendar}
+          disabled={dirty}
+          title={dirty ? 'Save or discard the changes first' : undefined}
+        >
+          Open the Calendar
+        </button>
       </section>
 
       <AdminError message={saveError} />
       <div className="adash-detail-foot adash-sticky-foot">
         <button type="submit" className="adash-btn adash-btn-primary" disabled={!dirty || saving || !!badDay}>
-          {saving ? 'Saving…' : 'Save availability'}
+          {saving ? 'Saving…' : 'Save changes'}
         </button>
         <button type="button" className="adash-btn adash-btn-ghost" disabled={!dirty || saving} onClick={() => setDraft(draftOf(person))}>
           Discard changes

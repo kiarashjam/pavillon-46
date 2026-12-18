@@ -200,12 +200,40 @@ public static class MeetingCalendar
         // How many of the team have hours that hold at least one of this
         // date's slots, meeting a way on offer (1 with no hosts): 0 on an open
         // day is why it shows nothing.
-        int People)
+        int People,
+        // Each person who takes meetings, on this date, by name. Empty with no
+        // hosts. For the admin calendar only: never part of a public answer.
+        IReadOnlyList<Presence> Team)
     {
         /// <summary>The ways to meet a free slot can be asked for, in the page's order.</summary>
         public IReadOnlyList<string> KindsAt(string slot) =>
             Takers.TryGetValue(slot, out var byKind) ? MeetingKinds.All.Where(byKind.ContainsKey).ToList() : Array.Empty<string>();
     }
+
+    /// <summary>
+    /// One of the team on one date, as the admin calendar shows them: there or
+    /// away, on which hours, and whether the date was set apart or follows
+    /// their usual week. The guest is never told who meets them, so this stays
+    /// out of every public answer.
+    /// </summary>
+    public sealed record Presence(
+        string Id,
+        string Name,
+        // The date as it stands: there on these hours ("HH:mm"), or away (both "").
+        bool There,
+        string From,
+        string To,
+        // Set apart for this date; false while it follows the usual week.
+        bool Apart,
+        // What their usual week says for this weekday. The hours are given even
+        // for a weekday they are away, when it has some: what to start from
+        // when someone is put in for one such date.
+        bool UsualThere,
+        string UsualFrom,
+        string UsualTo,
+        // Their hours hold at least one of the date's slots, one of the ways on
+        // offer. False for someone there: nobody can book them that date.
+        bool Covers);
 
     /// <summary>One person's hours on one date, in minutes of the day.</summary>
     private sealed record Person(string Id, string Name, int From, int To, IReadOnlySet<string> Kinds, bool TakesAll);
@@ -219,40 +247,49 @@ public static class MeetingCalendar
     /// Who takes meetings on a date. With no host: one diary on the team's
     /// hours, meeting every way on offer, holding every booking (as before
     /// hosts). With hosts: each one who is there that date, on the hours of the
-    /// date they set apart, else of their weekday.
+    /// date they set apart, else of their weekday. <c>Team</c> lists every one
+    /// of them, away or not, for the admin calendar (its <c>Covers</c> is
+    /// filled in by <see cref="PlanDay"/>, which knows the date's slots).
     /// </summary>
-    private static List<Person> PeopleOn(DateOnly date, MeetingSettings settings, MeetingWeekday weekday, IReadOnlyList<MeetingHost>? hosts)
+    private static (List<Person> People, List<Presence> Team) PeopleOn(DateOnly date, MeetingSettings settings, MeetingWeekday weekday, IReadOnlyList<MeetingHost>? hosts)
     {
         var offered = settings.MeetingTypes.ToHashSet();
         var active = (hosts ?? Array.Empty<MeetingHost>()).Where(h => h is not null && h.Active && !string.IsNullOrEmpty(h.Id)).ToList();
         if (active.Count == 0)
         {
-            return TryParseTime(weekday.From, out var f) && TryParseTime(weekday.To, out var t) && t > f
+            var diary = TryParseTime(weekday.From, out var f) && TryParseTime(weekday.To, out var t) && t > f
                 ? new List<Person> { new("", "", Minutes(f), Minutes(t), offered, TakesAll: true) }
                 : new List<Person>();
+            return (diary, new List<Presence>());
         }
 
         var key = FormatDate(date);
         var people = new List<Person>();
+        var team = new List<Presence>();
         foreach (var h in active)
         {
-            string from, to;
-            if ((h.Days ?? new()).LastOrDefault(d => d is not null && d.Date == key) is { } apart)
-            {
-                if (!apart.Available) continue;
-                (from, to) = (apart.From, apart.To);
-            }
-            else
-            {
-                var rule = (h.Weekdays ?? new()).FirstOrDefault(w => w is not null && w.Day == IsoDay(date));
-                if (rule is null || !rule.Open) continue;
-                (from, to) = (rule.From, rule.To);
-            }
-            if (!TryParseTime(from, out var f) || !TryParseTime(to, out var t) || t <= f) continue;
+            // Their usual week, for this weekday.
+            TimeOnly usualFrom = default, usualTo = default;
+            var rule = (h.Weekdays ?? new()).FirstOrDefault(w => w is not null && w.Day == IsoDay(date));
+            var usualHours = rule is not null && TryParseTime(rule.From, out usualFrom) && TryParseTime(rule.To, out usualTo) && usualTo > usualFrom;
+            var usualThere = usualHours && rule!.Open;
+
+            // The date they set apart, else that weekday.
+            var apart = (h.Days ?? new()).LastOrDefault(d => d is not null && d.Date == key);
+            var (there, from, to) = (usualThere, usualFrom, usualTo);
+            if (apart is not null)
+                there = apart.Available && TryParseTime(apart.From, out from) && TryParseTime(apart.To, out to) && to > from;
+
+            team.Add(new Presence(h.Id, h.Name ?? "",
+                there, there ? FormatTime(from) : "", there ? FormatTime(to) : "",
+                Apart: apart is not null,
+                usualThere, usualHours ? FormatTime(usualFrom) : "", usualHours ? FormatTime(usualTo) : "",
+                Covers: false));
+            if (!there) continue;
             var kinds = (h.MeetingTypes ?? new()).Where(offered.Contains).ToHashSet();
-            people.Add(new Person(h.Id, h.Name ?? "", Minutes(f), Minutes(t), kinds, TakesAll: false));
+            people.Add(new Person(h.Id, h.Name ?? "", Minutes(from), Minutes(to), kinds, TakesAll: false));
         }
-        return people;
+        return (people, team);
     }
 
     /// <summary>
@@ -335,7 +372,7 @@ public static class MeetingCalendar
         var source = hasOverride ? "override" : "weekday";
 
         var booked = HeldOn(date, bookings);
-        var people = PeopleOn(date, settings, weekday, hosts);
+        var (people, team) = PeopleOn(date, settings, weekday, hosts);
 
         // The day's slots. A start the spring-forward skips does not exist on
         // the clock, so it is not a slot at all (ToInstant is null for it).
@@ -352,11 +389,18 @@ public static class MeetingCalendar
         }
 
         // Who of them could take at least one of the day's slots, notice aside.
-        var covering = people.Count(p => p.Kinds.Count > 0 && grid.Any(t => Minutes(t) >= p.From && Minutes(t) + slot <= p.To));
+        var covers = people.Where(p => p.Kinds.Count > 0 && grid.Any(t => Minutes(t) >= p.From && Minutes(t) + slot <= p.To)).ToList();
+        var covering = covers.Count;
+        var coveringIds = covers.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var presence = team
+            .Select(p => p with { Covers = coveringIds.Contains(p.Id) })
+            .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Id, StringComparer.Ordinal)
+            .ToList();
         var none = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>();
         DayPlan Plan(string status, IReadOnlyList<string> free, IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>? takers = null) => new(
             date, status, configured, source, weekday.Open, weekday.From, weekday.To, free, grid.Count, booked.Count,
-            takers ?? none, covering);
+            takers ?? none, covering, presence);
 
         var today = TodayInZurich(utcNow);
         if (date < today || date > today.AddDays(settings.HorizonDays) || configured == "closed" || grid.Count == 0)

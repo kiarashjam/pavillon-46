@@ -326,7 +326,13 @@ public record MeetingAssignHostRequest(string? HostId);
 
 public record MeetingWeekdayRequest(int Day, bool Open, string? From, string? To);
 
-public record MeetingDayRequest(string? Status);
+// PUT /api/admin/meetings/days/{date}: the date's status, and who of the team
+// is there that date. Either may be left out; one of them is needed.
+public record MeetingDayRequest(string? Status, List<MeetingDayHostRequest>? Hosts = null);
+
+// One person on that date. Mode: "usual" (their usual week again), "away"
+// (all day) or "there" (on From–To, "HH:mm").
+public record MeetingDayHostRequest(string? Id, string? Mode, string? From, string? To);
 
 // What the admin console sees of a booking: everything but the CRM address.
 public record MeetingBookingDto(
