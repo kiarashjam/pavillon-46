@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import AdminGate from '../../components/admin/AdminGate'
+import { afterSignIn } from '../../components/admin/adminHelpers'
 import { AdminField, AdminPasswordInput, AdminTextInput } from '../../components/admin/adminUi'
 
 export default function AdminLogin() {
   const { token, admin, loading, login } = useAdminAuth()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
@@ -16,8 +18,8 @@ export default function AdminLogin() {
   useEffect(() => { document.title = 'Sign in · Admin · Pavillon 46' }, [])
 
   if (loading) return <AdminGate title="Sign in" loading />
-  if (token && admin?.mustChangePassword) return <Navigate to="/admin/set-password" replace />
-  if (token) return <Navigate to="/admin" replace />
+  if (token && admin?.mustChangePassword) return <Navigate to="/admin/set-password" replace state={state} />
+  if (token) return <Navigate to={afterSignIn(state)} replace />
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -29,7 +31,8 @@ export default function AdminLogin() {
     setError(null)
     try {
       const a = await login(email.trim(), password)
-      navigate(a.mustChangePassword ? '/admin/set-password' : '/admin', { replace: true })
+      if (a.mustChangePassword) navigate('/admin/set-password', { replace: true, state })
+      else navigate(afterSignIn(state), { replace: true })
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : 'Sign in failed.')
       setSubmitting(false)
@@ -39,10 +42,12 @@ export default function AdminLogin() {
   return (
     <AdminGate
       title="Welcome back"
-      subtitle="Sign in to manage members, referrals and the life of the site."
+      subtitle={state?.from
+        ? 'Sign in to connect Claude to the console.'
+        : 'Sign in to manage members, referrals and the life of the site.'}
       footer={
         <p className="adash-auth-links">
-          <Link to="/admin/forgot-password">Forgot password?</Link>
+          <Link to="/admin/forgot-password" state={state}>Forgot password?</Link>
         </p>
       }
     >

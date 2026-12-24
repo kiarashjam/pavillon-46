@@ -105,11 +105,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   // End the member session if a member-area request 401s mid-session. Admin-area
-  // 401s (/api/admin, /api/activity) are ignored here — the admin context owns them.
+  // 401s (/api/admin, /api/activity, /api/assistant) are ignored here — the admin context owns them.
   useEffect(() => {
     const onUnauthorized = (e: Event) => {
       const path = (e as CustomEvent<{ path?: string }>).detail?.path ?? ''
-      if (path.includes('/api/admin') || path.includes('/api/activity')) return
+      if (path.includes('/api/admin') || path.includes('/api/activity') || path.includes('/api/assistant')) return
       logout()
     }
     window.addEventListener('pavillon46:unauthorized', onUnauthorized)

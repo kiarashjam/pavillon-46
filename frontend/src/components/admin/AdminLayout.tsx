@@ -57,7 +57,10 @@ const SECTIONS: Record<string, { title: string; sub: string }> = {
   '/admin/activity': { title: 'Activity', sub: 'Site analytics & engagement' },
   '/admin/newsletters': { title: 'Newsletters', sub: 'Write, publish, send.' },
   '/admin/meetings': { title: 'Meetings', sub: 'Who is coming, and when' },
+  '/admin/connect-claude': { title: 'Claude', sub: 'Your own connection' },
 }
+// Sections whose own address goes on, with a newsletter or with what Claude sent along.
+const LONG_PATHS = ['/admin/newsletters', '/admin/connect-claude']
 
 export default function AdminLayout() {
   const navigate = useNavigate()
@@ -96,8 +99,11 @@ export default function AdminLayout() {
   if (loading) return <AdminSplash />
 
   // Not signed in → the dedicated admin login. Force the first-login reset.
-  if (!token) return <Navigate to="/admin/login" replace />
-  if (admin?.mustChangePassword) return <Navigate to="/admin/set-password" replace />
+  // Somebody whom Claude sent here comes back to this page afterwards; from any
+  // other page the sign-in opens the overview.
+  const back = location.pathname.startsWith('/admin/connect-claude') ? { from: location.pathname } : undefined
+  if (!token) return <Navigate to="/admin/login" replace state={back} />
+  if (admin?.mustChangePassword) return <Navigate to="/admin/set-password" replace state={back} />
 
   const navItems: { to: string; label: string; icon: Icon; end: boolean; also?: string[] }[] = [
     { to: '/admin', label: 'Overview', icon: icons.overview, end: true },
@@ -106,7 +112,7 @@ export default function AdminLayout() {
     { to: '/admin/newsletters', label: 'Newsletters', icon: icons.newsletter, end: false },
     { to: '/admin/activity', label: 'Activity', icon: icons.activity, end: false },
   ]
-  const sectionKey = location.pathname.startsWith('/admin/newsletters') ? '/admin/newsletters' : location.pathname
+  const sectionKey = LONG_PATHS.find((path) => location.pathname.startsWith(path)) ?? location.pathname
   const section = SECTIONS[sectionKey] ?? SECTIONS['/admin']
   const adminName = [admin?.firstName, admin?.lastName].filter(Boolean).join(' ') || admin?.email || 'Admin'
   const initials = adminInitials(admin?.firstName, admin?.lastName, admin?.email)

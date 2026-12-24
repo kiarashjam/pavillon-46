@@ -12,6 +12,13 @@ export function adminGreeting(now = new Date()) {
   return 'Good evening'
 }
 
+/** Where the sign-in leads: back to the page that asked for it (AdminLayout
+ *  says when), or to the overview. The router keeps this state over a reload,
+ *  and only our own pages can write it. */
+export function afterSignIn(state: unknown): string {
+  return (state as { from?: string } | null)?.from ?? '/admin'
+}
+
 export function passwordStrength(pw: string): { score: 0 | 1 | 2 | 3 | 4; label: string } {
   if (!pw) return { score: 0, label: '' }
   if (pw.length < 8) return { score: 1, label: 'Too short' }

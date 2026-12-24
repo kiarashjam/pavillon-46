@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import { adminChangePassword } from '../../lib/api'
 import AdminGate from '../../components/admin/AdminGate'
+import { afterSignIn } from '../../components/admin/adminHelpers'
 import { AdminField, AdminPasswordInput, AdminPasswordMeter } from '../../components/admin/adminUi'
 
 export default function AdminSetPassword() {
   const { token, admin, loading, applySession } = useAdminAuth()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const [pw, setPw] = useState('')
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
@@ -17,9 +19,9 @@ export default function AdminSetPassword() {
   useEffect(() => { document.title = 'Set password · Admin · Pavillon 46' }, [])
 
   if (loading) return <AdminGate title="Set a new password" loading />
-  if (!token) return <Navigate to="/admin/login" replace />
+  if (!token) return <Navigate to="/admin/login" replace state={state} />
   // An admin who has already set their password shouldn't see this screen.
-  if (admin && !admin.mustChangePassword) return <Navigate to="/admin" replace />
+  if (admin && !admin.mustChangePassword) return <Navigate to={afterSignIn(state)} replace />
 
   const mismatch = confirm.length > 0 && pw !== confirm
 
@@ -39,7 +41,7 @@ export default function AdminSetPassword() {
     try {
       const result = await adminChangePassword(token, pw)
       applySession(result.token, result.admin)
-      navigate('/admin', { replace: true })
+      navigate(afterSignIn(state), { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not set your password.')
       setSubmitting(false)
