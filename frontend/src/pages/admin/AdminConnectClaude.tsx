@@ -38,6 +38,13 @@ export default function AdminConnectClaude() {
 
   useEffect(() => { document.title = 'Claude · Admin · Pavillon 46' }, [])
 
+  // After Back, a browser can show this page as it was left: pressed, and with nothing left to press.
+  useEffect(() => {
+    const startAfresh = ({ persisted }: PageTransitionEvent) => { if (persisted) window.location.reload() }
+    window.addEventListener('pageshow', startAfresh)
+    return () => window.removeEventListener('pageshow', startAfresh)
+  }, [])
+
   useEffect(() => {
     let left = false
     adminGetClaude(token)
