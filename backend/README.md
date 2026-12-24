@@ -514,7 +514,8 @@ The last two allow 60 calls a minute per IP together (`429 rate_limited`).
   change is logged as `assistant.change`, with the ids of the administrator and the connection.
 - **A connection** lasts ninety days. "Disconnect", a new password or a closed account ends it, and a
   session that is already open stops at its next request. To end all of them at once, for example
-  after a break-in, set a new `AUTH_TOKEN_SECRET`. Of codes and keys only a hash is kept.
+  after a break-in, set a new `AUTH_TOKEN_SECRET`, and never put an old one back: its connections
+  would work again. Of codes and keys only a hash is kept.
 
 ## Monitoring
 
