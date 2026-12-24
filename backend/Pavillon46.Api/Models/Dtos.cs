@@ -60,6 +60,8 @@ public class ActivityReportFilters
     public string Type { get; set; } = "all";
     public string Path { get; set; } = "";
     public int Limit { get; set; } = 300;
+    // The partitions (UTC days) to read on Azure, as an OData filter. Null reads the whole log.
+    public string? Days { get; set; }
 }
 
 public class ActivityReport

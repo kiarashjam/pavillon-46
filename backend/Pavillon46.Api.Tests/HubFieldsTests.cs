@@ -1,0 +1,72 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Pavillon46.Api.Models;
+using Pavillon46.Api.Services;
+
+namespace Pavillon46.Api.Tests;
+
+/// <summary>
+/// The fields that people see in Claude: the server that connects Claude reads exactly these. If one is renamed or removed
+/// here, answers in Claude fail or lose something without anybody noticing. So tell its side first (it ships from another
+/// repository), and then change this list.
+/// </summary>
+public class HubFieldsTests
+{
+    private const string Person = "id firstName lastName email phone status createdAt";
+
+    [Fact]
+    public async Task Every_field_that_Claudes_side_reads_is_still_in_the_answers()
+    {
+        await using var site = new Site();
+        var anna = await site.AddAdminAsync("Anna");
+        var claude = await site.SessionAsync(await site.KeyAsync(anna, "change"), "change");
+        var (now, date) = (DateTime.UtcNow.ToString("o"), DateTime.UtcNow.AddDays(20).ToString("yyyy-MM-dd"));
+        await site.Get<IMemberStore>().UpsertAsync(new Member
+        {
+            Id = "m1", FirstName = "Mia", LastName = "Member", Email = "mia@example.com", Phone = "+41 00", City = "Lutry", Country = "CH", CreatedAt = now, LastLoginAt = now, MembershipStartDate = date,
+        });
+        await site.Get<IApplicantStore>().UpsertAsync(new Applicant
+        {
+            Id = "a1", FirstName = "Ari", LastName = "Applicant", Email = "ari@example.com", Phone = "+41 00", City = "Pully", Message = "Hello", ReferrerMemberId = "m1", ReferrerName = "Mia Member", CreatedAt = now,
+        });
+        MeetingBooking Booking(string id) => new()
+        {
+            Id = id, Date = date, Time = "10:00", DurationMinutes = 30, FirstName = "Gil", LastName = "Guest", Email = "gil@example.com", Phone = "+41 00", Message = "Hello", Place = "Hotel",
+            HostId = "h1", HostName = "Anna", Status = MeetingStatuses.Requested, CreatedAt = now,
+        };
+        await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b1"));
+        await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b2"));
+        await site.Get<INewsletterStore>().UpsertAsync(new Newsletter
+        {
+            Id = "n1", TitleFr = "Hiver", TitleEn = "Winter", BodyFr = "Bonjour", BodyEn = "Hello", Tag = "winter", Status = "published", CreatedAt = now, PublishedAt = now,
+            LastSend = new NewsletterSendAudit { SentAt = now, Sent = 1 },
+        });
+        await site.CreateClient().PostAsJsonAsync("/api/activity/log", new { type = "page_view", path = "/", sessionId = "s1", ts = now });
+
+        var missing = new List<string>();
+        void Reads(string what, JsonElement answer, string within, string fields) =>
+            missing.AddRange(fields.Split(' ').Select(f => within + f).Where(f => !Has(answer, f)).Select(f => $"{what}: {f}"));
+        async Task Gets(string path, string within, string fields) => Reads(path, await (await claude.GetAsync(path)).JsonAsync(), within, fields);
+        async Task Sends(string path, object body, string fields) => Reads(path, await (await claude.PostAsJsonAsync(path, body)).JsonAsync(), "", fields);
+
+        await Gets("/api/admin/members", "members.", $"{Person} city country preferredLanguage lastLoginAt membershipStartDate membershipStartUndetermined referralCount newsletterOptOut");
+        await Gets("/api/admin/applicants", "applicants.", $"{Person} city message referrerMemberId referrerName");
+        await Gets("/api/admin/meetings/bookings", "", "bookings requested");
+        await Gets("/api/admin/meetings/bookings", "bookings.", $"{Person} date time startsAt durationMinutes meetingType place message language hostId hostName");
+        await Gets("/api/admin/newsletters", "newsletters.", "id titleFr titleEn bodyFr bodyEn tag status createdAt publishedAt lastSend.sentAt lastSend.sent lastSend.failed lastSend.testMode lastSend.kind audienceCount");
+        await Gets($"/api/activity/summary?from={DateTime.UtcNow.AddDays(-1):yyyy-MM-dd}&to={DateTime.UtcNow.AddDays(1):yyyy-MM-dd}", "", "visitors pageViews topPages.path topPages.count complete");
+        await Sends("/api/admin/meetings/bookings/b1/approve", new { }, "changed emailed");
+        await Sends("/api/admin/meetings/bookings/b2/decline", new { }, "changed emailed");
+        await Sends("/api/admin/newsletters", new { titleFr = "Été", titleEn = "Summer", bodyFr = "Bonjour", bodyEn = "Hello", tag = "summer" }, "id status");
+
+        Assert.True(missing.Count == 0, $"These fields are gone:\n{string.Join('\n', missing)}");
+    }
+
+    /// <summary>Whether the answer has this field, such as "members.city". In a list, one entry with it is enough.</summary>
+    private static bool Has(JsonElement element, string field)
+    {
+        if (element.ValueKind == JsonValueKind.Array) return element.EnumerateArray().Any(entry => Has(entry, field));
+        var parts = field.Split('.', 2);
+        return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(parts[0], out var value) && (parts.Length == 1 || Has(value, parts[1]));
+    }
+}

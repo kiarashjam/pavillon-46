@@ -2,6 +2,8 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pavillon46.Api", "Pavillon46.Api\Pavillon46.Api.csproj", "{0F6F0E1D-5B3C-4F6B-9D7C-2E1F4F0A1234}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pavillon46.Api.Tests", "Pavillon46.Api.Tests\Pavillon46.Api.Tests.csproj", "{7C1B7C0E-8C55-4B0E-9B1D-5A3E6D2F4680}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -12,5 +14,9 @@ Global
 		{0F6F0E1D-5B3C-4F6B-9D7C-2E1F4F0A1234}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0F6F0E1D-5B3C-4F6B-9D7C-2E1F4F0A1234}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0F6F0E1D-5B3C-4F6B-9D7C-2E1F4F0A1234}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7C1B7C0E-8C55-4B0E-9B1D-5A3E6D2F4680}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7C1B7C0E-8C55-4B0E-9B1D-5A3E6D2F4680}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7C1B7C0E-8C55-4B0E-9B1D-5A3E6D2F4680}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7C1B7C0E-8C55-4B0E-9B1D-5A3E6D2F4680}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

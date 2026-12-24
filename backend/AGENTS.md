@@ -5,11 +5,13 @@ especially its security rules. Every endpoint and environment variable is
 listed in `backend/README.md`.
 
 ASP.NET Core 8 Web API with controllers. No database and no ORM: records are
-JSON in Azure Table Storage. No test project yet.
+JSON in Azure Table Storage. `Pavillon46.Api.Tests` (xUnit) runs the whole API
+in memory; so far it covers little more than the way Claude is connected.
 
 ```bash
 dotnet run --project Pavillon46.Api                        # http://localhost:5246, Development
 dotnet build Pavillon46.Api/Pavillon46.Api.csproj -c Release   # must stay at 0 warnings
+dotnet test Pavillon46.Api.Tests
 ```
 
 Swagger UI is served at `/swagger` in Development. `/health` (and the older
@@ -21,9 +23,9 @@ Monitoring.
 | Path | What lives there |
 | --- | --- |
 | `Program.cs` | Service registration, middleware order, CORS, `MapLegacyEnvVars` (env var → config), admin seeding at boot. |
-| `Controllers/` | One controller per area: `Auth` (member sign-in and password reset), `Members` (member portal), `MemberInterests` (the portal's interests, kept in CadenceE), `AdminAuth`, `AdminMembers` (members and waitlist applicants), `AdminAdmins`, `AdminNewsletters`, `Newsletters` (public unsubscribe), `Activity`, `Verification` (SMS), `Email` (waitlist submission), `Meetings` (public booking), `AdminMeetings`. |
+| `Controllers/` | One controller per area: `Auth` (member sign-in and password reset), `Members` (member portal), `MemberInterests` (the portal's interests, kept in CadenceE), `AdminAuth`, `AdminMembers` (members and waitlist applicants), `AdminAdmins`, `AdminNewsletters`, `Newsletters` (public unsubscribe), `Activity`, `Verification` (SMS), `Email` (waitlist submission), `Meetings` (public booking), `AdminMeetings`, `Assistant` (connecting Claude). |
 | `Services/` | Stores, email, SMS, AI drafting, newsletter rendering and sending. |
-| `Security/` | `TokenService`, the `[MemberAuthorize]` / `[AdminAuthorize]` filters, `PasswordHasher`, `ResetTokenGenerator`. |
+| `Security/` | `TokenService`, the `[MemberAuthorize]` / `[AdminAuthorize]` filters, `AssistantGate` and its `AssistantAddresses` (what Claude reaches), `PasswordHasher`, `ResetTokenGenerator`. |
 | `Models/` | DTOs and records (`Dtos.cs`, `MemberModels.cs`, `NewsletterModels.cs`), `Options.cs` (all settings), `SiteFacts.cs`. |
 | `Localization/EmailTranslations.cs` | French and English email copy. |
 | `Configuration/DotEnvLoader.cs` | Loads the repo-root `.env` / `.env.local`. |
@@ -89,6 +91,13 @@ Monitoring.
   A new password flow must pick one of these three.
 - Members and admins are separate identities in separate stores, with
   separate tokens and filters.
+- **A session for Claude** (`TokenService.CreateForAssistant`) belongs to an
+  administrator but has a role of its own, which no filter accepts. Only
+  `AssistantGate`, right after routing, turns it into the administrator's, and
+  only on the addresses in `AssistantAddresses`. A new endpoint is therefore
+  closed to it; keep it that way unless Claude's side calls it, and read root
+  security rule 9 first. An administrator's account that is closed or deleted
+  ends their connections too (`IAssistantConnectionStore.EndAllAsync`).
 - Password-reset tokens: the raw token travels only in the email link; the
   store keeps a hash. Tokens are single-use, expire after
   `PasswordResetTtlMinutes`, and a new request invalidates the older ones.

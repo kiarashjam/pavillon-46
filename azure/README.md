@@ -45,7 +45,8 @@ In **Azure Portal → App Service → pavillon46-api → Configuration → Appli
 - **`AUTH_TOKEN_SECRET` — required.** Signs every member and admin session. Use a long random
   value (`openssl rand -base64 48`) and keep it out of the repository. Without it the API signs
   sessions with a default that is committed to this repository, so anyone who has read the code
-  could sign in as an admin. Changing it later signs everyone out, once.
+  could sign in as an admin. Changing it later signs everyone out, once, and ends every
+  connection to Claude.
 - **`NEWSLETTER_UNSUBSCRIBE_SECRET` — required to send newsletters.** Signs the unsubscribe link
   in every newsletter email. Without it (or with the repository default) the API refuses to
   send, rather than issue forgeable links. Use a different random value from `AUTH_TOKEN_SECRET`.
@@ -66,6 +67,9 @@ In **Azure Portal → App Service → pavillon46-api → Configuration → Appli
   `AUTH_TOKEN_SECRET`; if that is unset or the repository default, no link is signed or accepted,
   so with the waitlist first only CadenceE invitations could book (the admin console warns).
 
+- `ASSISTANT_HUB_URL` (optional) — the address of the server that connects administrators' own Claude
+  to the console. Unset, or without a proper `AUTH_TOKEN_SECRET`, nobody can connect Claude.
+  `ASSISTANT_CHANGES=true` also offers changes. See `backend/README.md`, Claude.
 - `APPLICATIONINSIGHTS_CONNECTION_STRING` (optional) — the Application Insights resource's
   connection string. Turns on telemetry (cloud role `pavillon46-api`) and the log lines the alert
   rules watch (`monitoring.alert …`); unset, nothing is sent. See `backend/README.md`, Monitoring.

@@ -182,7 +182,7 @@ public abstract class JsonTableStore<T> where T : class
         {
             try
             {
-                var map = await ReadFileAsync(ct);
+                var map = await ReadWholeFileAsync(ct);
                 if (!map.TryGetValue(id, out var stored)) return (null, null);
                 return (stored, GetConcurrencyToken(stored) ?? "");
             }
@@ -323,7 +323,7 @@ public abstract class JsonTableStore<T> where T : class
         {
             try
             {
-                return (await ReadFileAsync(ct)).Values.ToList();
+                return (await ReadWholeFileAsync(ct)).Values.ToList();
             }
             catch (Exception ex)
             {
@@ -411,6 +411,21 @@ public abstract class JsonTableStore<T> where T : class
     }
 
     // ---- file fallback helpers (full rewrite keyed by id; small data sets) ----
+
+    // For the reads outside a write. A write empties the file first, and without
+    // the lock a reader could find nothing in it and take that for the truth.
+    private async Task<Dictionary<string, T>> ReadWholeFileAsync(CancellationToken ct)
+    {
+        await _fileLock.WaitAsync(ct);
+        try
+        {
+            return await ReadFileAsync(ct);
+        }
+        finally
+        {
+            _fileLock.Release();
+        }
+    }
 
     private async Task<Dictionary<string, T>> ReadFileAsync(CancellationToken ct)
     {

@@ -6,10 +6,11 @@
 pavillon-46/
 ├── backend/                          # ASP.NET Core 8 Web API
 │   ├── Pavillon46.sln
+│   ├── Pavillon46.Api.Tests/         # xUnit tests (so far: connecting Claude)
 │   └── Pavillon46.Api/
 │       ├── Controllers/              # /api/* endpoints: public, member, admin
 │       ├── Services/                 # Stores, email, SMS, newsletter render/send, AI drafting
-│       ├── Security/                 # Session tokens, [MemberAuthorize]/[AdminAuthorize], hashing
+│       ├── Security/                 # Session tokens, [MemberAuthorize]/[AdminAuthorize], AssistantGate, hashing
 │       ├── Models/                   # DTOs, records, Options classes, SiteFacts
 │       ├── Localization/             # Email translations (FR/EN)
 │       ├── Privacy/                  # Strips personal data from activity events
@@ -128,6 +129,13 @@ pavillon-46/
     interests and groups members who share them; nothing is stored here. A member who came through
     a handoff is named by their account id here (as `CadenceReporter` reported it), anyone else by
     email. Without the settings, or before the club has interests, the page says "coming soon".
+12. **Claude.** Closed until `ASSISTANT_HUB_URL` is set. The server that connects Claude sends an
+    administrator to `/connect-claude/{challenge}`, which opens `/admin/connect-claude/{challenge}`
+    after the usual sign-in. "Allow" (`POST /api/assistant/allow`) sends the browser back with a
+    one-time code; that server turns it into a key (`/connect`) and the key into sessions of ten
+    minutes (`/session`). `AssistantGate` runs before the controllers and lets such a session reach
+    only the addresses in `AssistantAddresses`; `[AdminAuthorize]` still checks the account.
+    "Disconnect", a new password or a closed account ends it at the next request.
 
 ## Data
 
@@ -143,6 +151,7 @@ Every record is stored as JSON in Azure Table Storage, one table per kind:
 | `Newsletters` | Newsletters, their send history and failed recipients |
 | `CadenceEvents` | CadenceE handoff events already processed (kept 30 days), so a retry acts once |
 | `Meetings` | Meeting settings, day overrides, bookings and each person's availability (one partition each) |
+| `AssistantConnections` | Administrators' connections to Claude (codes and keys only as hashes) |
 
 Without `AZURE_STORAGE_CONNECTION_STRING` each store falls back to a JSONL file, then to memory —
 for development only.

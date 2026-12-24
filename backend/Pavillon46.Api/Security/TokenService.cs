@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using Pavillon46.Api.Models;
 
@@ -10,6 +11,7 @@ public interface ITokenService
 {
     (string Token, DateTimeOffset ExpiresAt) Create(Member member);
     (string Token, DateTimeOffset ExpiresAt) CreateForAdmin(Admin admin);
+    (string Token, DateTimeOffset ExpiresAt) CreateForAssistant(Admin admin, AssistantConnection connection, string access);
     MemberPrincipal? Validate(string? token);
 }
 
@@ -20,10 +22,12 @@ public interface ITokenService
 public class TokenService : ITokenService
 {
     private readonly AuthOptions _options;
+    private readonly TimeProvider _clock;
 
-    public TokenService(IOptions<AuthOptions> options)
+    public TokenService(IOptions<AuthOptions> options, TimeProvider clock)
     {
         _options = options.Value;
+        _clock = clock;
     }
 
     private sealed class TokenPayload
@@ -32,29 +36,45 @@ public class TokenService : ITokenService
         public string Email { get; set; } = "";
         public string Role { get; set; } = "member";
         public long Exp { get; set; }
+        public long Iat { get; set; }
         // Snapshot of Member/Admin.PasswordVersion at issuance. A mismatch
         // against the current row rejects the token after a password change.
         public int Pv { get; set; }
+        // Only in a session for Claude: its connection, and "read" or "change".
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Cid { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Acc { get; set; }
     }
 
+    private TimeSpan SignInLifetime => TimeSpan.FromHours(Math.Max(1, _options.TokenTtlHours));
+
     public (string Token, DateTimeOffset ExpiresAt) Create(Member member) =>
-        Issue(member.Id, member.Email, member.Role, member.PasswordVersion);
+        Issue(member.Id, member.Email, member.Role, member.PasswordVersion, SignInLifetime);
 
     // Admins are a separate identity (see AdminStore); their token always carries
     // role "admin" so [AdminAuthorize] can distinguish them from members.
     public (string Token, DateTimeOffset ExpiresAt) CreateForAdmin(Admin admin) =>
-        Issue(admin.Id, admin.Email, "admin", admin.PasswordVersion);
+        Issue(admin.Id, admin.Email, "admin", admin.PasswordVersion, SignInLifetime);
 
-    private (string Token, DateTimeOffset ExpiresAt) Issue(string sub, string email, string role, int passwordVersion)
+    // A role of its own, which no filter accepts: only AssistantGate makes such a
+    // session count, on the addresses it lists.
+    public (string Token, DateTimeOffset ExpiresAt) CreateForAssistant(Admin admin, AssistantConnection connection, string access) =>
+        Issue(admin.Id, admin.Email, AssistantConnection.SessionRole, admin.PasswordVersion, TimeSpan.FromMinutes(10), connection.Id, access);
+
+    private (string Token, DateTimeOffset ExpiresAt) Issue(
+        string sub, string email, string role, int passwordVersion, TimeSpan lifetime, string? connectionId = null, string? access = null)
     {
-        var expires = DateTimeOffset.UtcNow.AddHours(Math.Max(1, _options.TokenTtlHours));
+        var now = _clock.GetUtcNow();
+        var expires = now + lifetime;
         var payload = new TokenPayload
         {
             Sub = sub,
             Email = email,
             Role = string.IsNullOrEmpty(role) ? "member" : role,
             Exp = expires.ToUnixTimeSeconds(),
+            Iat = now.ToUnixTimeSeconds(),
             Pv = passwordVersion,
+            Cid = connectionId,
+            Acc = access,
         };
 
         var payloadJson = JsonSerializer.SerializeToUtf8Bytes(payload);
@@ -84,7 +104,7 @@ public class TokenService : ITokenService
         }
 
         if (payload is null || string.IsNullOrEmpty(payload.Sub)) return null;
-        if (DateTimeOffset.FromUnixTimeSeconds(payload.Exp) < DateTimeOffset.UtcNow) return null;
+        if (DateTimeOffset.FromUnixTimeSeconds(payload.Exp) < _clock.GetUtcNow()) return null;
 
         return new MemberPrincipal
         {
@@ -92,6 +112,9 @@ public class TokenService : ITokenService
             Email = payload.Email,
             Role = string.IsNullOrEmpty(payload.Role) ? "member" : payload.Role,
             PasswordVersion = payload.Pv,
+            IssuedAt = DateTimeOffset.FromUnixTimeSeconds(payload.Iat),
+            ConnectionId = payload.Cid ?? "",
+            Access = payload.Acc ?? "",
         };
     }
 

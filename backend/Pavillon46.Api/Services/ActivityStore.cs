@@ -213,7 +213,7 @@ public class ActivityStore : IActivityStore
         if (tableClient is not null)
         {
             events = new List<ActivityEvent>();
-            await foreach (var entity in tableClient.QueryAsync<TableEntity>(cancellationToken: ct))
+            await foreach (var entity in tableClient.QueryAsync<TableEntity>(filters.Days, cancellationToken: ct))
             {
                 events.Add(MapFromEntity(entity));
                 if (events.Count >= maxScan) break;

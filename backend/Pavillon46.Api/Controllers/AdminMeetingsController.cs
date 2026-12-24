@@ -456,6 +456,8 @@ public class AdminMeetingsController : ControllerBase
         return Ok(new
         {
             booking = BookingDto(result.Booking),
+            // False when the same answer had been given before: its email went out then.
+            changed = result.Changed,
             emailed = result.Emailed,
         });
     }

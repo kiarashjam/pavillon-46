@@ -461,8 +461,19 @@ public class MemberPrincipal
     // never had their password changed since the feature landed.
     public int PasswordVersion { get; set; }
 
+    // 1970 for a session from before this was recorded.
+    public DateTimeOffset IssuedAt { get; set; }
+
+    // Only in an administrator's session for Claude (AssistantGate): the
+    // connection it belongs to, and "read" or "change".
+    public string ConnectionId { get; set; } = "";
+    public string Access { get; set; } = "";
+
     [JsonIgnore]
     public bool IsAdmin => string.Equals(Role, "admin", StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public bool IsAssistant => Role == AssistantConnection.SessionRole;
 }
 
 // ---------------------------------------------------------------------------

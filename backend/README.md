@@ -18,6 +18,7 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 | `POST` | `/api/send-email` | public | Waitlist submission → admin notification, applicant confirmation, ACI lead webhook; the submitter is added to the Applicants store (once per address). 5 per hour per email, 30 per hour per IP (`429 rate_limited`). While meetings ask for the waitlist first, answers `booking: { link }` and the confirmation carries the booking link — see [Waitlist first](#waitlist-first-and-booking-links) |
 | `POST` | `/api/activity/log` | public | Page views and clicks from the activity tracker (rate-limited; IP hashed) |
 | `GET` | `/api/activity/report` | admin or report key | Activity report. Accepts an admin token, or the `x-report-key` header matching `ACTIVITY_REPORT_KEY` |
+| `GET` | `/api/activity/summary?from=&to=` | admin | Visitors, page views and the most opened pages over whole days in Swiss time, both included → `{ visitors, pageViews, topPages: [{ path, count }], complete }`. Counts only, for Claude: the report also returns every event. It names only the site's own pages (`ActivityController.Pages`), as anybody can write any address into the log. `complete: false` when there were more events than one report reads. `400 invalid_range` |
 | `GET` `POST` | `/api/activity/daily-report` | admin or report key | Email the daily activity summary (called by the cron workflow) |
 | `GET` | `/health` | public | Health report: storage, the CadenceE meetings sync, missing settings. `200` when Healthy or Degraded, `503` when Unhealthy. `/healthz` answers the same. See [Monitoring](#monitoring) |
 | `POST` | `/api/client-errors` | public | The site's browser error reports → a `monitoring.browser.error` warning. `204`; 30 per minute per IP |
@@ -248,8 +249,8 @@ meeting can then be `cancelled`. Bookings from before requests existed are `book
 | `GET` | `/api/admin/meetings/days?from=&to=` | admin | Each date (at most 92 a request) as the team set it and as the public sees it, with bookings, free slots, `people` (how many of the team can take a slot that day) and `hosts`: everyone who takes meetings, that date → `[{ id, name, there, from, to, apart, usualThere, usualFrom, usualTo, covers }]` (`apart`: set for this date, not their usual week; `covers`: their hours hold one of the date's slots) |
 | `PUT` | `/api/admin/meetings/days/{date}` | admin | One date, in one request: `{ status?: "open" \| "full" \| "closed" \| "default", hosts?: [{ id, mode: "usual" \| "away" \| "there", from?, to? }] }` (one of the two is needed). `default` puts the date back on its weekday's rule; `usual` puts a person back on their usual week for it. All of it is checked before any of it is saved. Answers the date as `GET` does. `400 invalid_date`, `invalid_status`, `invalid_host`, `past` (people on a date gone by), `too_many_dates` (a person already has 180 dates that differ); `404 not_found` for an id that is not an active admin |
 | `GET` | `/api/admin/meetings/bookings?from=&to=&status=` | admin | Bookings, upcoming first (soonest at the top), then past ones; `status` is `all` (default), `requested`, `booked`, `declined` or `cancelled`. Also `upcoming` (confirmed meetings ahead) and `requested` (requests still to come that nobody answered, whatever the filter) |
-| `POST` | `/api/admin/meetings/bookings/{id}/approve` | admin | Approves a request: the meeting is `booked`, the person gets the confirmation, the CRM is told → `{ booking, emailed }`. `409 past` once its time has gone by, `409 not_pending` when it was already declined or cancelled, `404 not_found`. Approving one already approved changes nothing and sends nothing |
-| `POST` | `/api/admin/meetings/bookings/{id}/decline` | admin | Declines a request: frees the slot, asks the person to choose another time, tells the CRM → `{ booking, emailed }`. `409 not_pending` when it was already approved, `404 not_found` |
+| `POST` | `/api/admin/meetings/bookings/{id}/approve` | admin | Approves a request: the meeting is `booked`, the person gets the confirmation, the CRM is told → `{ booking, changed, emailed }`. `409 past` once its time has gone by, `409 not_pending` when it was already declined or cancelled, `404 not_found`. Approving one already approved changes nothing and sends nothing (`changed: false`) |
+| `POST` | `/api/admin/meetings/bookings/{id}/decline` | admin | Declines a request: frees the slot, asks the person to choose another time, tells the CRM → `{ booking, changed, emailed }`. `409 not_pending` when it was already approved, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/host` | admin | `{ hostId }`: gives a request or a confirmed meeting to another of the team → `{ booking }`. Nothing is sent to the guest. `409 host_busy` when they have another meeting too close, `409 closed` for a declined or cancelled one, `400 unknown_host` for someone who takes no meetings, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/cancel` | admin | Cancels a confirmed meeting: frees the slot, emails the person, tells the CRM. `409 not_confirmed` for a request (approve or decline it), `409 already_cancelled`, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/resend` | admin | "Send again": one attempt now to bring CadenceE up to date with the booking, even after a refusal → `{ booking, synced }` |
@@ -487,6 +488,34 @@ ever sent. The email is never logged: log lines carry the member id and `by=acco
 | `POST` | `/api/admin/newsletters/{id}/send` | admin | Email it to every active, opted-in member — or only to `testEmails` when given. A list with no valid address is refused |
 | `POST` | `/api/admin/newsletters/{id}/resend-failed` | admin | Retry only the recipients the last real send recorded as failed |
 
+### Claude
+
+An administrator can let their own Claude use the console, on `/admin/connect-claude`. Claude never
+gets a password: signed in as always, the administrator presses "Allow", and the server that connects
+Claude turns a one-time code into a key for this one person, and the key into sessions of ten minutes.
+**All of it is closed (`403 not_open`) until `ASSISTANT_HUB_URL` is set**
+([settings](#connecting-claude)). Addresses, fields, `errorType`s and lifetimes are shared with the
+company's other systems: change them only together.
+
+| Verb | Route | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/assistant` | admin | Who is signed in, whether changes are on offer, their open connections → `{ open, changes, cancelTo, signInAgain, account, connections: [{ access, since, lastUsed, until }] }`. `signInAgain`: they signed in more than ten minutes ago, so the page asks for that first |
+| `POST` | `/api/assistant/allow` | admin | `{ challenge, access: "read" \| "change" }` → `{ continueTo }`: where the browser goes, with a code that works once and for two minutes. `403 sign_in_again` when they signed in more than ten minutes ago, `403 account_not_ready` while they still have a temporary password, `403 changes_off`, `400 invalid` |
+| `DELETE` | `/api/assistant` | admin | Ends all their connections, at once |
+| `POST` | `/api/assistant/connect` | code + verifier | `{ code, verifier }` → `{ key, access, account }`. `400 invalid` for a code or verifier that is wrong, used or too old |
+| `POST` | `/api/assistant/session` | key | `{ key, access }` → `{ token, expiresAt }`. `401 connection_ended` whatever ended it, `403 account_not_ready`, `403 changes_off` |
+
+The last two allow 60 calls a minute per IP together (`429 rate_limited`).
+
+- **What such a session reaches** is decided in one place, before anything answers: `AssistantGate`
+  lets it through to the addresses in `AssistantAddresses` (one list for looking things up, one for
+  changes) and refuses everything else with `403 not_for_assistant`, addresses added later included.
+  The list is a security decision: read the whole answer of an address before adding it. An allowed
+  change is logged as `assistant.change`, with the ids of the administrator and the connection.
+- **A connection** lasts ninety days. "Disconnect", a new password or a closed account ends it, and a
+  session that is already open stops at its next request. To end all of them at once, for example
+  after a break-in, set a new `AUTH_TOKEN_SECRET`. Of codes and keys only a hash is kept.
+
 ## Monitoring
 
 Code in `Pavillon46.Api/Monitoring/`, wired by `builder.AddMonitoring()` and `app.MapHealth()`
@@ -600,6 +629,15 @@ Optional:
 
 Emails need SendGrid; without it the booking still succeeds and the missing emails are logged.
 
+### Connecting Claude
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `ASSISTANT_HUB_URL` | To turn it on | The address of the server that connects Claude, e.g. `https://hub.example.com`: `https`, no path (plain `http` only for `localhost`). Empty: closed. Emptying it later is a pause: what was connected works again once it is set again. Closed too while `AUTH_TOKEN_SECRET` is empty, shorter than 32 characters or a value from this repository, because then anyone could sign a session (logged as a warning at startup) |
+| `ASSISTANT_CHANGES` | No | `true` also offers changes: answering meeting requests and saving newsletter drafts. Without it, Claude only looks things up, also over connections made with changes |
+
+The connections are in the table `AssistantConnections`.
+
 ### Member interests
 
 No setting of its own: the portal's "My interests" page works once `CADENCE_CRM_URL`,
@@ -662,3 +700,12 @@ dotnet run
 
 The API listens on `http://localhost:5246`. CORS is open to `http://localhost:5173`
 (the Vite dev server) by default.
+
+## Tests
+
+```bash
+cd backend
+dotnet test Pavillon46.Api.Tests
+```
+
+They run the whole API in memory and reach nothing outside. So far they cover little more than [Claude](#claude).

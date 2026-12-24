@@ -1,0 +1,30 @@
+namespace Pavillon46.Api.Security;
+
+/// <summary>
+/// The only addresses a session for Claude reaches (AssistantGate), as "METHOD /route/{template}".
+/// There is one admin role and it may do everything, so these two lists are the whole limit. An
+/// address belongs here only when Claude's side calls it, and only after reading its full answer:
+/// no passwords, keys, bank details, salaries or health information. Never one that writes to many
+/// people, publishes, exports, deletes or manages accounts.
+/// </summary>
+public static class AssistantAddresses
+{
+    public static readonly IReadOnlySet<string> Reading = new HashSet<string>
+    {
+        "GET /api/admin/members",
+        "GET /api/admin/applicants",
+        "GET /api/admin/meetings/bookings",
+        "GET /api/admin/newsletters",
+        "GET /api/activity/summary",
+    };
+
+    /// <summary>Only for a connection that may change things, while ASSISTANT_CHANGES is on.</summary>
+    public static readonly IReadOnlySet<string> Changing = new HashSet<string>
+    {
+        // The guest gets the same email as when the button in the console is pressed.
+        "POST /api/admin/meetings/bookings/{id}/approve",
+        "POST /api/admin/meetings/bookings/{id}/decline",
+        // Always a draft. Publishing and sending are addresses of their own, and not here.
+        "POST /api/admin/newsletters",
+    };
+}
