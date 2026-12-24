@@ -82,7 +82,7 @@ public class AdminAuthController : ControllerBase
         }
 
         admin.LastLoginAt = DateTime.UtcNow.ToString("o");
-        await _admins.UpsertAsync(admin, ct);
+        if (!await _admins.NoteSignInAsync(admin, ct)) return Unauthorized(new { message = "Invalid email or password." });
 
         return Ok(SessionResponse(admin));
     }

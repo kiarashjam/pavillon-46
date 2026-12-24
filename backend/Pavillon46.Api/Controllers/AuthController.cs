@@ -82,7 +82,7 @@ public class AuthController : ControllerBase
         }
 
         member.LastLoginAt = DateTime.UtcNow.ToString("o");
-        await _members.UpsertAsync(member, ct);
+        if (!await _members.NoteSignInAsync(member, ct)) return Unauthorized(new { message = "Invalid email or password." });
 
         var (token, expiresAt) = _tokens.Create(member);
         return Ok(new LoginResponse
