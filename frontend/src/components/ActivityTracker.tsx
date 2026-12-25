@@ -26,9 +26,12 @@ function ensureSessionId(): string {
  * bookmark, an e-mail). Nothing when it was opened from a page of ours.
  */
 function referringSite(): string | undefined {
-  if (!document.referrer) return 'direct'
-  const { hostname } = new URL(document.referrer)
-  return hostname === window.location.hostname ? undefined : hostname || 'direct'
+  try {
+    const { hostname } = new URL(document.referrer)
+    return hostname === window.location.hostname ? undefined : hostname || 'direct'
+  } catch {
+    return 'direct'
+  }
 }
 
 // Told once, with the first page: the pages after it were opened from here.
