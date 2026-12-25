@@ -33,7 +33,8 @@ public class LookRecordTests
 
         var member = await OpenAsync(claude, "member", "emma");
         Assert.Equal(new[] { "again", "by-phone", "form", "friend", "hugo", "nora", "office" }, Ids(member));
-        Assert.Equal(new[] { "emma@example.com", "emma@work.example.com" }, member.GetProperty("emails").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(new[] { "emma@example.com" }, Texts(member, "emails"));
+        Assert.Equal("emma@work.example.com", Assert.Single(member.GetProperty("typedElsewhere").EnumerateArray()).GetProperty("email").GetString());
         Assert.Equal("Hugo Roux, Nora Perrin", string.Join(", ", member.GetProperty("facts").GetProperty("referredBy").GetString()!.Split(", ").Order()));
         Assert.Equal("I would love to join", member.GetProperty("strangers").GetProperty("waitlistMessage").GetString());
         Assert.Equal(new[] { "again", "by-phone", "emma", "friend", "hugo", "nora", "office" }, Ids(await OpenAsync(claude, "applicant", "form")));
@@ -88,6 +89,60 @@ public class LookRecordTests
         Assert.Equal(new[] { "paul", "viktor" }, Ids(emma));
         Assert.Contains("Joined the waitlist", emma.GetProperty("history").GetRawText());
         Assert.Equal("This is my new number", (await OpenAsync(claude, "meeting", "viktor")).GetProperty("strangers").GetProperty("message").GetString());
+    }
+
+    /// <summary>Whoever asks "is it really the member?" has to see which number is the account's, and which one anybody could have typed.</summary>
+    [Fact]
+    public async Task What_the_person_typed_elsewhere_stands_apart_with_where_and_a_meeting_says_what_makes_its_guest_a_member()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        await site.MemberAsync("nora", "Nora Weber", change: m => m.Phone = "+41 79 000 00 61");
+        void Typed(string id, string name, string email, string phone) => site.MeetingAsync(id, name, "2027-05-01", change: b =>
+            (b.Email, b.Phone, b.CreatedAt) = (email, phone, "2026-12-23T10:00:00Z")).GetAwaiter().GetResult();
+        Typed("otherPhone", "Nora Weber", "nora@example.com", "+41 79 000 00 99");
+        Typed("same", "Nora Weber", "Nora@example.com", "079 000 00 61");
+        Typed("otherAddress", "Nora Weber", "weber@example.com", "0041 79 000 00 61");
+        Typed("otherName", "Paul Weber", "nora@example.com", "");
+        await site.ApplicantAsync("listed", "Nora Weber", "2026-01-02", change: a => (a.Email, a.Phone) = ("nora@example.com", "+41 79 000 00 98"));
+
+        var nora = await OpenAsync(claude, "member", "nora");
+        Assert.Equal(new[] { "nora@example.com" }, Texts(nora, "emails"));
+        Assert.Equal(new[] { "+41 79 000 00 61" }, Texts(nora, "phones"));
+        string? Say(JsonElement typed, string field) => typed.GetProperty(field).GetString();
+        Assert.Equal(new[] { "entry on the waitlist of 2026-01-02: +41 79 000 00 98", "meeting request of 2026-12-23: +41 79 000 00 99", "meeting request of 2026-12-23: weber@example.com" },
+            nora.GetProperty("typedElsewhere").EnumerateArray().Select(t => $"{Say(t, "where")}: {(t.TryGetProperty("phone", out var phone) ? phone : t.GetProperty("email")).GetString()}").Order());
+        // The entry on the waitlist has its own number, and the account's.
+        Assert.Equal(new[] { "+41 79 000 00 98", "+41 79 000 00 61" }, Texts(await OpenAsync(claude, "applicant", "listed"), "phones"));
+
+        async Task<string?> WhyAsync(string id)
+        {
+            var facts = (await OpenAsync(claude, "meeting", id)).GetProperty("facts");
+            Assert.True(facts.GetProperty("isMember").GetBoolean());
+            return Say(facts, "whyMember");
+        }
+        Assert.Equal("same e-mail address and name, but another phone number", await WhyAsync("otherPhone"));
+        Assert.Equal("same e-mail address, phone number and name", await WhyAsync("same"));
+        Assert.Equal("same phone number and name, but another e-mail address", await WhyAsync("otherAddress"));
+        Assert.Equal("same e-mail address, but another name", await WhyAsync("otherName"));
+    }
+
+    [Fact]
+    public async Task A_guest_who_is_a_member_only_through_another_entry_is_said_to_be_that()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        await site.MemberAsync("nora", "Nora Weber", change: m => m.Phone = "+41 79 000 00 61");
+        await site.ApplicantAsync("between", "Nora Weber", "2026-01-02", change: a => (a.Email, a.Phone) = ("nora@example.com", "+41 79 000 00 98"));
+        await site.MeetingAsync("far", "Nora Weber", "2027-05-01", change: b => (b.Email, b.Phone) = ("other@example.com", "+41 79 000 00 98"));
+        await site.MeetingAsync("stranger", "Nora Weber", "2027-05-02", change: b => (b.Email, b.Phone) = ("third@example.com", "+41 79 000 00 97"));
+
+        var facts = (await OpenAsync(claude, "meeting", "far")).GetProperty("facts");
+        Assert.Equal((true, "only another entry of theirs has an account's e-mail address or phone number"), (facts.GetProperty("isMember").GetBoolean(), facts.GetProperty("whyMember").GetString()));
+        // The same name alone proves nothing.
+        var stranger = (await OpenAsync(claude, "meeting", "stranger")).GetProperty("facts");
+        Assert.False(stranger.GetProperty("isMember").GetBoolean());
+        Assert.False(stranger.TryGetProperty("whyMember", out _));
     }
 
     [Fact]

@@ -56,6 +56,50 @@ public sealed class Person
     private static string FirstName(Row row) => row.Name.Split(' ', '.', '-')[0];
 
     /// <summary>
+    /// What a row has in common with the account of its person, and what is not the same: on the public page anybody can type
+    /// a member's address. Whoever is asked "is it really them?" has to see both. Null without an account, and for an account.
+    /// </summary>
+    public string? WhyAMember(object row)
+    {
+        if (Accounts.Count == 0 || row is Member) return null;
+        var one = Read(row);
+        var (same, other) = Accounts.Select(m => AsIn(one, Read(m))).MaxBy(said => said.Same.Count);
+        if (same.Count == 0) return "only another entry of theirs has an account's e-mail address or phone number";
+        return $"same {Look.Joined(same)}{(other.Count == 0 ? "" : $", but another {Look.Joined(other)}")}";
+    }
+
+    private static (List<string> Same, List<string> Other) AsIn(Row row, Row account)
+    {
+        var (same, other) = (new List<string>(), new List<string>());
+        foreach (var (what, here, there) in new[] { ("e-mail address", row.Email, account.Email), ("phone number", row.Phone, account.Phone), ("name", row.Name, account.Name) })
+            if (here.Length > 0 && there.Length > 0) (here == there ? same : other).Add(what);
+        // A name alone proves nothing: many people have the same.
+        return same is ["name"] ? (new(), other) : (same, other);
+    }
+
+    /// <summary>What was typed with another entry of the same person, and stands neither in this row nor in an account.</summary>
+    /// <param name="Where">Where it was typed: "meeting request of 2026-12-23".</param>
+    public sealed record Typed(string Where, string? Email, string? Phone);
+
+    /// <inheritdoc cref="Typed"/>
+    public IReadOnlyList<Typed> TypedElsewhere(object row)
+    {
+        var known = Accounts.Append(row).Select(Read).ToList();
+        var (emails, phones) = (known.Select(k => k.Email).ToHashSet(), known.Select(k => k.Phone).ToHashSet());
+        return Rows.Where(r => r is not Member && r != row && MayBeOne(r, row)).Select(r =>
+        {
+            var (its, (where, email, phone)) = (Read(r), r switch
+            {
+                Applicant a => ($"entry on the waitlist of {Look.Day(a.CreatedAt)}", a.Email, a.Phone),
+                MeetingBooking b => ($"meeting request of {Look.Day(b.CreatedAt)}", b.Email, b.Phone),
+                _ => ("", "", ""),
+            });
+            // Of two entries with the same number the first says it.
+            return new Typed(where, emails.Add(its.Email) ? Look.Text(email) : null, phones.Add(its.Phone) ? Look.Text(phone) : null);
+        }).Where(typed => typed.Email is not null || typed.Phone is not null).ToList();
+    }
+
+    /// <summary>
     /// Rows are one person when they have the same phone number and the same name, or the same e-mail address. A row
     /// without an address (a member can refer somebody by phone only) belongs to whoever has its number, if that is one
     /// person and the first names fit: a family can share a phone.

@@ -104,6 +104,8 @@ public static class LookRecord
                 asked = Look.Moment(b.CreatedAt),
                 cameFrom = b.FromInvitation() ? "an invitation" : b.ViaBookingLink ? "a booking link" : "the public page",
                 crm = club.CrmWords(b),
+                isMember = person.Accounts.Count > 0,
+                whyMember = person.WhyAMember(b),
             },
             strangers: new { place = Look.Text(b.Place), message = Look.Text(b.Message) },
             related: person.Rows.Where(row => row != b).Concat(colleague).Select(club.CardOf),
@@ -147,19 +149,22 @@ public static class LookRecord
 
     /// <summary>A person's file: their other rows, who referred them and whom they referred, and all that happened.</summary>
     /// <remarks>
-    /// emails and phones are of all their rows, except of one under another first name: anybody can type a member's address on
-    /// the public page. contact is what this one row says, which is what can be corrected.
+    /// emails and phones are what this row and the person's accounts say. What was typed with their other rows stands apart, with
+    /// where, except of a row under another first name: anybody can type a member's address on the public page. contact is what
+    /// this one row says, which is what can be corrected.
     /// </remarks>
     private static object Answer(Club club, object row, string state, Person person, object facts, object strangers, Contact contact, string? version)
     {
         var rows = person.Rows.OrderByDescending(r => r == row).ToList();
-        var named = rows.Where(r => Person.MayBeOne(r, row)).ToList();
+        var theirs = rows.Where(r => r == row || r is Member && Person.MayBeOne(r, row)).ToList();
+        var typed = person.TypedElsewhere(row);
         var referrers = person.Entries.Where(a => club.Referrer(a) is not null)
             .Select(a => club.CardOf(club.Referrer(a)!) with { Detail = $"referred them, {a.Status}", Date = Look.Day(a.AsReferred?.ReferredAt ?? a.CreatedAt) });
         var referred = person.Accounts.SelectMany(club.ReferredBy).Select(a => club.CardOf(a) with { Detail = $"referred by them, {a.Status}" });
         return Answer(club, row, state, facts, strangers,
-            emails: Different(named.Select(r => r switch { Member m => m.Email, Applicant a => a.Email, MeetingBooking b => b.Email, _ => null })),
-            phones: Different(named.Select(r => r switch { Member m => m.Phone, Applicant a => a.Phone, MeetingBooking b => b.Phone, _ => null })),
+            emails: Different(theirs.Select(r => r switch { Member m => m.Email, Applicant a => a.Email, _ => null })),
+            phones: Different(theirs.Select(r => r switch { Member m => m.Phone, Applicant a => a.Phone, _ => null })),
+            typedElsewhere: typed.Count > 0 ? typed : null,
             related: rows.Skip(1).Select(club.CardOf).Concat(referrers).Concat(referred),
             happened: rows,
             contact: contact,
@@ -167,7 +172,7 @@ public static class LookRecord
     }
 
     private static object Answer(Club club, object row, string state, object facts, object? strangers = null, IEnumerable<string>? emails = null, IEnumerable<string>? phones = null,
-        IEnumerable<Card>? related = null, IEnumerable<object>? happened = null, object? text = null, object? team = null, Contact? contact = null, string? version = null)
+        object? typedElsewhere = null, IEnumerable<Card>? related = null, IEnumerable<object>? happened = null, object? text = null, object? team = null, Contact? contact = null, string? version = null)
     {
         var card = club.CardOf(row);
         var cards = (related ?? Enumerable.Empty<Card>()).OrderByDescending(c => c.Date, StringComparer.Ordinal).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
@@ -180,6 +185,7 @@ public static class LookRecord
             state,
             emails,
             phones,
+            typedElsewhere,
             contact,
             facts,
             strangers,

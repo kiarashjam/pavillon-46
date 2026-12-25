@@ -103,6 +103,7 @@ public static class LookMeetings
         toDo = club.ToDo(b),
         language = b.Language,
         isMember = club.PersonOf(b).Accounts.Count > 0,
+        whyMember = club.PersonOf(b).WhyAMember(b),
         onWaitlist = club.PersonOf(b).Entries.Count > 0,
         asked = Look.Moment(b.CreatedAt),
         crm = club.CrmWords(b),

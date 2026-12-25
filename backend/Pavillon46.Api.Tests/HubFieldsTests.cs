@@ -29,13 +29,15 @@ public class HubFieldsTests
             Id = "a1", FirstName = "Ari", LastName = "Applicant", Email = "ari@example.com", Phone = "+41 00", City = "Pully", Message = "Hello", ReferrerMemberId = "m1", ReferrerName = "Mia Member", CreatedAt = now,
             UpdatedAt = now, ApplicationCode = "APP-1",
         });
-        MeetingBooking Booking(string id) => new()
+        MeetingBooking Booking(string id, string name = "Gil Guest", string phone = "+41 00") => new()
         {
-            Id = id, Date = date, Time = "10:00", DurationMinutes = 30, FirstName = "Gil", LastName = "Guest", Email = "gil@example.com", Phone = "+41 00", Message = "Hello", Place = "Hotel",
+            Id = id, Date = date, Time = "10:00", DurationMinutes = 30, FirstName = name.Split(' ')[0], LastName = name.Split(' ')[1], Email = $"{name.Split(' ')[0]}@example.com", Phone = phone, Message = "Hello", Place = "Hotel",
             HostId = anna.Id, HostName = "Anna", Status = MeetingStatuses.Requested, CreatedAt = now,
         };
         await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b1"));
-        await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b2"));
+        await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b3"));
+        // This guest has an account, and typed another number than the one in there.
+        await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b2", "Mia Member", "+41 79 000 00 99"));
         await site.Get<INewsletterStore>().UpsertAsync(new Newsletter
         {
             Id = "n1", TitleFr = "Hiver", TitleEn = "Winter", BodyFr = "Bonjour", BodyEn = "Hello", Tag = "winter", Status = "published", CreatedAt = now, UpdatedAt = now, PublishedAt = now, CreatedByAdminId = anna.Id,
@@ -65,14 +67,15 @@ public class HubFieldsTests
         await Gets("/api/admin/meetings/hosts", "", "me meetingTypes hosts.id hosts.name hosts.saved hosts.active hosts.meetingTypes hosts.weekdays.day hosts.weekdays.open hosts.weekdays.from hosts.weekdays.to hosts.days");
         await Gets("/api/admin/meetings/settings", "", "slotMinutes minNoticeHours horizonDays waitlistRequired meetingTypes bookingLinksAvailable sendsEmails tellsCrm weekdays.day weekdays.open weekdays.from weekdays.to buffers.type buffers.before buffers.after");
         const string record = "kind id title state related.kind related.id related.title related.detail related.date history.when history.what history.text";
-        await Gets("/api/assistant/look/record/member/m1", "", $"{record} emails phones version");
+        await Gets("/api/assistant/look/record/member/m1", "", $"{record} emails phones typedElsewhere.where typedElsewhere.phone version");
         await Gets("/api/assistant/look/record/member/m1", "contact.", "firstName lastName phone city country language membershipStarts");
         await Gets("/api/assistant/look/record/member/m1", "facts.", "city country language accountSince membershipStarts lastSignIn newsletters referralCode peopleReferred freeMonths freeMonthsInConsole");
         await Gets("/api/assistant/look/record/applicant/a1", "", $"{record} emails phones version strangers.message history.who");
         await Gets("/api/assistant/look/record/applicant/a1", "contact.", "firstName lastName phone city email");
         await Gets("/api/assistant/look/record/applicant/a1", "facts.", "city language joinedWaitlist waitingDays referredBy referrerFreeMonths waitlistEntries isMember applicationCode");
         await Gets("/api/assistant/look/record/meeting/b1", "", $"{record} emails phones strangers.place strangers.message team.id team.name team.takesIt team.against");
-        await Gets("/api/assistant/look/record/meeting/b1", "facts.", "date time minutes way host couldTake whyNot.name whyNot.against language asked cameFrom crm");
+        await Gets("/api/assistant/look/record/meeting/b1", "facts.", "date time minutes way host couldTake whyNot.name whyNot.against language asked cameFrom crm isMember");
+        await Gets("/api/assistant/look/record/meeting/b2", "facts.", "whyMember");
         await Gets("/api/assistant/look/record/newsletter/n1", "", "kind id title state text.en text.fr history.when version");
         await Gets("/api/assistant/look/record/newsletter/n1", "facts.", "titleEn titleFr tag madeBy published lastSent receivedBy failed hasCover wouldGoTo");
         await Gets($"/api/assistant/look/record/colleague/{anna.Id}", "", "kind id title state facts.meetingsToCome facts.requestsToAnswer");
@@ -84,7 +87,7 @@ public class HubFieldsTests
         await Sends("/api/assistant/look/people", new { groupBy = "referrer" }, "total groups.key groups.count groups.id");
         await Sends("/api/assistant/look/people", new { words = new[] { "Pully" } }, "townUnknown.count townUnknown.of");
         await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.couldTake items.whyNot.name items.whyNot.against items.language "
-            + "items.isMember items.onWaitlist items.asked items.crm items.strangers.place items.strangers.message");
+            + "items.isMember items.whyMember items.onWaitlist items.asked items.crm items.strangers.place items.strangers.message");
         await Sends("/api/assistant/look/meetings", new { status = "planned" }, "total calledOff items.id");
         await Sends("/api/assistant/look/news", new { since = DateTime.UtcNow.AddDays(-1), until = DateTime.UtcNow.AddDays(1) },
             "since counts.meeting_request counts.new_member counts.referral items.when items.what items.kind items.id items.title items.detail items.text items.who items.fromOutside");

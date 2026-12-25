@@ -74,6 +74,10 @@ public static class Look
         return wordings.Count > 6 || wordings.Any(w => w.Length > 100) ? throw new Refusal("invalid_words", "At most 6 wordings of 100 letters each.") : wordings;
     }
 
+    /// <summary>"a", "a and b", "a, b and c".</summary>
+    public static string Joined(IReadOnlyList<string> parts) =>
+        parts.Count < 2 ? string.Concat(parts) : $"{string.Join(", ", parts.SkipLast(1))} and {parts[^1]}";
+
     public static string Digits(string? text) => new((text ?? "").Where(char.IsAsciiDigit).ToArray());
 
     // ---- days: always Swiss ones ----------------------------------------------------------------
