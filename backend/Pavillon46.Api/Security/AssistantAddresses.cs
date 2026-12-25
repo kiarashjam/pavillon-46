@@ -23,6 +23,7 @@ public static class AssistantAddresses
         "GET /api/admin/meetings/settings",
         // Made for Claude: narrow answers of their own (AssistantLookController).
         "GET /api/assistant/look/record/{kind}/{id}",
+        "POST /api/assistant/look/search",
         "POST /api/assistant/look/people",
         "POST /api/assistant/look/meetings",
         "POST /api/assistant/look/numbers",

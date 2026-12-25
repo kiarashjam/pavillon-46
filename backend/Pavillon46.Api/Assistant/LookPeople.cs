@@ -38,7 +38,8 @@ public static class LookPeople
         var sort = Look.Choice("way to sort", ask.Sort, "newest", "oldest", "name");
         if (ask.WaitingLongerThanDays < 0) throw new Refusal("invalid_range", "waitingLongerThanDays must be 0 or more.");
         if (ask.WaitingLongerThanDays is not null && group == "members") throw new Refusal("unknown_choice", "Members are not waiting: ask for the waitlist.");
-        var (days, words, page) = (Look.Days(ask.From, ask.To), Look.Words(ask.Words), Look.Page.Of(ask, groupBy is not null));
+        var (days, page) = (Look.Days(ask.From, ask.To), Look.Page.Of(ask, groupBy is not null));
+        var (members, entries) = (LookSearch.Fitting(club, "member", ask.Words), LookSearch.Fitting(club, "applicant", ask.Words));
 
         var rows = (group == "waitlist" ? Enumerable.Empty<Member>() : club.Members).Select(m => new Row(m, null, club.PersonOf(m)))
             .Concat((group == "members" ? Enumerable.Empty<Applicant>() : club.Applicants).Select(a => new Row(null, a, club.PersonOf(a))))
@@ -55,9 +56,7 @@ public static class LookPeople
                 _ => true,
             })
             .Where(row => days.Has(Look.DayOf(row.CreatedAt)))
-            .Where(row => row.Member is { } m
-                ? words(new[] { m.FirstName, m.LastName, m.Email, m.City, m.Country, m.ReferralCode }, m.Phone)
-                : words(new[] { row.Entry!.FirstName, row.Entry.LastName, row.Entry.Email, row.Entry.City, row.Entry.ApplicationCode, row.Entry.Message }, row.Entry.Phone));
+            .Where(row => (row.Member is null ? entries : members)?.Contains(row.Id) != false);
 
         var sorted = (sort switch
         {

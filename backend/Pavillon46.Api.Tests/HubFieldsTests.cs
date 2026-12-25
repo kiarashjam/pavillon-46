@@ -77,6 +77,8 @@ public class HubFieldsTests
         await Gets("/api/assistant/look/record/newsletter/n1", "", "kind id title state text.en text.fr history.when version");
         await Gets("/api/assistant/look/record/newsletter/n1", "facts.", "titleEn titleFr tag madeBy published lastSent receivedBy failed hasCover wouldGoTo");
         await Gets($"/api/assistant/look/record/colleague/{anna.Id}", "", "kind id title state facts.meetingsToCome facts.requestsToAnswer");
+        await Sends("/api/assistant/look/search", new { words = new[] { "hello" } }, "found.kind found.id found.title found.detail found.date found.fit found.score found.matched found.quote counts looked");
+        await Sends("/api/assistant/look/search", new { words = new[] { "xaver" } }, "words.xaver");
         const string person = "items.kind items.id items.name items.email items.phone items.city items.status items.language items.since";
         await Sends("/api/assistant/look/people", new { group = "members" }, $"total differentPeople page {person} items.waitlistEntries items.peopleReferred items.freeMonths items.newsletters items.lastSignIn items.membershipStarts");
         await Sends("/api/assistant/look/people", new { group = "waitlist" }, $"{person} items.waitingDays items.referredBy items.waitlistEntries items.isMember items.strangers.message");

@@ -7,7 +7,7 @@ namespace Pavillon46.Api.Models;
 
 public abstract class LookListRequest
 {
-    // Different wordings of the same thing: a row needs all words of one of them. At most 6.
+    // The same thing said in up to 6 ways: whoever surely fits one of them. As forgiving as the search (LookSearch).
     public string[]? Words { get; set; }
     // The first and the last day, both included, as yyyy-MM-dd in Swiss time.
     public string? From { get; set; }
@@ -37,6 +37,17 @@ public sealed class LookMeetingsRequest : LookListRequest
     public string? Host { get; set; }
     public string? Only { get; set; }
     public string? GroupBy { get; set; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class LookSearchRequest
+{
+    // The one field that is needed: the same thing said in up to 6 ways.
+    public string[]? Words { get; set; }
+    // Only these kinds of record. All that this site has when left out.
+    public string[]? Kinds { get; set; }
+    // 1 to 100, 10 when left out.
+    public int? Take { get; set; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

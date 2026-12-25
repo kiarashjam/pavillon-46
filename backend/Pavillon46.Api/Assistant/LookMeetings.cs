@@ -13,7 +13,7 @@ public static class LookMeetings
         var only = Look.Choice("filter", ask.Only, "never_answered", "not_in_crm");
         var groupBy = Look.Choice("way to group", ask.GroupBy, "month", "status", "way", "host");
         var host = Host(club, ask.Host, me);
-        var (days, words, page) = (Look.Days(ask.From, ask.To), Look.Words(ask.Words), Look.Page.Of(ask, groupBy is not null));
+        var (days, page, fitting) = (Look.Days(ask.From, ask.To), Look.Page.Of(ask, groupBy is not null), LookSearch.Fitting(club, "meeting", ask.Words));
 
         var meetings = club.Meetings
             .Where(b => status is null || Club.StateOf(b) == status)
@@ -21,7 +21,7 @@ public static class LookMeetings
             .Where(b => host is null || (b.HostId ?? "") == host)
             .Where(b => only switch { "never_answered" => club.NeverAnswered(b), "not_in_crm" => club.MissingInCrm(b), _ => true })
             .Where(b => days.Has(MeetingCalendar.TryParseDate(b.Date, out var day) ? day : null))
-            .Where(b => words(new[] { b.FirstName, b.LastName, b.Email, b.Place, b.Message }, b.Phone))
+            .Where(b => fitting?.Contains(b.Id) != false)
             .ToLookup(club.IsOver);
         static string When(MeetingBooking b) => $"{b.Date} {b.Time}";
         var sorted = meetings[false].OrderBy(When, StringComparer.Ordinal).ThenBy(b => b.Id, StringComparer.Ordinal)

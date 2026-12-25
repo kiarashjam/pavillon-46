@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Pavillon46.Api.Models;
@@ -59,25 +58,11 @@ public static class Look
     /// <summary>A text for an answer: null when there is none, which the JSON leaves out.</summary>
     public static string? Text(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    /// <summary>
-    /// Whether all words of one of the wordings begin a word of these texts, or its digits are in the phone number. Only what
-    /// is written there counts, so that the total of a list is true: look/search finds what merely sounds alike.
-    /// </summary>
-    public static Func<string?[], string?, bool> Words(string[]? said)
+    /// <summary>What to look for, said in several ways: the same thing in other words or languages.</summary>
+    public static List<string> Wordings(string[]? said)
     {
-        var wordings = (said ?? Array.Empty<string>()).Where(w => !string.IsNullOrWhiteSpace(w)).Select(Plain).ToList();
-        if (wordings.Count == 0) return (_, _) => true;
-        if (wordings.Count > 6 || wordings.Any(w => w.Length > 100)) throw new Refusal("invalid_words", "At most 6 wordings of 100 letters each.");
-        return (texts, phone) =>
-        {
-            var words = texts.SelectMany(text => Split(Plain(text))).ToList();
-            return wordings.Any(wording =>
-                Split(wording).ToList() is { Count: > 0 } wanted && wanted.All(w => words.Any(word => word.StartsWith(w, StringComparison.Ordinal)))
-                || IsNumber(wording) && Digits(phone).Contains(Digits(wording).TrimStart('0'), StringComparison.Ordinal));
-        };
-
-        static IEnumerable<string> Split(string text) => Regex.Split(text, @"[^\p{L}\p{N}]+").Where(word => word.Length > 0);
-        static bool IsNumber(string wording) => !wording.Any(char.IsLetter) && Digits(wording).TrimStart('0').Length >= 4;
+        var wordings = (said ?? Array.Empty<string>()).Where(w => !string.IsNullOrWhiteSpace(w)).ToList();
+        return wordings.Count > 6 || wordings.Any(w => w.Length > 100) ? throw new Refusal("invalid_words", "At most 6 wordings of 100 letters each.") : wordings;
     }
 
     public static string Digits(string? text) => new((text ?? "").Where(char.IsAsciiDigit).ToArray());
