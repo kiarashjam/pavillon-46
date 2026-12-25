@@ -45,5 +45,7 @@ public static class AssistantAddresses
         // Always a draft. Publishing, sending and changing what members see already are not here.
         "POST /api/admin/newsletters",
         "PUT /api/admin/newsletters/{id}/draft",
+        // One mail, to the administrator who asks. Never /send, not even for a test: without addresses it mails every member.
+        "POST /api/admin/newsletters/{id}/test-to-me",
     };
 }

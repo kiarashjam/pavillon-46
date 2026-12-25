@@ -153,6 +153,10 @@ public record UpdateNewsletterRequest(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public record ChangeDraftRequest(string? Version, string? TitleFr, string? TitleEn, string? BodyFr, string? BodyEn, string? Tag);
 
+// "fr" or "en". There is no field for an address: it goes to who asks.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record TestToMeRequest(string? Language);
+
 /// <summary>The words of a newsletter, as they were before a change.</summary>
 public record NewsletterWords(string TitleFr, string TitleEn, string BodyFr, string BodyEn, string Tag)
 {

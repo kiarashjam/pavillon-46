@@ -29,6 +29,16 @@ public interface INewsletterSender
         IReadOnlyList<string>? testEmails,
         CancellationToken ct);
 
+    /// <summary>One copy to one address, in the language given and with "[Test]"
+    /// in its subject. A method of its own, because an empty list above means
+    /// every member; here nothing that is missing can.</summary>
+    Task<NewsletterSendAudit> SendTestAsync(
+        string newsletterId,
+        string adminId,
+        string email,
+        string language,
+        CancellationToken ct);
+
     /// <summary>Re-send a newsletter to the recipients recorded as failed by a
     /// previous real send. <paramref name="failedRecipientTokens"/> holds member
     /// ids (older audits stored email addresses, which are still matched) and is
@@ -131,6 +141,17 @@ public class NewsletterSender : INewsletterSender
             null,
             ct);
 
+    public Task<NewsletterSendAudit> SendTestAsync(
+        string newsletterId,
+        string adminId,
+        string email,
+        string language,
+        CancellationToken ct) =>
+        DispatchAsync(newsletterId, adminId, SendKind.Test, new[] { email }, null, ct, language);
+
+    /// <summary>The way to SendGrid. Only the tests replace it, to read the mails instead.</summary>
+    public Func<string, SendGridClient> Connect { get; init; } = key => new SendGridClient(key);
+
     public Task<NewsletterSendAudit> ResendAsync(
         string newsletterId,
         string adminId,
@@ -144,7 +165,8 @@ public class NewsletterSender : INewsletterSender
         SendKind kind,
         IReadOnlyList<string>? testEmails,
         IReadOnlyList<string>? resendTokens,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? testLanguage = null)
     {
         // Use the shared resolvers rather than the raw options: they trim (an
         // API key pasted into Azure with trailing whitespace is a real failure
@@ -177,7 +199,7 @@ public class NewsletterSender : INewsletterSender
 
         if (kind == SendKind.Test)
         {
-            var lang = NormalizeLang(_newsletterOpts.DefaultTestLanguage);
+            var lang = NormalizeLang(testLanguage ?? _newsletterOpts.DefaultTestLanguage);
             var list = new List<Recipient>();
             // The controller already trims, validates and dedupes; this is a
             // defence in depth for any other caller, not the primary gate.
@@ -243,7 +265,7 @@ public class NewsletterSender : INewsletterSender
             var dispatchCt = CancellationToken.None;
 
             var batchCap = Math.Clamp(_newsletterOpts.MaxRecipientsPerBatch, 1, HardBatchCap);
-            var client = new SendGridClient(_sendgrid.ResolvedApiKey());
+            var client = Connect(_sendgrid.ResolvedApiKey());
             var from = new EmailAddress(_sendgrid.ResolvedFromEmail(), _sendgrid.ResolvedFromName());
 
             foreach (var (lang, list) in buckets)
@@ -305,7 +327,7 @@ public class NewsletterSender : INewsletterSender
                                     ["%%P46_GREETING%%"] = SanitizeHeader(BuildGreeting(lang, r.FirstName)),
                                     ["%%P46_GREETING_HTML%%"] = WebUtility.HtmlEncode(BuildGreeting(lang, r.FirstName)),
                                     ["%%P46_UNSUBSCRIBE_URL%%"] = $"{_site.Origin()}/api/newsletters/unsubscribe?t={_tokens.Create(r.Id)}&lang={lang}",
-                                    ["%%P46_SUBJECT%%"] = SanitizeHeader(subjectRaw),
+                                    ["%%P46_SUBJECT%%"] = SanitizeHeader(testLanguage is null ? subjectRaw : $"[Test] {subjectRaw}"),
                                     ["%%P46_TITLE_HTML%%"] = WebUtility.HtmlEncode(subjectRaw),
                                 },
                                 CustomArgs = new Dictionary<string, string>

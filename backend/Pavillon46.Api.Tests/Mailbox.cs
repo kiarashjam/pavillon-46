@@ -1,6 +1,11 @@
+using System.Net;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Services;
+using SendGrid;
 
 namespace Pavillon46.Api.Tests;
 
@@ -33,5 +38,34 @@ public sealed class Mailbox : IEmailService
     {
         await Take(member.Email, "welcome");
         return new CadenceSender("Pavillon 46", "club@example.com", null, null);
+    }
+}
+
+/// <summary>Takes the newsletters as the site hands them to SendGrid: who gets which words.</summary>
+public sealed class Outbox : HttpMessageHandler
+{
+    public List<(string[] To, string Subject, string Text)> Mails { get; } = new();
+    public HttpStatusCode Answer { get; set; } = HttpStatusCode.Accepted;
+
+    public Action<IServiceCollection> Instead => services =>
+    {
+        services.PostConfigure<SendGridOptions>(o => (o.ApiKey, o.FromEmail) = ("invented", "club@example.com"));
+        services.PostConfigure<NewsletterOptions>(o => (o.RetryDelayMs, o.UnsubscribeSecret) = (0, "a-long-secret-that-only-these-tests-use"));
+        services.AddSingleton<INewsletterSender>(sp => new NewsletterSender(
+            sp.GetRequiredService<IMemberStore>(), sp.GetRequiredService<INewsletterStore>(), sp.GetRequiredService<IUnsubscribeTokenService>(),
+            sp.GetRequiredService<IOptions<SendGridOptions>>(), sp.GetRequiredService<IOptions<SiteOptions>>(), sp.GetRequiredService<IOptions<NewsletterOptions>>(),
+            sp.GetRequiredService<INewsletterEmailRenderer>(), sp.GetRequiredService<ILogger<NewsletterSender>>())
+        {
+            Connect = key => new SendGridClient(new HttpClient(this, disposeHandler: false), key),
+        });
+    };
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var mail = JsonSerializer.Deserialize<JsonElement>(await request.Content!.ReadAsStringAsync(ct));
+        var people = mail.GetProperty("personalizations").EnumerateArray().ToList();
+        Mails.Add((people.SelectMany(p => p.GetProperty("to").EnumerateArray()).Select(to => to.GetProperty("email").GetString()!).ToArray(),
+            people[0].GetProperty("substitutions").GetProperty("%%P46_SUBJECT%%").GetString()!, mail.GetProperty("content")[0].GetProperty("value").GetString()!));
+        return new HttpResponseMessage(Answer) { Content = new StringContent("SECRET words of the mail service") };
     }
 }

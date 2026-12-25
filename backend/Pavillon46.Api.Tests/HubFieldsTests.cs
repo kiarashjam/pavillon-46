@@ -17,7 +17,7 @@ public class HubFieldsTests
     [Fact]
     public async Task Every_field_that_Claudes_side_reads_is_still_in_the_answers()
     {
-        await using var site = new Site();
+        await using var site = new Site { Replace = services => { new Mailbox().Instead(services); new Outbox().Instead(services); } };
         var anna = await site.AddAdminAsync("Anna");
         var claude = await site.SessionAsync(await site.KeyAsync(anna, "change"), "change");
         var (now, date) = (DateTime.UtcNow.ToString("o"), DateTime.UtcNow.AddDays(20).ToString("yyyy-MM-dd"));
@@ -108,6 +108,7 @@ public class HubFieldsTests
         await Sends("/api/admin/meetings/bookings/b1/host", new { hostId = anna.Id }, "booking.id booking.hostId booking.hostName");
         await Sends("/api/admin/meetings/bookings/b1/cancel", new { }, "booking.id booking.status emailed");
         await Puts("/api/admin/newsletters/n2/draft", new { version = now, titleEn = "Easter" }, "id status changed version before.titleFr before.titleEn before.bodyFr before.bodyEn before.tag");
+        await Sends("/api/admin/newsletters/n2/test-to-me", new { language = "en" }, "id to language sent");
         await Puts("/api/admin/applicants/a1/status", new { status = "accepted", expected = "pending" }, "id name before status changed rewarded");
         await Sends("/api/admin/newsletters", new { titleFr = "Été", titleEn = "Summer", bodyFr = "Bonjour", bodyEn = "Hello", tag = "summer" }, "id status");
 

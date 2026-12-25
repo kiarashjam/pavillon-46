@@ -84,6 +84,55 @@ public sealed class NewsletterChangesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_test_goes_to_the_administrator_who_asks_and_to_no_member()
+    {
+        var outbox = new Outbox();
+        await using var site = new Site { Replace = outbox.Instead };
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        await site.MemberAsync("mia", "Mia Example");
+        // Published: like this, /send without an address would mail every member.
+        await NewsletterAsync(site, "n1", "published");
+        Task<HttpResponseMessage> TestAsync(string id, object body) => claude.PostAsJsonAsync($"/api/admin/newsletters/{id}/test-to-me", body);
+
+        foreach (var language in new[] { "en", "fr" })
+        {
+            var said = await (await TestAsync("n1", new { language })).JsonAsync();
+            Assert.Equal(("anna@example.com", language, true), (said.GetProperty("to").GetString(), said.GetProperty("language").GetString(), said.GetProperty("sent").GetBoolean()));
+        }
+        Assert.All(outbox.Mails, mail => Assert.Equal(new[] { "anna@example.com" }, mail.To));
+        Assert.Equal(new[] { "[Test] Winter", "[Test] Hiver" }, outbox.Mails.Select(mail => mail.Subject));
+        Assert.Contains("Hello everybody", outbox.Mails[0].Text);
+        Assert.Contains("Bonjour à tous", outbox.Mails[1].Text);
+
+        await TestAsync("n1", new { }).RefusedAsync(400, "unknown_choice");
+        await TestAsync("n1", new { language = "de" }).RefusedAsync(400, "unknown_choice");
+        await TestAsync("nobody", new { language = "en" }).RefusedAsync(404, "not_found");
+        Assert.Equal(HttpStatusCode.BadRequest, (await TestAsync("n1", new { language = "en", testEmails = new[] { "mia@example.com" } })).StatusCode);
+        Assert.Equal(2, outbox.Mails.Count);
+        var row = (await site.Get<INewsletterStore>().GetByIdAsync("n1"))!;
+        Assert.Equal(("published", null, null), (row.Status, row.LastSend, row.SendClaimedAtUtc));
+
+        outbox.Answer = HttpStatusCode.Unauthorized;
+        var failed = await (await TestAsync("n1", new { language = "en" })).JsonAsync();
+        Assert.False(failed.GetProperty("sent").GetBoolean());
+        Assert.DoesNotContain("SECRET", failed.GetRawText());
+
+        // Ten within an hour, those that failed too.
+        outbox.Answer = HttpStatusCode.Accepted;
+        for (var n = 4; n <= 10; n++) await (await TestAsync("n1", new { language = "en" })).JsonAsync();
+        await TestAsync("n1", new { language = "en" }).RefusedAsync(429, "too_many_tests");
+    }
+
+    [Fact]
+    public async Task A_site_without_mail_says_so()
+    {
+        await using var site = new Site();
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        await NewsletterAsync(site, "n1", "draft");
+        await claude.PostAsJsonAsync("/api/admin/newsletters/n1/test-to-me", new { language = "en" }).RefusedAsync(409, "email_not_configured");
+    }
+
+    [Fact]
     public async Task A_send_keeps_a_newsletter_as_it_is_but_one_that_died_does_not_for_ever()
     {
         await using var site = new Site();

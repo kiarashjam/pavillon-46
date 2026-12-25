@@ -37,6 +37,11 @@ public class AdminNewslettersController : ControllerBase
     // addresses in one request is a mistake or an abuse of the endpoint.
     private const int MaxTestRecipients = 10;
 
+    // Tests that an administrator sends to themselves through /test-to-me.
+    private const string TestToMeBucket = "newsletter-test-to-me";
+    private const int TestToMeLimit = 10;
+    private const int TestToMeWindowMs = 60 * 60 * 1000;
+
     // First of the two idempotency layers: an in-process, per-newsletter gate.
     // A double-clicked Send arrives twice within milliseconds — far too fast for
     // the second request to see the first one's persisted claim — so the cheap
@@ -49,6 +54,7 @@ public class AdminNewslettersController : ControllerBase
 
     private readonly INewsletterStore _newsletters;
     private readonly IMemberStore _members;
+    private readonly IAdminStore _admins;
     private readonly INewsletterSender _sender;
     private readonly INewsletterAiService _ai;
     private readonly KeyedRateLimiter _rateLimiter;
@@ -59,6 +65,7 @@ public class AdminNewslettersController : ControllerBase
     public AdminNewslettersController(
         INewsletterStore newsletters,
         IMemberStore members,
+        IAdminStore admins,
         INewsletterSender sender,
         INewsletterAiService ai,
         KeyedRateLimiter rateLimiter,
@@ -68,6 +75,7 @@ public class AdminNewslettersController : ControllerBase
     {
         _newsletters = newsletters;
         _members = members;
+        _admins = admins;
         _sender = sender;
         _ai = ai;
         _rateLimiter = rateLimiter;
@@ -377,6 +385,41 @@ public class AdminNewslettersController : ControllerBase
                 adminId,
                 token => _sender.SendAsync(newsletter.Id, adminId, testMode ? testEmails : null, token),
                 ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Sends one copy, in French or English, to the administrator who asks and to nobody else, to
+    /// see it as a member would. /send takes addresses and mails every member when the field is
+    /// missing, so this is an address of its own with nothing in it that could be forgotten.
+    /// </summary>
+    [HttpPost("{id}/test-to-me")]
+    public async Task<IActionResult> TestToMe(string id, [FromBody] TestToMeRequest body, CancellationToken ct)
+    {
+        var language = body.Language?.Trim().ToLowerInvariant();
+        if (language is not ("fr" or "en")) return BadRequest(new { message = "The language must be fr or en.", errorType = "unknown_choice" });
+        var known = await _newsletters.GetByIdAsync(id, ct);
+        if (known is null) return NotFound(new { message = "There is no such newsletter.", errorType = "not_found" });
+        if (!_sendgrid.IsConfigured()) return Conflict(new { message = "This site cannot send emails at the moment.", errorType = "email_not_configured" });
+
+        var me = (await _admins.GetByIdAsync(HttpContext.GetAdmin()!.MemberId, ct))!;
+        if (_rateLimiter.IsRateLimited(TestToMeBucket, me.Id, TestToMeLimit, TestToMeWindowMs))
+            return StatusCode(429, new { message = $"You have sent yourself {TestToMeLimit} tests within an hour. Please wait a little.", errorType = "too_many_tests" });
+
+        var gate = TryEnterSendGate(known.Id);
+        if (gate is null) return SendAlreadyInProgress(null);
+        try
+        {
+            var (newsletter, etag) = await _newsletters.GetWithEtagAsync(known.Id, ct);
+            if (newsletter is null) return NotFound(new { message = "There is no such newsletter.", errorType = "not_found" });
+            var result = await DispatchWithClaimAsync(newsletter, etag, me.Id, token => _sender.SendTestAsync(newsletter.Id, me.Id, me.Email, language, token), ct);
+            return result is OkObjectResult { Value: SendAuditDto audit }
+                ? Ok(new { id = newsletter.Id, to = me.Email, language, sent = audit.Sent == 1 })
+                : result;
         }
         finally
         {
