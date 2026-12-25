@@ -27,6 +27,9 @@ public interface IMeetingCrmNotifier
     /// </summary>
     Task<MeetingBooking?> SyncNowAsync(string bookingId, CancellationToken ct = default);
 
+    /// <summary>False: nothing can be signed for CadenceE, so it is told of no answer.</summary>
+    bool IsConfigured { get; }
+
     /// <summary>Where this booking goes in CadenceE, and whether it is there.</summary>
     MeetingCrmState Describe(MeetingBooking booking);
 
@@ -147,6 +150,8 @@ public sealed class MeetingCrmNotifier : BackgroundService, IMeetingCrmNotifier
     }
 
     // ---- routing -------------------------------------------------------------
+
+    public bool IsConfigured => _cadence.IsConfigured();
 
     /// <summary>{base}/api/public/meetings for an https base (plain http in Development only).</summary>
     private Uri? MeetingsEndpoint(string? baseUrl)

@@ -107,6 +107,11 @@ public class LookMeetingsTests
             "declined - -",
             "past - -",
         }, items.Select(i => $"{i.GetProperty("id").GetString()} {(i.TryGetProperty("hostAgainst", out var against) ? against.GetString() : "-")} {(i.TryGetProperty("couldTake", out var others) ? $"[{string.Join(", ", others.EnumerateArray().Select(o => o.GetString()).Order())}]" : "-")}"));
+        // And why the others could not, so that "nobody" is not the end of it.
+        Assert.Equal(new[]
+        {
+            "address: Lena Example does not meet this way", "away: Lena Example does not meet this way", "alone: Anna Example does not meet this way, Lena Example does not meet this way",
+        }, items.Where(i => i.TryGetProperty("whyNot", out _)).Select(i => $"{i.GetProperty("id").GetString()}: {string.Join(", ", i.GetProperty("whyNot").EnumerateArray().Select(no => $"{no.GetProperty("name").GetString()} {no.GetProperty("against").GetString()}").Order())}"));
 
         // And the calendar says which ways each of them meets.
         var day = (await (await claude.GetAsync($"/api/admin/meetings/days?from={Invented.Day(5)}&to={Invented.Day(5)}")).JsonAsync()).GetProperty("days")[0];

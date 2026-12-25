@@ -91,6 +91,16 @@ public sealed class MeetingChangesTests : IDisposable
         Assert.Single(leads.Sent);
     }
 
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("an-invented-secret-of-more-than-32-letters", true)]
+    public async Task The_settings_say_whether_the_CRM_is_told_of_an_answer(string secret, bool told)
+    {
+        await using var site = new Site { Replace = services => services.PostConfigure<CadenceOptions>(o => o.OnboardingSecret = secret) };
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        Assert.Equal(told, (await (await claude.GetAsync("/api/admin/meetings/settings")).JsonAsync()).GetProperty("tellsCrm").GetBoolean());
+    }
+
     [Fact]
     public async Task A_booking_link_goes_once_to_the_address_on_the_record_and_books_in_that_name()
     {
@@ -191,7 +201,9 @@ public sealed class MeetingChangesTests : IDisposable
         {
             "Away Example: is away that day", "Busy Example: has another meeting too close to it, takes it", "Early Example: is there only from 07:00 to 10:30", "Marc Example: free", "Phone Example: does not meet this way",
         }, team);
-        Assert.Equal("""has another meeting too close to it: ["Marc Example"]""", $"{record.GetProperty("facts").GetProperty("hostAgainst").GetString()}: {record.GetProperty("facts").GetProperty("couldTake").GetRawText()}");
+        var facts = record.GetProperty("facts");
+        Assert.Equal("""has another meeting too close to it: ["Marc Example"]""", $"{facts.GetProperty("hostAgainst").GetString()}: {facts.GetProperty("couldTake").GetRawText()}");
+        Assert.Equal(new[] { "Away Example", "Early Example", "Phone Example" }, facts.GetProperty("whyNot").EnumerateArray().Select(no => no.GetProperty("name").GetString()).Order());
 
         for (var twice = 0; twice < 2; twice++)
             Assert.Equal("Marc Example", (await (await claude.PostAsJsonAsync(At("gil", "host"), new { hostId = marc.Id })).JsonAsync()).GetProperty("booking").GetProperty("hostName").GetString());
