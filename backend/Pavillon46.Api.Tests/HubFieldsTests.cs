@@ -12,8 +12,6 @@ namespace Pavillon46.Api.Tests;
 /// </summary>
 public class HubFieldsTests
 {
-    private const string Person = "id firstName lastName email phone status createdAt";
-
     [Fact]
     public async Task Every_field_that_Claudes_side_reads_is_still_in_the_answers()
     {
@@ -55,12 +53,7 @@ public class HubFieldsTests
         async Task Puts(string path, object body, string fields) => Reads(path, await (await claude.PutAsJsonAsync(path, body)).JsonAsync(), "", fields);
         async Task Patches(string path, object body, string fields) => Reads(path, await (await claude.PatchAsJsonAsync(path, body)).JsonAsync(), "", fields);
 
-        await Gets("/api/admin/members", "members.", $"{Person} city country preferredLanguage lastLoginAt membershipStartDate membershipStartUndetermined referralCount newsletterOptOut");
-        await Gets("/api/admin/applicants", "applicants.", $"{Person} city message referrerMemberId referrerName");
-        await Gets("/api/admin/meetings/bookings", "", "bookings requested");
-        await Gets("/api/admin/meetings/bookings", "bookings.", $"{Person} date time startsAt durationMinutes meetingType place message language hostId hostName");
         await Gets("/api/admin/newsletters", "newsletters.", "id titleFr titleEn bodyFr bodyEn tag status createdAt publishedAt lastSend.sentAt lastSend.sent lastSend.failed lastSend.testMode lastSend.kind audienceCount");
-        await Gets($"/api/activity/summary?from={DateTime.UtcNow.AddDays(-1):yyyy-MM-dd}&to={DateTime.UtcNow.AddDays(1):yyyy-MM-dd}", "", "visitors pageViews topPages.path topPages.count complete");
         await Gets($"/api/meetings/availability?from={date}&to={date}", "", "today lastDate slotMinutes waitlistRequired meetingTypes days.date days.status days.slots days.slotTypes");
         await Gets($"/api/admin/meetings/days?from={date}&to={date}", "", "today lastDate");
         await Gets($"/api/admin/meetings/days?from={date}&to={date}", "days.", "date status configured source weekdayOpen from to slots free bookings people "

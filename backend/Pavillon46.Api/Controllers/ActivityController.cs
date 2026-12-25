@@ -14,7 +14,7 @@ public class ActivityController : ControllerBase
 {
     /// <summary>
     /// The pages of frontend/src/App.tsx outside the console. Anybody can write any address into the
-    /// log, so the summary for Claude names only these.
+    /// log, so the figures for Claude name only these.
     /// </summary>
     public static readonly IReadOnlySet<string> Pages = new HashSet<string>
     {
@@ -184,35 +184,6 @@ public class ActivityController : ControllerBase
             _logger.LogError(ex, "Activity report error");
             return StatusCode(500, new { message = "Failed to load activity report" });
         }
-    }
-
-    /// <summary>
-    /// How many people came and which pages they opened, over whole days in Swiss time, both
-    /// included. Counts only, for Claude (AssistantAddresses): the report above also hands out
-    /// every visitor's events.
-    /// </summary>
-    [HttpGet("summary")]
-    [AdminAuthorize]
-    public async Task<IActionResult> Summary([FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
-    {
-        if (!MeetingCalendar.TryParseDate(from, out var first) || !MeetingCalendar.TryParseDate(to, out var last))
-            return BadRequest(new { message = "from and to must be yyyy-MM-dd.", errorType = "invalid_range" });
-
-        var report = await _store.PageViewsAsync(first, last, ct);
-        return Ok(new
-        {
-            visitors = report.Summary.UniqueSessions,
-            pageViews = report.Summary.PageViews,
-            topPages = report.Events
-                .Select(PageOf)
-                .Where(page => page is not null)
-                .GroupBy(page => page!)
-                .Select(page => new RankedPath(page.Key, page.Count()))
-                .OrderByDescending(page => page.Count)
-                .Take(8),
-            // False when there were more events than one report reads: then the counts are too low.
-            complete = !report.Meta.Truncated && report.Events.Count < _options.MaxReportLimit,
-        });
     }
 
     [HttpPost("daily-report")]

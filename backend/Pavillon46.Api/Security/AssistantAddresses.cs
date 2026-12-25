@@ -11,11 +11,7 @@ public static class AssistantAddresses
 {
     public static readonly IReadOnlySet<string> Reading = new HashSet<string>
     {
-        "GET /api/admin/members",
-        "GET /api/admin/applicants",
-        "GET /api/admin/meetings/bookings",
         "GET /api/admin/newsletters",
-        "GET /api/activity/summary",
         "GET /api/meetings/availability",
         "GET /api/admin/meetings/days",
         "POST /api/admin/meetings/days/preview",

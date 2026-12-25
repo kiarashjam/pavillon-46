@@ -26,7 +26,7 @@ public class LookMeetingsTests
         await site.MeetingAsync("later", "Lea Guest", Invented.Day(9), change: b => (b.HostId, b.HostName) = (marc.Id, "A name from before"));
         await site.MeetingAsync("off", "Off Guest", Invented.Day(5), MeetingStatuses.Cancelled, b => (b.MeetingType, b.CrmLeadId, b.CrmSyncedStatus) = (MeetingKinds.InPerson, "", "requested"));
 
-        var console = await (await claude.GetAsync("/api/admin/meetings/bookings")).JsonAsync();
+        var console = await (await (await site.SignInAsync(marc)).GetAsync("/api/admin/meetings/bookings")).JsonAsync();
         var all = await AskAsync(claude, new { });
         Assert.Equal("next off later missed past", Ids(all.GetProperty("items")));
         Assert.Equal(Ids(console.GetProperty("bookings")), Ids(all.GetProperty("items")));

@@ -89,7 +89,7 @@ public class LookPeopleTests
         Assert.Equal("reviewing 1", Groups(await AskAsync(claude, new { groupBy = "status", words = new[] { "paul" } })));
         Assert.Equal("fr 4, en 2", Groups(await AskAsync(claude, new { groupBy = "language" })));
 
-        var console = await (await claude.GetAsync("/api/admin/applicants")).JsonAsync();
+        var console = await (await (await site.SignInAsync(await site.AddAdminAsync("Marc"))).GetAsync("/api/admin/applicants")).JsonAsync();
         Assert.Equal(console.GetProperty("total").GetInt32(), (await AskAsync(claude, new { group = "waitlist" })).GetProperty("total").GetInt32());
         Assert.Equal(console.GetProperty("pending").GetInt32(), (await AskAsync(claude, new { group = "waitlist", status = "waiting" })).GetProperty("total").GetInt32());
     }
