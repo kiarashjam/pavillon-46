@@ -41,8 +41,13 @@ public interface IMeetingService
     /// </summary>
     Task<(MeetingBooking Booking, string? Refusal)?> AssignHostAsync(string id, string hostId, CancellationToken ct = default);
 
-    /// <summary>Cancels a confirmed meeting, frees its slot, emails the person and tells the CRM. Null when there is no such booking.</summary>
-    Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, string by, CancellationToken ct = default);
+    /// <summary>
+    /// Cancels a confirmed meeting still to come, frees its slot, emails the person
+    /// and tells the CRM. Null when there is no such booking; otherwise the booking,
+    /// with a refusal when it stays as it was: "not_confirmed" (still a request),
+    /// "already_cancelled" (or declined) or "past".
+    /// </summary>
+    Task<MeetingDecisionResult?> CancelAsync(string id, string by, CancellationToken ct = default);
 
     /// <summary>
     /// Sets dates apart: their status ("open", "full", "closed", "default" to follow
@@ -336,7 +341,7 @@ public class MeetingService : IMeetingService
             }
             // "Your meeting is confirmed" for a time already gone would only
             // confuse; such a request can still be declined.
-            if (approve && DateTimeOffset.TryParse(MeetingCalendar.StartsAt(b.Date, b.Time), out var starts) && starts < DateTimeOffset.UtcNow)
+            if (approve && IsPast(b))
             {
                 refusal = "past";
                 return false;
@@ -362,6 +367,9 @@ public class MeetingService : IMeetingService
             : await _emails.SendDeclinedAsync(booking, CancellationToken.None);
         return new MeetingDecisionResult(booking, true, emailed);
     }
+
+    private static bool IsPast(MeetingBooking b) =>
+        DateTimeOffset.TryParse(MeetingCalendar.StartsAt(b.Date, b.Time), out var starts) && starts < DateTimeOffset.UtcNow;
 
     public Task<MeetingBooking?> FindBookingAsync(string id, CancellationToken ct = default) =>
         string.IsNullOrWhiteSpace(id) ? Task.FromResult<MeetingBooking?>(null) : _store.GetBookingAsync(id.Trim(), ct);
@@ -420,16 +428,20 @@ public class MeetingService : IMeetingService
         }
     }
 
-    public async Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, string by, CancellationToken ct = default)
+    public async Task<MeetingDecisionResult?> CancelAsync(string id, string by, CancellationToken ct = default)
     {
         MeetingBooking? booking;
-        var changed = false;
+        string? refusal = null;
         await _bookingGate.WaitAsync(ct);
         try
         {
             booking = await _store.UpdateBookingAsync(id, b =>
             {
-                if (!b.IsBooked()) return false;
+                // Only a confirmed meeting is cancelled; a request is declined instead,
+                // which tells the person something else. One that took place stays:
+                // its guest would be told that it will not.
+                refusal = b.IsRequested() ? "not_confirmed" : !b.IsBooked() ? "already_cancelled" : IsPast(b) ? "past" : null;
+                if (refusal is not null) return false;
                 b.Status = MeetingStatuses.Cancelled;
                 b.CancelledAt = DateTime.UtcNow.ToString("o");
                 b.CancelledBy = by;
@@ -438,7 +450,6 @@ public class MeetingService : IMeetingService
                 b.CrmHalted = false;
                 b.CrmFailedRounds = 0;
                 b.CrmNextAttemptAt = "";
-                changed = true;
                 return true;
             }, ct);
         }
@@ -447,12 +458,11 @@ public class MeetingService : IMeetingService
             _bookingGate.Release();
         }
         if (booking is null) return null;
-        if (!changed) return (booking, false);
+        if (refusal is not null) return new MeetingDecisionResult(booking, false, false, refusal);
 
         _logger.LogInformation("meetings.cancelled booking={Booking}", booking.Id);
         _crm.Enqueue(booking.Id);
-        var emailed = await _emails.SendCancellationAsync(booking, CancellationToken.None);
-        return (booking, emailed);
+        return new MeetingDecisionResult(booking, true, await _emails.SendCancellationAsync(booking, CancellationToken.None));
     }
 
     public async Task<(List<MeetingCalendar.DayPlan> Before, List<MeetingCalendar.DayPlan> After)> SetDaysAsync(

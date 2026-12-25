@@ -40,8 +40,12 @@ public class AdminMeetingsController : ControllerBase
         _logger = logger;
     }
 
-    private MeetingBookingDto BookingDto(MeetingBooking b) =>
-        MeetingBookingDto.From(b, MeetingCalendar.StartsAt(b.Date, b.Time), _crm.Describe(b));
+    private MeetingBookingDto BookingDto(MeetingBooking b)
+    {
+        var dto = MeetingBookingDto.From(b, MeetingCalendar.StartsAt(b.Date, b.Time), _crm.Describe(b));
+        // Claude needs neither the CRM's ids nor its error texts: crm.pending says what matters.
+        return HttpContext.GetAssistant() is null ? dto : dto with { CrmLeadId = "", CrmOrganizationId = "", Code = "", Crm = dto.Crm with { LastError = null } };
+    }
 
     private object SettingsDto(MeetingSettings s) => new
     {
@@ -557,16 +561,15 @@ public class AdminMeetingsController : ControllerBase
     [HttpPost("bookings/{id}/cancel")]
     public async Task<IActionResult> Cancel(string id, CancellationToken ct)
     {
-        var existing = await _store.GetBookingAsync(id, ct);
-        if (existing is null) return NotFound(Error("Booking not found.", "not_found"));
-        // Only a confirmed meeting is cancelled; a request is declined instead,
-        // which tells the person something else.
-        if (existing.IsRequested()) return Conflict(Error("This request is not confirmed yet: approve or decline it.", "not_confirmed"));
-        if (existing.IsDeclined()) return Conflict(Error("This request was declined.", "already_cancelled"));
-        if (!existing.IsBooked()) return Conflict(Error("This booking is already cancelled.", "already_cancelled"));
-
-        var result = await _meetings.CancelAsync(existing.Id, HttpContext.GetAdmin()!.MemberId, ct);
-        if (result is not { } r) return NotFound(Error("Booking not found.", "not_found"));
+        var r = await _meetings.CancelAsync(id, HttpContext.GetAdmin()!.MemberId, ct);
+        if (r is null) return NotFound(Error("Booking not found.", "not_found"));
+        if (r.Refusal is { } refusal)
+            return Conflict(Error(refusal switch
+            {
+                "not_confirmed" => "This request is not confirmed yet: approve or decline it.",
+                "past" => "This meeting's time has passed: it can no longer be cancelled.",
+                _ => r.Booking.IsDeclined() ? "This request was declined." : "This booking is already cancelled.",
+            }, refusal));
         _logger.LogInformation("meetings.cancel booking={Booking} by={Admin}", r.Booking.Id, HttpContext.GetAdmin()?.MemberId);
         return Ok(new
         {

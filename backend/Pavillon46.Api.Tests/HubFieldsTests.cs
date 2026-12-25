@@ -104,6 +104,7 @@ public class HubFieldsTests
         var away = new { from = date, status = "closed", hosts = new[] { new { id = anna.Id, mode = "away" } } };
         await Sends("/api/admin/meetings/days/preview", away, days);
         await Puts("/api/admin/meetings/days", away, days);
+        await Sends("/api/admin/meetings/bookings/b1/cancel", new { }, "booking.id booking.status emailed");
         await Sends("/api/admin/newsletters", new { titleFr = "Été", titleEn = "Summer", bodyFr = "Bonjour", bodyEn = "Hello", tag = "summer" }, "id status");
 
         Assert.True(missing.Count == 0, $"These fields are gone:\n{string.Join('\n', missing)}");

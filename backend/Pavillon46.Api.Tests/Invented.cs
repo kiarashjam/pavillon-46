@@ -8,9 +8,13 @@ namespace Pavillon46.Api.Tests;
 public static class Invented
 {
     /// <summary>On files, reading and saving take time, so that two changes can meet. The memory hands out the very rows it keeps.</summary>
-    public static Site OnFiles(string folder) => new()
+    public static Site OnFiles(string folder, Action<IServiceCollection>? also = null) => new()
     {
-        Replace = services => services.PostConfigure<AuthOptions>(o => (o.DisableFileStorage, o.FilePath) = (false, Path.Combine(folder, "members.jsonl"))),
+        Replace = services =>
+        {
+            services.PostConfigure<AuthOptions>(o => (o.DisableFileStorage, o.FilePath) = (false, Path.Combine(folder, "members.jsonl")));
+            also?.Invoke(services);
+        },
     };
 
     /// <summary>A day from today on, in Lutry.</summary>

@@ -23,7 +23,7 @@ public class LookSecretsTests
         var answers = new List<string>();
         foreach (var record in new[] { "member/nora", "applicant/ari", "meeting/gil", "newsletter/winter", $"colleague/{anna.Id}" })
             answers.Add(await claude.GetStringAsync($"/api/assistant/look/record/{record}"));
-        foreach (var calendar in new[] { $"meetings/availability?from={soon}&to={soon}", $"admin/meetings/days?from={soon}&to={soon}", "admin/meetings/hosts", "admin/meetings/settings" })
+        foreach (var calendar in new[] { $"meetings/availability?from={soon}&to={soon}", $"admin/meetings/days?from={soon}&to={soon}", "admin/meetings/hosts", "admin/meetings/settings", "admin/meetings/bookings" })
             answers.Add(await claude.GetStringAsync($"/api/{calendar}"));
         foreach (var (list, ask) in new (string, object)[] { ("people", new { }), ("meetings", new { }), ("news", new { since = DateTime.UtcNow.AddDays(-20) }) })
             answers.Add(await (await claude.PostAsJsonAsync($"/api/assistant/look/{list}", ask)).Content.ReadAsStringAsync());
