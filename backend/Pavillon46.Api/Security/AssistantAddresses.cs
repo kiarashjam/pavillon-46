@@ -42,7 +42,8 @@ public static class AssistantAddresses
         "PUT /api/admin/applicants/{id}/status",
         // The booking page shows it at once. Nobody is written to, and what is booked stays.
         "PUT /api/admin/meetings/days",
-        // Always a draft. Publishing and sending are addresses of their own, and not here.
+        // Always a draft. Publishing, sending and changing what members see already are not here.
         "POST /api/admin/newsletters",
+        "PUT /api/admin/newsletters/{id}/draft",
     };
 }

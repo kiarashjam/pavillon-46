@@ -198,6 +198,44 @@ public class AdminNewslettersController : ControllerBase
         return Ok(NewsletterDto.From(newsletter, await ComputeAudienceCountAsync(ct)));
     }
 
+    /// <summary>
+    /// Changes the words of a draft, and only while it is still as the caller read it: PUT {id}
+    /// above also changes what members see already, and the last one to save wins there. Answers
+    /// the words as they were, because the site does not keep them.
+    /// </summary>
+    [HttpPut("{id}/draft")]
+    public async Task<IActionResult> ChangeDraft(string id, [FromBody] ChangeDraftRequest body, CancellationToken ct)
+    {
+        var known = await _newsletters.GetByIdAsync(id, ct);
+        var (newsletter, etag) = await _newsletters.GetWithEtagAsync(known?.Id ?? "", ct);
+        if (newsletter is null) return NotFound(new { message = "There is no such newsletter.", errorType = "not_found" });
+        if (!string.Equals(newsletter.Status, "draft", StringComparison.OrdinalIgnoreCase))
+            return Conflict(new { message = $"Only a draft can be changed like this. This newsletter is {newsletter.Status}.", errorType = "not_draft" });
+        if (SendInFlightConflict(newsletter) is { } inFlight) return inFlight;
+
+        var before = NewsletterWords.Of(newsletter);
+        newsletter.TitleFr = body.TitleFr?.Trim() ?? before.TitleFr;
+        newsletter.TitleEn = body.TitleEn?.Trim() ?? before.TitleEn;
+        newsletter.BodyFr = body.BodyFr?.Trim() ?? before.BodyFr;
+        newsletter.BodyEn = body.BodyEn?.Trim() ?? before.BodyEn;
+        newsletter.Tag = body.Tag?.Trim() ?? before.Tag;
+        var invalid = ValidateBody(
+            newsletter.TitleFr, newsletter.TitleEn, newsletter.BodyFr, newsletter.BodyEn, newsletter.Tag,
+            newsletter.CoverImageUrl, newsletter.CoverImageKeyword);
+        if (invalid is not null) return BadRequest(new { message = invalid, errorType = "invalid_text" });
+
+        // The same words again, as when a request is repeated: nothing to change, and no conflict.
+        var changed = NewsletterWords.Of(newsletter) != before;
+        if (changed)
+        {
+            var read = newsletter.UpdatedAt;
+            newsletter.UpdatedAt = DateTime.UtcNow.ToString("o");
+            if (read != body.Version || !await _newsletters.TryUpdateIfUnchangedAsync(newsletter, etag, ct))
+                return Conflict(new { message = "Somebody changed this draft in the meantime. Look at it again first.", errorType = "changed" });
+        }
+        return Ok(new { id = newsletter.Id, status = newsletter.Status, changed, version = newsletter.UpdatedAt, before });
+    }
+
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {

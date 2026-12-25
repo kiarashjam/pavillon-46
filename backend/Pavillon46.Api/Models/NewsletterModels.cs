@@ -148,6 +148,17 @@ public record UpdateNewsletterRequest(
     string? SourceBrief
 );
 
+// New words for a draft. What is left out stays, and any other field is refused. Version is the
+// UpdatedAt of the draft that the caller read: a colleague may have saved since.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record ChangeDraftRequest(string? Version, string? TitleFr, string? TitleEn, string? BodyFr, string? BodyEn, string? Tag);
+
+/// <summary>The words of a newsletter, as they were before a change.</summary>
+public record NewsletterWords(string TitleFr, string TitleEn, string BodyFr, string BodyEn, string Tag)
+{
+    public static NewsletterWords Of(Newsletter n) => new(n.TitleFr, n.TitleEn, n.BodyFr, n.BodyEn, n.Tag);
+}
+
 public record AiDraftRequest(string? Brief, string? Tone);
 
 public record SendNewsletterRequest(List<string>? TestEmails);

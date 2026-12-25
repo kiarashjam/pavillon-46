@@ -43,6 +43,7 @@ public class HubFieldsTests
             Id = "n1", TitleFr = "Hiver", TitleEn = "Winter", BodyFr = "Bonjour", BodyEn = "Hello", Tag = "winter", Status = "published", CreatedAt = now, UpdatedAt = now, PublishedAt = now, CreatedByAdminId = anna.Id,
             LastSend = new NewsletterSendAudit { SentAt = now, Sent = 1 },
         });
+        await site.Get<INewsletterStore>().UpsertAsync(new Newsletter { Id = "n2", TitleFr = "Printemps", TitleEn = "Spring", BodyFr = "Bonjour", BodyEn = "Hello", Tag = "spring", UpdatedAt = now });
         await site.Get<IMeetingStore>().SaveHostAsync(new MeetingHost { Id = anna.Id, Name = "Anna" });
         await site.CreateClient().PostAsJsonAsync("/api/activity/log", new { type = "page_view", path = "/", sessionId = "s1", ts = now });
 
@@ -106,6 +107,7 @@ public class HubFieldsTests
         await Puts("/api/admin/meetings/days", away, days);
         await Sends("/api/admin/meetings/bookings/b1/host", new { hostId = anna.Id }, "booking.id booking.hostId booking.hostName");
         await Sends("/api/admin/meetings/bookings/b1/cancel", new { }, "booking.id booking.status emailed");
+        await Puts("/api/admin/newsletters/n2/draft", new { version = now, titleEn = "Easter" }, "id status changed version before.titleFr before.titleEn before.bodyFr before.bodyEn before.tag");
         await Puts("/api/admin/applicants/a1/status", new { status = "accepted", expected = "pending" }, "id name before status changed rewarded");
         await Sends("/api/admin/newsletters", new { titleFr = "Été", titleEn = "Summer", bodyFr = "Bonjour", bodyEn = "Hello", tag = "summer" }, "id status");
 
