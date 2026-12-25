@@ -57,7 +57,7 @@ public class HubFieldsTests
         await Gets($"/api/meetings/availability?from={date}&to={date}", "", "today lastDate slotMinutes waitlistRequired meetingTypes days.date days.status days.slots days.slotTypes");
         await Gets($"/api/admin/meetings/days?from={date}&to={date}", "", "today lastDate");
         await Gets($"/api/admin/meetings/days?from={date}&to={date}", "days.", "date status configured source weekdayOpen from to slots free bookings people "
-            + "hosts.id hosts.name hosts.there hosts.from hosts.to hosts.apart hosts.usualThere hosts.usualFrom hosts.usualTo hosts.covers");
+            + "hosts.id hosts.name hosts.there hosts.from hosts.to hosts.apart hosts.usualThere hosts.usualFrom hosts.usualTo hosts.meetingTypes hosts.covers");
         await Gets("/api/admin/meetings/hosts", "", "me meetingTypes hosts.id hosts.name hosts.saved hosts.active hosts.meetingTypes hosts.weekdays.day hosts.weekdays.open hosts.weekdays.from hosts.weekdays.to hosts.days");
         await Gets("/api/admin/meetings/settings", "", "slotMinutes minNoticeHours horizonDays waitlistRequired meetingTypes bookingLinksAvailable weekdays.day weekdays.open weekdays.from weekdays.to buffers.type buffers.before buffers.after");
         const string record = "kind id title state related.kind related.id related.title related.detail related.date history.when history.what history.text";
@@ -68,7 +68,7 @@ public class HubFieldsTests
         await Gets("/api/assistant/look/record/applicant/a1", "contact.", "firstName lastName phone city email");
         await Gets("/api/assistant/look/record/applicant/a1", "facts.", "city language joinedWaitlist waitingDays referredBy waitlistEntries isMember applicationCode");
         await Gets("/api/assistant/look/record/meeting/b1", "", $"{record} emails phones strangers.place strangers.message team.id team.name team.takesIt team.against");
-        await Gets("/api/assistant/look/record/meeting/b1", "facts.", "date time minutes way host language asked cameFrom crm");
+        await Gets("/api/assistant/look/record/meeting/b1", "facts.", "date time minutes way host couldTake language asked cameFrom crm");
         await Gets("/api/assistant/look/record/newsletter/n1", "", "kind id title state text.en text.fr history.when version");
         await Gets("/api/assistant/look/record/newsletter/n1", "facts.", "titleEn titleFr tag madeBy published lastSent receivedBy failed hasCover wouldGoTo");
         await Gets($"/api/assistant/look/record/colleague/{anna.Id}", "", "kind id title state facts.meetingsToCome facts.requestsToAnswer");
@@ -78,7 +78,7 @@ public class HubFieldsTests
         await Sends("/api/assistant/look/people", new { group = "members" }, $"total differentPeople page {person} items.waitlistEntries items.peopleReferred items.freeMonths items.newsletters items.lastSignIn items.membershipStarts");
         await Sends("/api/assistant/look/people", new { group = "waitlist" }, $"{person} items.waitingDays items.referredBy items.waitlistEntries items.isMember items.strangers.message");
         await Sends("/api/assistant/look/people", new { groupBy = "referrer" }, "total groups.key groups.count groups.id");
-        await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.language "
+        await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.couldTake items.language "
             + "items.isMember items.onWaitlist items.asked items.crm items.strangers.place items.strangers.message");
         await Sends("/api/assistant/look/news", new { since = DateTime.UtcNow.AddDays(-1) }, "since counts.meeting_request counts.new_member counts.referral items.when items.what items.kind items.id items.title items.detail items.who");
         foreach (var (what, counts, state) in new[]

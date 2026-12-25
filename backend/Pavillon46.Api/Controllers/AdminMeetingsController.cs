@@ -96,6 +96,8 @@ public class AdminMeetingsController : ControllerBase
             usualThere = p.UsualThere,
             usualFrom = p.UsualFrom,
             usualTo = p.UsualTo,
+            // Which of the ways on offer they meet: not everybody takes every one.
+            meetingTypes = p.Kinds,
             covers = p.Covers,
         }),
     };

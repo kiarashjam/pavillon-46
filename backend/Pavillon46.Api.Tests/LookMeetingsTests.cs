@@ -63,6 +63,52 @@ public class LookMeetingsTests
     }
 
     [Fact]
+    public async Task Each_meeting_to_come_says_who_else_could_take_it_and_what_speaks_against_its_host()
+    {
+        await using var site = new Site();
+        var (anna, marc, lena, left) = (await site.AddAdminAsync("Anna"), await site.AddAdminAsync("Marc"), await site.AddAdminAsync("Lena"), await site.AddAdminAsync("Left"));
+        var claude = await site.SessionAsync(await site.KeyAsync(anna));
+        var always = Enumerable.Range(1, 7).Select(d => new MeetingWeekday { Day = d, Open = true, From = "09:00", To = "17:00" }).ToList();
+        async Task Hosts(Admin admin, params string[] ways) => await site.Get<IMeetingStore>().SaveHostAsync(new MeetingHost
+        {
+            Id = admin.Id, Weekdays = always, MeetingTypes = ways.ToList(), Active = admin != left, Days = { new MeetingHostDay { Date = Invented.Day(admin == anna ? 7 : 50) } },
+        });
+        await Hosts(anna, MeetingKinds.Video, MeetingKinds.Address);
+        await Hosts(marc, MeetingKinds.Video, MeetingKinds.Address);
+        await Hosts(lena, MeetingKinds.Video);
+        await Hosts(left, MeetingKinds.Video);
+        async Task Meets(string id, int day, Admin? host, string way = MeetingKinds.Video, string status = MeetingStatuses.Requested) =>
+            await site.MeetingAsync(id, "Gil Guest", Invented.Day(day), status, b => (b.MeetingType, b.HostId) = (way, host?.Id ?? ""));
+        await Meets("video", 5, anna);
+        await Meets("address", 6, anna, MeetingKinds.Address, MeetingStatuses.Booked);
+        await Meets("away", 7, anna, MeetingKinds.Address);
+        await Meets("theirs", 8, left);
+        await Meets("open", 9, null);
+        await Meets("alone", 10, marc, MeetingKinds.Hotel);
+        await Meets("declined", 11, anna, status: MeetingStatuses.Declined);
+        await Meets("past", -3, anna);
+
+        var items = (await AskAsync(claude, new { })).GetProperty("items").EnumerateArray();
+        Assert.Equal(new[]
+        {
+            "video - [Lena Example, Marc Example]",
+            "address - [Marc Example]",
+            "away is away that day [Marc Example]",
+            "theirs does not take meetings any more [Anna Example, Lena Example, Marc Example]",
+            "open - [Anna Example, Lena Example, Marc Example]",
+            // They have it, although they do not meet at hotels. Nobody else does.
+            "alone does not meet this way []",
+            "declined - -",
+            "past - -",
+        }, items.Select(i => $"{i.GetProperty("id").GetString()} {(i.TryGetProperty("hostAgainst", out var against) ? against.GetString() : "-")} {(i.TryGetProperty("couldTake", out var others) ? $"[{string.Join(", ", others.EnumerateArray().Select(o => o.GetString()).Order())}]" : "-")}"));
+
+        // And the calendar says which ways each of them meets.
+        var day = (await (await claude.GetAsync($"/api/admin/meetings/days?from={Invented.Day(5)}&to={Invented.Day(5)}")).JsonAsync()).GetProperty("days")[0];
+        Assert.Equal("Anna Example video address, Lena Example video, Marc Example video address",
+            string.Join(", ", day.GetProperty("hosts").EnumerateArray().Select(h => $"{h.GetProperty("name").GetString()} {string.Join(" ", h.GetProperty("meetingTypes").EnumerateArray().Select(w => w.GetString()))}")));
+    }
+
+    [Fact]
     public async Task Pages_show_every_meeting_once_also_when_they_are_at_the_same_time()
     {
         await using var site = new Site();
