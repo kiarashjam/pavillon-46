@@ -200,17 +200,28 @@ public sealed class LookNumbers
             by == split ? null : Look.Groups(rows, key, inOrder: false, some => Browsers(some)).Shown.Take(MaxTop).ToList();
 
         return Answer(span, by, views, v => v.Day,
-            (rows, days) => new
+            (rows, days) =>
             {
-                visitors = Browsers(rows),
-                pageViews = rows.Count,
-                daysWithoutVisits = complete ? Without(days, rows.Select(v => v.Day)) : null,
-                // The way to the waitlist and to a meeting: how many opened each of these pages, and how many people came of it.
-                openedHome = Browsers(rows, "/"),
-                openedWaitlist = Browsers(rows, "/waitlist"),
-                joinedWaitlist = club.Applicants.Count(a => days.Has(Look.DayOf(a.CreatedAt))),
-                openedMeetings = Browsers(rows, "/rendez-vous", "/en/meeting"),
-                askedForMeeting = club.Meetings.Count(b => days.Has(Look.DayOf(b.CreatedAt))),
+                var gaps = complete ? Gaps(days, rows.Select(v => v.Day)) : new List<Span>();
+                bool InGap(string? at) => gaps.Any(gap => gap.Has(Look.DayOf(at)));
+                return new
+                {
+                    visitors = Browsers(rows),
+                    pageViews = rows.Count,
+                    daysWithoutVisits = InWords(gaps),
+                    // Whoever filled in one of these forms on such a day was on the site, and was not counted.
+                    onDaysWithoutVisits = gaps.Count == 0 ? null : new
+                    {
+                        joinedWaitlist = club.Applicants.Count(a => Club.JoinedThemselves(a) && InGap(a.CreatedAt)),
+                        askedForMeeting = club.Meetings.Count(b => InGap(b.CreatedAt)),
+                    },
+                    // The way to the waitlist and to a meeting: how many opened each of these pages, and how many people came of it.
+                    openedHome = Browsers(rows, "/"),
+                    openedWaitlist = Browsers(rows, "/waitlist"),
+                    joinedWaitlist = club.Applicants.Count(a => days.Has(Look.DayOf(a.CreatedAt))),
+                    openedMeetings = Browsers(rows, "/rendez-vous", "/en/meeting"),
+                    askedForMeeting = club.Meetings.Count(b => days.Has(Look.DayOf(b.CreatedAt))),
+                };
             },
             key: v => by switch
             {
@@ -235,20 +246,23 @@ public sealed class LookNumbers
     private static int Browsers(IEnumerable<View> views, params string[] pages) =>
         views.Where(v => v.Browser.Length > 0 && (pages.Length == 0 || pages.Contains(v.Page))).Select(v => v.Browser).Distinct().Count();
 
-    /// <summary>
-    /// The days that are over and had no visit, as "2026-12-07 to 2026-12-12": nobody came or nothing was counted, which
-    /// the site cannot tell apart. Of many gaps the longest ones, and how many days are in the others. Null when there is none.
-    /// </summary>
-    private static List<string>? Without(Span span, IEnumerable<DateOnly> visited)
+    /// <summary>The days that are over and had no visit: nobody came, or nothing was counted.</summary>
+    private static List<Span> Gaps(Span span, IEnumerable<DateOnly> visited)
     {
-        var (days, gaps) = (visited.ToHashSet(), new List<(DateOnly From, DateOnly To)>());
+        var (days, gaps) = (visited.ToHashSet(), new List<Span>());
         for (var day = span.From; day <= span.To && day < span.Today; day = day.AddDays(1))
         {
             if (days.Contains(day)) continue;
-            if (gaps.Count > 0 && gaps[^1].To == day.AddDays(-1)) gaps[^1] = (gaps[^1].From, day);
-            else gaps.Add((day, day));
+            if (gaps.Count > 0 && gaps[^1].To == day.AddDays(-1)) gaps[^1] = gaps[^1] with { To = day };
+            else gaps.Add(span with { From = day, To = day });
         }
-        static int Days((DateOnly From, DateOnly To) gap) => gap.To.DayNumber - gap.From.DayNumber + 1;
+        return gaps;
+    }
+
+    /// <summary>"2026-12-07 to 2026-12-12". Of many gaps the longest ones, and how many days are in the others. Null when there is none.</summary>
+    private static List<string>? InWords(IReadOnlyCollection<Span> gaps)
+    {
+        static int Days(Span gap) => gap.To.DayNumber - gap.From.DayNumber + 1;
         var longest = gaps.OrderByDescending(Days).Take(MaxGaps).ToHashSet();
         return gaps.Count == 0 ? null : gaps.Where(longest.Contains)
             .Select(gap => gap.From == gap.To ? MeetingCalendar.FormatDate(gap.From) : $"{MeetingCalendar.FormatDate(gap.From)} to {MeetingCalendar.FormatDate(gap.To)}")

@@ -166,6 +166,28 @@ public class LookNumbersTests
     }
 
     [Fact]
+    public async Task On_days_without_a_visit_it_says_who_joined_or_asked_for_a_meeting_all_the_same()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        foreach (var day in new[] { "2026-03-01", "2026-03-04" })
+            await site.Get<IActivityStore>().RecordEventAsync(new ActivityEvent { SessionId = "one", Ts = Invented.On(day), Path = "/" });
+        var luc = await site.MemberAsync("luc", "Luc Favre");
+        await site.ApplicantAsync("one", "Emma Girard", "2026-03-02");
+        await site.ApplicantAsync("two", "Paul Meier", "2026-03-04");
+        // Ida joined by herself, and Luc referred her later. Max was never on the site: Luc entered him.
+        await site.ApplicantAsync("three", "Ida Roth", "2026-03-03", by: luc, change: a => a.AsReferred = new ReferralAsTyped { FirstName = "Ida", ReferredAt = Invented.On("2026-03-08") });
+        await site.ApplicantAsync("four", "Max Frei", "2026-03-03", by: luc);
+        await site.MeetingAsync("gil", "Gil Guest", "2026-03-20", change: b => b.CreatedAt = Invented.On("2026-03-03"));
+
+        async Task<string> Counted(string from, string to) =>
+            Read((await AskAsync(claude, new { what = "visitors", from, to })).GetProperty("counts"), "daysWithoutVisits onDaysWithoutVisits joinedWaitlist askedForMeeting");
+        Assert.Equal("""daysWithoutVisits ["2026-03-02 to 2026-03-03"], onDaysWithoutVisits {"joinedWaitlist":2,"askedForMeeting":1}, joinedWaitlist 4, askedForMeeting 1""", await Counted("2026-03-01", "2026-03-04"));
+        Assert.Equal("""daysWithoutVisits ["2026-03-05 to 2026-03-06"], onDaysWithoutVisits {"joinedWaitlist":0,"askedForMeeting":0}, joinedWaitlist 1, askedForMeeting 0""", await Counted("2026-03-04", "2026-03-06"));
+        Assert.Equal("daysWithoutVisits -, onDaysWithoutVisits -, joinedWaitlist 1, askedForMeeting 0", await Counted("2026-03-04", "2026-03-04"));
+    }
+
+    [Fact]
     public async Task Of_many_gaps_without_a_visit_the_longest_are_named_and_the_others_counted()
     {
         await using var site = new Site();
