@@ -267,7 +267,7 @@ public class AdminMembersController : ControllerBase
 
     /// <summary>
     /// Corrects how a member is reached and when the membership starts, and only while the account
-    /// is still as the caller read it. Answers what was there before. Nobody is told, and CadenceE
+    /// is still as the caller read it. Answers what was there before. Nobody is told, and the CRM
     /// keeps what it has.
     /// </summary>
     [HttpPatch("members/{id}/contact")]
@@ -407,7 +407,7 @@ public class AdminMembersController : ControllerBase
 
     /// <summary>
     /// Answers one entry of the waitlist and changes nothing else of it, and only while it has the
-    /// status that the caller saw. Nobody gets an email, no account is made and CadenceE is not told.
+    /// status that the caller saw. Nobody gets an email, no account is made and the CRM is not told.
     /// </summary>
     [HttpPut("applicants/{id}/status")]
     public async Task<IActionResult> AnswerApplicant(string id, [FromBody] AnswerApplicantRequest body, CancellationToken ct)
@@ -425,7 +425,7 @@ public class AdminMembersController : ControllerBase
         {
             if (before != expected)
                 return Conflict(new { message = $"Somebody answered this entry in the meantime. It is {before} now.", errorType = "changed" });
-            // One person brings one free month: the member who has it keeps it, as at a handoff from CadenceE.
+            // One person brings one free month: the member who has it keeps it, as when the CRM opens an account.
             if (status == "accepted" && !string.IsNullOrEmpty(applicant.ReferrerMemberId)
                 && (await _applicants.ListByEmailAsync(applicant.Email, ct)).FirstOrDefault(a => a.Status == "accepted" && !string.IsNullOrEmpty(a.ReferrerMemberId)) is { } credited)
                 return Conflict(new { message = $"{credited.ReferrerName} has the free month for this person already.", errorType = "already_credited" });
@@ -456,7 +456,7 @@ public class AdminMembersController : ControllerBase
 
     /// <summary>
     /// A referral that a member passed on to the team by word of mouth, recorded like one from the
-    /// public form: the member sees it, CadenceE gets a lead, and the person is told nothing. The
+    /// public form: the member sees it, the CRM gets a lead, and the person is told nothing. The
     /// same once more is neither a second referral nor a second lead.
     /// </summary>
     [HttpPost("referrals")]

@@ -120,7 +120,7 @@ public class Applicant
     // member's portal shows it as "Not retained", naming nobody.
     public string Status { get; set; } = "pending";
     // When the status last changed, and the id of the administrator who changed it: empty when the
-    // club did it in CadenceE. Rows from before these fields have neither.
+    // club did it in the CRM. Rows from before these fields have neither.
     public string StatusChangedAt { get; set; } = "";
     public string StatusChangedBy { get; set; } = "";
     public bool BonusAwarded { get; set; }
