@@ -10,8 +10,6 @@ public class LookMeetingsTests
 {
     private const string Path = "/api/assistant/look/meetings";
 
-    private static string Day(int fromToday) => MeetingCalendar.FormatDate(MeetingCalendar.TodayInZurich(DateTime.UtcNow).AddDays(fromToday));
-
     private static async Task<JsonElement> AskAsync(HttpClient claude, object ask) => await (await claude.PostAsJsonAsync(Path, ask)).JsonAsync();
 
     private static string Ids(JsonElement list) => string.Join(" ", list.EnumerateArray().Select(i => i.GetProperty("id").GetString()));
@@ -22,24 +20,24 @@ public class LookMeetingsTests
         await using var site = new Site();
         var (anna, marc) = (await site.AddAdminAsync("Anna"), await site.AddAdminAsync("Marc"));
         var claude = await site.SessionAsync(await site.KeyAsync(anna));
-        await site.MeetingAsync("past", "Old Guest", Day(-20), MeetingStatuses.Booked, b => b.HostId = marc.Id);
-        await site.MeetingAsync("missed", "Late Guest", Day(-2), change: b => b.HostId = anna.Id);
-        await site.MeetingAsync("next", "Gil Guest", Day(3), MeetingStatuses.Booked, b => (b.MeetingType, b.Place, b.HostId, b.CrmLeadId) = (MeetingKinds.Hotel, "Hôtel du Lac, Vevey", anna.Id, ""));
-        await site.MeetingAsync("later", "Lea Guest", Day(9), change: b => (b.HostId, b.HostName) = (marc.Id, "A name from before"));
-        await site.MeetingAsync("off", "Off Guest", Day(5), MeetingStatuses.Cancelled, b => (b.MeetingType, b.CrmLeadId, b.CrmSyncedStatus) = (MeetingKinds.InPerson, "", "requested"));
+        await site.MeetingAsync("past", "Old Guest", Invented.Day(-20), MeetingStatuses.Booked, b => b.HostId = marc.Id);
+        await site.MeetingAsync("missed", "Late Guest", Invented.Day(-2), change: b => b.HostId = anna.Id);
+        await site.MeetingAsync("next", "Gil Guest", Invented.Day(3), MeetingStatuses.Booked, b => (b.MeetingType, b.Place, b.HostId, b.CrmLeadId) = (MeetingKinds.Hotel, "Hôtel du Lac, Vevey", anna.Id, ""));
+        await site.MeetingAsync("later", "Lea Guest", Invented.Day(9), change: b => (b.HostId, b.HostName) = (marc.Id, "A name from before"));
+        await site.MeetingAsync("off", "Off Guest", Invented.Day(5), MeetingStatuses.Cancelled, b => (b.MeetingType, b.CrmLeadId, b.CrmSyncedStatus) = (MeetingKinds.InPerson, "", "requested"));
 
         var console = await (await claude.GetAsync("/api/admin/meetings/bookings")).JsonAsync();
         var all = await AskAsync(claude, new { });
         Assert.Equal("next off later missed past", Ids(all.GetProperty("items")));
         Assert.Equal(Ids(console.GetProperty("bookings")), Ids(all.GetProperty("items")));
-        Assert.Equal(console.GetProperty("requested").GetInt32(), (await AskAsync(claude, new { status = "requested", from = Day(0) })).GetProperty("total").GetInt32());
+        Assert.Equal(console.GetProperty("requested").GetInt32(), (await AskAsync(claude, new { status = "requested", from = Invented.Day(0) })).GetProperty("total").GetInt32());
         Assert.Equal(console.GetProperty("notInCrm").GetInt32(), (await AskAsync(claude, new { only = "not_in_crm" })).GetProperty("total").GetInt32());
 
         foreach (var (ask, expected) in new (object, string)[]
         {
             (new { status = "Confirmed" }, "next past"),
             (new { status = "cancelled" }, "off"),
-            (new { from = Day(3), to = Day(5) }, "next off"),
+            (new { from = Invented.Day(3), to = Invented.Day(5) }, "next off"),
             (new { way = "club" }, "off"),
             (new { way = "video" }, "later missed past"),
             (new { only = "never_answered" }, "missed"),
@@ -69,7 +67,7 @@ public class LookMeetingsTests
     {
         await using var site = new Site();
         var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
-        for (var i = 0; i < 23; i++) await site.MeetingAsync($"id{i}", "Same Time", Day(i % 2 == 0 ? 7 : -7));
+        for (var i = 0; i < 23; i++) await site.MeetingAsync($"id{i}", "Same Time", Invented.Day(i % 2 == 0 ? 7 : -7));
 
         var seen = new List<string>();
         for (var page = 1; page <= 4; page++)

@@ -75,6 +75,6 @@ public class LookNewsTests
         await using var site = new Site();
         var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
         await claude.PostAsJsonAsync(Path, new { since }).RefusedAsync(400, "invalid_range");
-        await AskAsync(claude, new { since = MeetingCalendar.FormatDate(MeetingCalendar.TodayInZurich(DateTime.UtcNow).AddDays(-31)) });
+        await AskAsync(claude, new { since = Invented.Day(-31) });
     }
 }

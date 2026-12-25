@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Services;
 
@@ -6,6 +7,15 @@ namespace Pavillon46.Api.Tests;
 /// <summary>Invented rows. What no answer for Claude may contain says SECRET in them.</summary>
 public static class Invented
 {
+    /// <summary>On files, reading and saving take time, so that two changes can meet. The memory hands out the very rows it keeps.</summary>
+    public static Site OnFiles(string folder) => new()
+    {
+        Replace = services => services.PostConfigure<AuthOptions>(o => (o.DisableFileStorage, o.FilePath) = (false, Path.Combine(folder, "members.jsonl"))),
+    };
+
+    /// <summary>A day from today on, in Lutry.</summary>
+    public static string Day(int fromToday) => MeetingCalendar.FormatDate(MeetingCalendar.TodayInZurich(DateTime.UtcNow).AddDays(fromToday));
+
     /// <summary>Noon in Lutry on a day, as rows store it.</summary>
     public static string On(string day) => $"{day}T11:00:00.0000000Z";
 

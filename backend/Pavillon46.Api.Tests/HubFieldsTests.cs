@@ -51,6 +51,7 @@ public class HubFieldsTests
             missing.AddRange(fields.Split(' ').Select(f => within + f).Where(f => !Has(answer, f)).Select(f => $"{what}: {f}"));
         async Task Gets(string path, string within, string fields) => Reads(path, await (await claude.GetAsync(path)).JsonAsync(), within, fields);
         async Task Sends(string path, object body, string fields) => Reads(path, await (await claude.PostAsJsonAsync(path, body)).JsonAsync(), "", fields);
+        async Task Puts(string path, object body, string fields) => Reads(path, await (await claude.PutAsJsonAsync(path, body)).JsonAsync(), "", fields);
 
         await Gets("/api/admin/members", "members.", $"{Person} city country preferredLanguage lastLoginAt membershipStartDate membershipStartUndetermined referralCount newsletterOptOut");
         await Gets("/api/admin/applicants", "applicants.", $"{Person} city message referrerMemberId referrerName");
@@ -98,6 +99,11 @@ public class HubFieldsTests
         await Sends("/api/admin/meetings/bookings/b1/approve", new { }, "changed emailed");
         await Sends("/api/assistant/look/meetings", new { status = "confirmed" }, "items.toDo");
         await Sends("/api/admin/meetings/bookings/b2/decline", new { }, "changed emailed");
+        const string days = "changed days.date days.changes days.before.status days.before.free days.before.set days.before.hosts.id days.before.hosts.name days.before.hosts.mode "
+            + "days.after.set days.after.hosts.mode days.meetings.id days.meetings.name days.meetings.time days.meetings.status days.meetings.host hints.text hints.dates";
+        var away = new { from = date, status = "closed", hosts = new[] { new { id = anna.Id, mode = "away" } } };
+        await Sends("/api/admin/meetings/days/preview", away, days);
+        await Puts("/api/admin/meetings/days", away, days);
         await Sends("/api/admin/newsletters", new { titleFr = "Été", titleEn = "Summer", bodyFr = "Bonjour", bodyEn = "Hello", tag = "summer" }, "id status");
 
         Assert.True(missing.Count == 0, $"These fields are gone:\n{string.Join('\n', missing)}");

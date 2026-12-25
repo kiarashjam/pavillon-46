@@ -44,8 +44,14 @@ public interface IMeetingService
     /// <summary>Cancels a confirmed meeting, frees its slot, emails the person and tells the CRM. Null when there is no such booking.</summary>
     Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, string by, CancellationToken ct = default);
 
-    /// <summary>Sets a date's status ("open", "full", "closed", or "default" to follow its weekday again).</summary>
-    Task SetDayAsync(DateOnly date, string status, CancellationToken ct = default);
+    /// <summary>
+    /// Sets dates apart: their status ("open", "full", "closed", "default" to follow
+    /// their weekday again, or null to leave it), and the people given, whose dates
+    /// the caller changed. Returns the dates as they were and as they are now; with
+    /// <paramref name="save"/> false nothing is saved, and they are as they would be.
+    /// </summary>
+    Task<(List<MeetingCalendar.DayPlan> Before, List<MeetingCalendar.DayPlan> After)> SetDaysAsync(
+        IReadOnlyList<DateOnly> dates, string? status, IReadOnlyList<MeetingHost> people, bool save, CancellationToken ct = default);
 
     /// <summary>
     /// "Already on the waitlist? Get your booking link": emails one to a waitlist
@@ -133,26 +139,41 @@ public class MeetingService : IMeetingService
 
     public async Task<(MeetingSettings Settings, List<MeetingCalendar.DayPlan> Days)> PlanAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
     {
+        var calendar = await ReadCalendarAsync(ct);
+        return (calendar.Settings, calendar.Plan(Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays)));
+    }
+
+    /// <summary>All that decides how a date looks, read once.</summary>
+    private sealed record Calendar(
+        MeetingSettings Settings,
+        Dictionary<string, MeetingDayOverride> Overrides,
+        ILookup<string, MeetingBooking> Bookings,
+        List<MeetingHost> Hosts,
+        DateTime Now)
+    {
+        public List<MeetingCalendar.DayPlan> Plan(IEnumerable<DateOnly> dates) => dates.Select(date =>
+        {
+            var key = MeetingCalendar.FormatDate(date);
+            return MeetingCalendar.PlanDay(date, Settings, Overrides.GetValueOrDefault(key), Bookings[key], Now, Hosts);
+        }).ToList();
+    }
+
+    private async Task<Calendar> ReadCalendarAsync(CancellationToken ct)
+    {
         var settings = await _store.GetSettingsAsync(ct);
         var overrides = (await _store.ListDayOverridesAsync(ct))
             .Where(o => !string.IsNullOrEmpty(o.Id))
             .GroupBy(o => o.Id).ToDictionary(g => g.Key, g => g.Last());
         var bookings = (await _store.ListBookingsAsync(ct)).Where(b => b.HoldsSlot()).ToLookup(b => b.Date);
-        var hosts = await ActiveHostsAsync(ct);
-        var now = DateTime.UtcNow;
-
-        var days = new List<MeetingCalendar.DayPlan>();
-        for (var d = from; d <= to; d = d.AddDays(1))
-        {
-            var key = MeetingCalendar.FormatDate(d);
-            days.Add(MeetingCalendar.PlanDay(d, settings, overrides.GetValueOrDefault(key), bookings[key], now, hosts));
-        }
-        return (settings, days);
+        return new Calendar(settings, overrides, bookings, await ActiveHostsAsync(ct), DateTime.UtcNow);
     }
 
-    public async Task<List<MeetingHost>> ActiveHostsAsync(CancellationToken ct = default)
+    public async Task<List<MeetingHost>> ActiveHostsAsync(CancellationToken ct = default) =>
+        await ActiveAsync(await _store.ListHostsAsync(ct), ct);
+
+    private async Task<List<MeetingHost>> ActiveAsync(IEnumerable<MeetingHost> all, CancellationToken ct)
     {
-        var hosts = (await _store.ListHostsAsync(ct)).Where(h => h.Active).ToList();
+        var hosts = all.Where(h => h.Active).ToList();
         if (hosts.Count == 0) return hosts;
         // A host is an admin: one whose account was removed or switched off
         // takes no meeting, whatever their saved hours say.
@@ -434,24 +455,36 @@ public class MeetingService : IMeetingService
         return (booking, emailed);
     }
 
-    public async Task SetDayAsync(DateOnly date, string status, CancellationToken ct = default)
+    public async Task<(List<MeetingCalendar.DayPlan> Before, List<MeetingCalendar.DayPlan> After)> SetDaysAsync(
+        IReadOnlyList<DateOnly> dates, string? status, IReadOnlyList<MeetingHost> people, bool save, CancellationToken ct = default)
     {
-        var settings = await _store.GetSettingsAsync(ct);
-        var weekday = settings.Weekdays.First(w => w.Day == MeetingCalendar.IsoDay(date));
-        var key = MeetingCalendar.FormatDate(date);
-        // The same as the weekday rule needs no override: dropping it keeps the
-        // date following its weekday if the weekly hours change later.
-        if (status == "default" || status == (weekday.Open ? "open" : "closed"))
+        var calendar = await ReadCalendarAsync(ct);
+        var overrides = new Dictionary<string, MeetingDayOverride>(calendar.Overrides);
+        foreach (var date in status is null ? Array.Empty<DateOnly>() : dates)
         {
-            await _store.DeleteDayOverrideAsync(key, ct);
-            return;
+            var key = MeetingCalendar.FormatDate(date);
+            var weekday = calendar.Settings.Weekdays.First(w => w.Day == MeetingCalendar.IsoDay(date));
+            // The same as the weekday rule needs no override: dropping it keeps the
+            // date following its weekday if the weekly hours change later.
+            if (status == "default" || status == (weekday.Open ? "open" : "closed")) overrides.Remove(key);
+            else overrides[key] = new MeetingDayOverride { Id = key, Status = status!, UpdatedAt = DateTime.UtcNow.ToString("o") };
         }
-        await _store.SaveDayOverrideAsync(new MeetingDayOverride
+        var others = (await _store.ListHostsAsync(ct)).Where(h => people.All(p => p.Id != h.Id));
+        var changed = calendar with { Overrides = overrides, Hosts = await ActiveAsync(others.Concat(people), ct) };
+        var (before, after) = (calendar.Plan(dates), changed.Plan(dates));
+        if (!save) return (before, after);
+
+        // From here to the end, also when the caller goes away: half of the dates
+        // set would be worse than none.
+        foreach (var key in dates.Select(MeetingCalendar.FormatDate))
         {
-            Id = key,
-            Status = status,
-            UpdatedAt = DateTime.UtcNow.ToString("o"),
-        }, ct);
+            var day = overrides.GetValueOrDefault(key);
+            if (day?.Status == calendar.Overrides.GetValueOrDefault(key)?.Status) continue;
+            if (day is null) await _store.DeleteDayOverrideAsync(key, CancellationToken.None);
+            else await _store.SaveDayOverrideAsync(day, CancellationToken.None);
+        }
+        foreach (var host in people) await _store.SaveHostAsync(host, CancellationToken.None);
+        return (before, after);
     }
 
     public async Task SendBookingLinkAsync(string email, string language, CancellationToken ct = default)

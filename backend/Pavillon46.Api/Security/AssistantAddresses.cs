@@ -18,6 +18,7 @@ public static class AssistantAddresses
         "GET /api/activity/summary",
         "GET /api/meetings/availability",
         "GET /api/admin/meetings/days",
+        "POST /api/admin/meetings/days/preview",
         "GET /api/admin/meetings/hosts",
         "GET /api/admin/meetings/settings",
         // Made for Claude: narrow answers of their own (AssistantLookController).
@@ -34,6 +35,8 @@ public static class AssistantAddresses
         // The guest gets the same email as when the button in the console is pressed.
         "POST /api/admin/meetings/bookings/{id}/approve",
         "POST /api/admin/meetings/bookings/{id}/decline",
+        // The booking page shows it at once. Nobody is written to, and what is booked stays.
+        "PUT /api/admin/meetings/days",
         // Always a draft. Publishing and sending are addresses of their own, and not here.
         "POST /api/admin/newsletters",
     };
