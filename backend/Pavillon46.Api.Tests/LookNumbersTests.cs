@@ -128,6 +128,13 @@ public class LookNumbersTests
         Assert.Equal("computer 1, phone 1", Groups(await Ask("device")));
         Assert.Equal("waitlist form (/waitlist) 2, end of the waitlist form (/thank-you) 1, home (/) 1", Groups(await Ask("page")));
 
+        // Which pages and from where come with every other question, in one call.
+        static string Top(JsonElement answer) => string.Join("; ", answer.GetProperty("top").EnumerateObject().Select(split =>
+            $"{split.Name} {string.Join(", ", split.Value.EnumerateArray().Select(g => $"{g.GetProperty("key").GetString()} {g.GetProperty("count").GetInt32()}"))}"));
+        Assert.Equal("pages waitlist form (/waitlist) 2, end of the waitlist form (/thank-you) 1, home (/) 1; sources not recorded 2", Top(days));
+        Assert.Equal("sources not recorded 2", Top(await Ask("page")));
+        Assert.False((await AskAsync(claude, new { what = "waitlist" })).TryGetProperty("top", out _));
+
         // An address that somebody invented is counted, and not repeated.
         var week = await AskAsync(claude, new { what = "visitors", from = "2026-03-02", to = "2026-03-08", by = "page" });
         Assert.Equal("another address 1", Groups(week));

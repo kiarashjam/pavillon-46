@@ -14,6 +14,8 @@ public sealed class LookNumbers
     // A series in time may be longer than other groups: a year of weeks, a quarter of days.
     private const int MaxInTime = 100;
     private const int MaxGaps = 10;
+    // Of the pages and the sources that come unasked.
+    private const int MaxTop = 5;
 
     private readonly ClubReader _reader;
     private readonly IActivityStore _activity;
@@ -192,6 +194,11 @@ public sealed class LookNumbers
         var views = report.Events.Where(e => Look.At(e.Ts) is not null).OrderBy(e => Look.At(e.Ts))
             .Select(e => new View(TimeZoneInfo.ConvertTime(Look.At(e.Ts)!.Value, MeetingCalendar.Zurich), ActivityController.PageOf(e), Source(e), e.SessionId, e.UserAgent)).ToList();
 
+        static (string, string?) Page(View v) => (v.Page is null ? "another address" : ActivityController.Pages[v.Page], null);
+        static (string, string?) From(View v) => (v.Source, null);
+        List<Look.Group>? Top(string split, IEnumerable<View> rows, Func<View, (string, string?)> key) =>
+            by == split ? null : Look.Groups(rows, key, inOrder: false, some => Browsers(some)).Shown.Take(MaxTop).ToList();
+
         return Answer(span, by, views, v => v.Day,
             (rows, days) => new
             {
@@ -208,12 +215,14 @@ public sealed class LookNumbers
             key: v => by switch
             {
                 "hour" => ($"{v.At:HH}:00", null),
-                "page" => (v.Page is null ? "another address" : ActivityController.Pages[v.Page], null),
-                "source" => (v.Source, null),
+                "page" => Page(v),
+                "source" => From(v),
                 _ => (v.Agent.Contains("Mobi", StringComparison.OrdinalIgnoreCase) || v.Agent.Contains("Android", StringComparison.OrdinalIgnoreCase) ? "phone" : "computer", null),
             },
             size: rows => Browsers(rows),
-            complete: complete);
+            complete: complete,
+            // Which pages, and from where: what people ask for next. Not the one that the answer is split by anyway.
+            top: rows => new { pages = Top("page", rows, Page), sources = Top("source", rows, From) });
     }
 
     /// <summary>A page that was opened, on the Swiss clock.</summary>
@@ -247,7 +256,7 @@ public sealed class LookNumbers
     }
 
     private static object Answer<T>(Span span, string? by, IEnumerable<T> rows, Func<T, DateOnly?> dayOf, Func<IReadOnlyList<T>, Span, object> count,
-        object? now = null, Func<T, (string, string?)>? key = null, Func<IEnumerable<T>, int>? size = null, bool? complete = null)
+        object? now = null, Func<T, (string, string?)>? key = null, Func<IEnumerable<T>, int>? size = null, bool? complete = null, Func<IReadOnlyList<T>, object>? top = null)
     {
         var before = span.Before();
         var (inside, earlier) = (rows.Where(row => span.Has(dayOf(row))).ToList(), rows.Where(row => before.Has(dayOf(row))).ToList());
@@ -266,6 +275,7 @@ public sealed class LookNumbers
             counts = count(inside, span),
             before = new { from = before.From, to = before.To, counts = count(earlier, before) },
             now,
+            top = top?.Invoke(inside),
             groups,
             moreGroups,
             complete,

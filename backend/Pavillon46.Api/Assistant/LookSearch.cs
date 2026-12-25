@@ -46,11 +46,13 @@ public static class LookSearch
     }
 
     /// <summary>For the words that narrow a list: the ids of its rows that surely fit, so that a word means there what it means here. Null when nothing was said.</summary>
-    public static HashSet<string>? Fitting(Club club, string kind, string[]? words) =>
-        Look.Wordings(words) is { Count: > 0 } said ? IndexOf(club, new[] { kind }).Fitting(said) : null;
+    /// <param name="field">Only by this one, such as "city".</param>
+    public static HashSet<string>? Fitting(Club club, string kind, string[]? words, string? field = null) =>
+        Look.Wordings(words) is { Count: > 0 } said ? IndexOf(club, new[] { kind }, field).Fitting(said) : null;
 
-    private static SearchIndex IndexOf(Club club, IReadOnlyCollection<string> kinds) =>
-        new(Records(club).Where(record => kinds.Contains(record.Kind)).ToList());
+    private static SearchIndex IndexOf(Club club, IReadOnlyCollection<string> kinds, string? field = null) =>
+        new(Records(club).Where(record => kinds.Contains(record.Kind))
+            .Select(record => field is null ? record : record with { Fields = record.Fields.Where(f => f.Name == field).ToList(), Phones = null }).ToList());
 
     private static IEnumerable<SearchRecord> Records(Club club)
     {

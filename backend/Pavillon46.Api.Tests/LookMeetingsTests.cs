@@ -37,6 +37,7 @@ public class LookMeetingsTests
         {
             (new { status = "Confirmed" }, "next past"),
             (new { status = "cancelled" }, "off"),
+            (new { status = "planned" }, "next later missed past"),
             (new { from = Invented.Day(3), to = Invented.Day(5) }, "next off"),
             (new { way = "club" }, "off"),
             (new { way = "video" }, "later missed past"),
@@ -52,6 +53,11 @@ public class LookMeetingsTests
             Assert.Equal((ask, expected), (ask, Ids(answer.GetProperty("items"))));
             Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, answer.GetProperty("total").GetInt32());
         }
+
+        // What was called off is left out of what is planned, and said to be there.
+        async Task<string> CalledOff(object ask) => (await AskAsync(claude, ask)).TryGetProperty("calledOff", out var off) ? off.GetRawText() : "-";
+        Assert.Equal(("1", "1", "0", "-"), (await CalledOff(new { status = "planned" }), await CalledOff(new { status = "planned", words = new[] { "off guest" } }),
+            await CalledOff(new { status = "planned", way = "video" }), await CalledOff(new { })));
 
         string Groups(JsonElement answer) => string.Join(", ", answer.GetProperty("groups").EnumerateArray().Select(g => $"{g.GetProperty("key").GetString()} {g.GetProperty("count").GetInt32()}"));
         Assert.Equal("Anna Example 2, Marc Example 2, nobody 1", Groups(await AskAsync(claude, new { groupBy = "host" })));

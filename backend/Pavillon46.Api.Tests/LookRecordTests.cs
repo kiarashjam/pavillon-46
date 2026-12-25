@@ -171,6 +171,10 @@ public class LookRecordTests
         Assert.Equal(portal.GetProperty("total").GetInt32(), facts.GetProperty("peopleReferred").GetInt32());
         // The console counts apart: named only because it says something else.
         Assert.Equal(3, facts.GetProperty("freeMonthsInConsole").GetInt32());
+        // Whoever accepts one more of hers knows what she has already.
+        await site.ApplicantAsync("alone", "Any Body");
+        Assert.Equal(2, (await OpenAsync(claude, "applicant", "four")).GetProperty("facts").GetProperty("referrerFreeMonths").GetInt32());
+        Assert.False((await OpenAsync(claude, "applicant", "alone")).GetProperty("facts").TryGetProperty("referrerFreeMonths", out _));
     }
 
     [Fact]

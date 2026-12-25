@@ -173,7 +173,8 @@ public sealed class Club
     public string CrmWords(MeetingBooking b)
     {
         var crm = _crm.Describe(b);
-        if (crm.Pending) return crm.Halted ? "not in the CRM: it was refused there, and is only sent again by hand" : "not in the CRM yet";
+        // Answering and cancelling start anew (MeetingService): whatever was refused before is then sent once more.
+        if (crm.Pending) return crm.Halted ? "not in the CRM: it was refused, and is sent again only by hand or when somebody answers or cancels it" : "not in the CRM yet";
         if (crm.SyncedAt is null) return "not sent to the CRM";
         return crm.Channel == "leads-webhook" ? "in the CRM as a new lead, without the answer" : "in the CRM";
     }

@@ -95,6 +95,24 @@ public class LookPeopleTests
     }
 
     [Fact]
+    public async Task Who_looks_for_a_town_hears_how_many_never_gave_one()
+    {
+        var (site, claude) = await OpenAsync();
+        await using var open = site;
+        await FillAsync(site);
+        async Task<string> Unknown(object ask) =>
+            (await AskAsync(claude, ask)).TryGetProperty("townUnknown", out var town) ? $"{town.GetProperty("count").GetInt32()} of {town.GetProperty("of").GetInt32()}" : "-";
+
+        // Emma is from Geneva and Nora from Lutry. Emma's second entry, Paul and both of Hugo's say nothing.
+        Assert.Equal("4 of 6", await Unknown(new { words = new[] { "Geneve" } }));
+        Assert.Equal("3 of 4", await Unknown(new { group = "waitlist", words = new[] { "Genève" }, groupBy = "status" }));
+        Assert.Equal("1 of 2", await Unknown(new { group = "waitlist", status = "waiting", words = new[] { "Genève" } }));
+        // Not a town, or one that nobody of these gave.
+        foreach (var ask in new object[] { new { }, new { words = new[] { "Hugo" } }, new { words = new[] { "Emma Genève" } }, new { group = "members", words = new[] { "Genève" } } })
+            Assert.Equal((ask, "-"), (ask, await Unknown(ask)));
+    }
+
+    [Fact]
     public async Task Pages_show_every_row_once_also_when_many_came_at_the_same_moment()
     {
         var (site, claude) = await OpenAsync();

@@ -70,6 +70,8 @@ public static class LookRecord
                 joinedWaitlist = Look.Day(a.CreatedAt),
                 waitingDays = club.WaitingDays(a),
                 referredBy = club.ReferrerName(a),
+                // One more with this entry, once it is accepted.
+                referrerFreeMonths = club.Referrer(a) is { } by ? club.FreeMonths(by) : (int?)null,
                 waitlistEntries = person.Entries.Count,
                 isMember = person.Accounts.Count > 0,
                 applicationCode = Look.Text(a.ApplicationCode),

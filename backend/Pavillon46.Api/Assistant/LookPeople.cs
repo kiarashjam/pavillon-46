@@ -22,6 +22,7 @@ public static class LookPeople
         public string Status => Member?.Status ?? Entry!.Status;
         public string Language => Member?.PreferredLanguage ?? Entry!.PreferredLanguage;
         public string CreatedAt => Member?.CreatedAt ?? Entry!.CreatedAt;
+        public string? City => Look.Text(Member?.City ?? Entry?.City);
         public string SortName => Look.Plain(Member is { } m ? $"{m.LastName} {m.FirstName}" : $"{Entry!.LastName} {Entry.FirstName}");
 
         /// <summary>The entry that says who referred them, for a member the one that brought them.</summary>
@@ -38,9 +39,14 @@ public static class LookPeople
         if (ask.WaitingLongerThanDays < 0) throw new Refusal("invalid_range", "waitingLongerThanDays must be 0 or more.");
         if (ask.WaitingLongerThanDays is not null && group == "members") throw new Refusal("unknown_choice", "Members are not waiting: ask for the waitlist.");
         var (days, page) = (Look.Days(ask.From, ask.To), Look.Page.Of(ask, groupBy is not null));
-        var (members, entries) = (LookSearch.Fitting(club, "member", ask.Words), LookSearch.Fitting(club, "applicant", ask.Words));
+        // Which rows fit the words, or null when nothing was said.
+        Func<Row, bool>? Fitting(string? field = null)
+        {
+            var (members, entries) = (LookSearch.Fitting(club, "member", ask.Words, field), LookSearch.Fitting(club, "applicant", ask.Words, field));
+            return members is null || entries is null ? null : row => (row.Member is null ? entries : members).Contains(row.Id);
+        }
 
-        var rows = (group == "waitlist" ? Enumerable.Empty<Member>() : club.Members).Select(m => new Row(m, null, club.PersonOf(m)))
+        var whoever = (group == "waitlist" ? Enumerable.Empty<Member>() : club.Members).Select(m => new Row(m, null, club.PersonOf(m)))
             .Concat((group == "members" ? Enumerable.Empty<Applicant>() : club.Applicants).Select(a => new Row(null, a, club.PersonOf(a))))
             .Where(row => status is null || row.Status == status || status == "waiting" && row.Status is "pending" or "reviewing")
             .Where(row => ask.WaitingLongerThanDays is not { } most || row.Entry is { } entry && club.WaitingDays(entry) > most)
@@ -54,8 +60,10 @@ public static class LookPeople
                 "start_unknown" => row.Member is { } m && string.IsNullOrEmpty(m.MembershipStartDate),
                 _ => true,
             })
-            .Where(row => days.Has(Look.DayOf(row.CreatedAt)))
-            .Where(row => (row.Member is null ? entries : members)?.Contains(row.Id) != false);
+            .Where(row => days.Has(Look.DayOf(row.CreatedAt))).ToList();
+        var rows = Fitting() is { } fits ? whoever.Where(fits) : whoever;
+        // Whoever asks for a town should know how many never said where they are from.
+        var isTown = Fitting("city") is { } from && whoever.Any(from);
 
         var sorted = (sort switch
         {
@@ -76,6 +84,7 @@ public static class LookPeople
         {
             total = sorted.Count,
             differentPeople = sorted.Select(row => row.Person).Distinct().Count(),
+            townUnknown = isTown ? new { count = whoever.Count(row => row.City is null), of = whoever.Count } : null,
             page = page.Number,
             items = page.Items(sorted, row => Show(club, row)),
             groups,
@@ -93,7 +102,7 @@ public static class LookPeople
             name = card.Title,
             email = Look.Text(row.Member?.Email ?? row.Entry?.Email),
             phone = Look.Text(row.Member?.Phone ?? row.Entry?.Phone),
-            city = Look.Text(row.Member?.City ?? row.Entry?.City),
+            city = row.City,
             status = row.Status,
             language = row.Language,
             since = card.Date,

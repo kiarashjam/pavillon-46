@@ -75,6 +75,23 @@ public sealed class MeetingChangesTests : IDisposable
     }
 
     [Fact]
+    public async Task What_the_CRM_refused_goes_there_once_more_with_the_answer()
+    {
+        var (mailbox, leads) = (new Mailbox(), new Leads());
+        await using var site = new Site { Replace = services => { mailbox.Instead(services); services.AddSingleton<ILeadsWebhookService>(leads); } };
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        await site.MeetingAsync("gil", "Gil Guest", Invented.Day(9), change: b => (b.CrmOrganizationId, b.CrmLeadId, b.Code, b.CrmBaseUrl) = ("", "", "", ""));
+        async Task<string?> CrmAsync() => (await (await claude.GetAsync("/api/assistant/look/record/meeting/gil")).JsonAsync()).GetProperty("facts").GetProperty("crm").GetString();
+
+        Assert.Equal("not in the CRM: it was refused, and is sent again only by hand or when somebody answers or cancels it", await CrmAsync());
+        Assert.True((await claude.PostAsJsonAsync(At("gil", "approve"), new { })).IsSuccessStatusCode);
+        // It is sent beside the answer.
+        for (var i = 0; i < 100 && await CrmAsync() != "in the CRM as a new lead, without the answer"; i++) await Task.Delay(50);
+        Assert.Equal("in the CRM as a new lead, without the answer", await CrmAsync());
+        Assert.Single(leads.Sent);
+    }
+
+    [Fact]
     public async Task A_booking_link_goes_once_to_the_address_on_the_record_and_books_in_that_name()
     {
         var mailbox = new Mailbox();
@@ -121,8 +138,11 @@ public sealed class MeetingChangesTests : IDisposable
         await SendAsync(new { kind = "guest", id = "mia" }).RefusedAsync(400, "unknown_choice");
         await SendAsync(new { id = "mia" }).RefusedAsync(400, "unknown_choice");
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(new { kind = "member", id = "mia", email = "other@example.com" })).StatusCode);
+        async Task<bool> SendsEmailsAsync() => (await (await claude.GetAsync("/api/admin/meetings/settings")).JsonAsync()).GetProperty("sendsEmails").GetBoolean();
+        Assert.True(await SendsEmailsAsync());
         mailbox.IsConfigured = false;
         await SendAsync(new { kind = "member", id = "mia" }).RefusedAsync(409, "email_not_configured");
+        Assert.False(await SendsEmailsAsync(), "Whoever is asked for a yes has to know before that no guest will be told.");
         Assert.Empty(mailbox.Mails);
     }
 

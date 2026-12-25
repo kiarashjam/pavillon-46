@@ -27,15 +27,17 @@ public class AdminMeetingsController : ControllerBase
     private readonly IMeetingStore _store;
     private readonly IMeetingCrmNotifier _crm;
     private readonly IMeetingLinkTokenService _links;
+    private readonly IMeetingEmailService _emails;
     private readonly IAdminStore _admins;
     private readonly ILogger<AdminMeetingsController> _logger;
 
-    public AdminMeetingsController(IMeetingService meetings, IMeetingStore store, IMeetingCrmNotifier crm, IMeetingLinkTokenService links, IAdminStore admins, ILogger<AdminMeetingsController> logger)
+    public AdminMeetingsController(IMeetingService meetings, IMeetingStore store, IMeetingCrmNotifier crm, IMeetingLinkTokenService links, IMeetingEmailService emails, IAdminStore admins, ILogger<AdminMeetingsController> logger)
     {
         _meetings = meetings;
         _store = store;
         _crm = crm;
         _links = links;
+        _emails = emails;
         _admins = admins;
         _logger = logger;
     }
@@ -64,6 +66,8 @@ public class AdminMeetingsController : ControllerBase
         // outside Development): with the waitlist first, only CadenceE
         // invitations could book. Admin-only: /health must not say it.
         bookingLinksAvailable = _links.IsAvailable,
+        // False: no guest is told of an answer, and no test of a newsletter goes out.
+        sendsEmails = _emails.IsConfigured,
         updatedAt = string.IsNullOrEmpty(s.UpdatedAt) ? null : s.UpdatedAt,
     };
 
