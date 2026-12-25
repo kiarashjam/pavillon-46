@@ -567,7 +567,7 @@ public class AdminNewslettersController : ControllerBase
         if (!DateTime.TryParse(
                 newsletter.SendClaimedAtUtc,
                 CultureInfo.InvariantCulture,
-                DateTimeStyles.RoundtripKind | DateTimeStyles.AdjustToUniversal,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
                 out var claimedAt))
         {
             return true;
