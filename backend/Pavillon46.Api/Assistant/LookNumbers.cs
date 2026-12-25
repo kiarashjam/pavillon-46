@@ -41,13 +41,15 @@ public sealed class LookNumbers
 
         /// <summary>
         /// What to compare with. A period that begins on the first of a month: the same days of the months before, and a
-        /// whole month with a whole one. Any other: as many days directly before.
+        /// whole month with a whole one. Any other: as many days directly before. Of one that is not over, only the days
+        /// until today: beside a whole month, half of one would look like a loss.
         /// </summary>
         public Span Before()
         {
-            if (From.Day != 1) return this with { From = From.AddDays(From.DayNumber - To.DayNumber - 1), To = From.AddDays(-1) };
-            var months = (To.Year - From.Year) * 12 + To.Month - From.Month + 1;
-            return this with { From = From.AddMonths(-months), To = To.Day == DateTime.DaysInMonth(To.Year, To.Month) ? From.AddDays(-1) : To.AddMonths(-months) };
+            var to = From <= Today && Today < To ? Today : To;
+            if (From.Day != 1) return this with { From = From.AddDays(From.DayNumber - to.DayNumber - 1), To = From.AddDays(-1) };
+            var months = (to.Year - From.Year) * 12 + to.Month - From.Month + 1;
+            return this with { From = From.AddMonths(-months), To = to.Day == DateTime.DaysInMonth(to.Year, to.Month) ? From.AddDays(-1) : to.AddMonths(-months) };
         }
     }
 

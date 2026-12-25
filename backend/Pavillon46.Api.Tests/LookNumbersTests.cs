@@ -42,6 +42,28 @@ public class LookNumbersTests
     }
 
     [Fact]
+    public async Task What_is_not_over_stands_beside_as_many_days_of_the_time_before()
+    {
+        await using var site = new Site();
+        DateOnly Today() => MeetingCalendar.TodayInZurich(site.Clock.GetUtcNow().UtcDateTime);
+        while (Today().Day != 12) site.Clock.Pass(TimeSpan.FromDays(1));
+        var (claude, today, first) = (await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna"))), Today(), Today().AddDays(-11));
+        async Task<(string?, string?)> BesideAsync(DateOnly from, DateOnly to)
+        {
+            var answer = await AskAsync(claude, new { what = "waitlist", from = $"{from:yyyy-MM-dd}", to = $"{to:yyyy-MM-dd}" });
+            var before = answer.GetProperty("before");
+            return (before.GetProperty("from").GetString(), before.GetProperty("to").GetString());
+        }
+        static (string?, string?) Days(DateOnly from, DateOnly to) => ($"{from:yyyy-MM-dd}", $"{to:yyyy-MM-dd}");
+
+        Assert.Equal(Days(first.AddMonths(-1), today.AddMonths(-1)), await BesideAsync(first, first.AddMonths(1).AddDays(-1)));
+        // A week of which three days are over, today with them.
+        Assert.Equal(Days(today.AddDays(-5), today.AddDays(-3)), await BesideAsync(today.AddDays(-2), today.AddDays(4)));
+        // Nothing of the next month is over yet: the whole of it beside the whole of this one.
+        Assert.Equal(Days(first, first.AddMonths(1).AddDays(-1)), await BesideAsync(first.AddMonths(1), first.AddMonths(2).AddDays(-1)));
+    }
+
+    [Fact]
     public async Task The_waitlist_and_referrals_are_counted_by_the_day_they_came()
     {
         await using var site = new Site();
