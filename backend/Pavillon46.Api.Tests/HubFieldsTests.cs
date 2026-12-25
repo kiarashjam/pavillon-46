@@ -24,21 +24,23 @@ public class HubFieldsTests
         await site.Get<IMemberStore>().UpsertAsync(new Member
         {
             Id = "m1", FirstName = "Mia", LastName = "Member", Email = "mia@example.com", Phone = "+41 00", City = "Lutry", Country = "CH", CreatedAt = now, LastLoginAt = now, MembershipStartDate = date,
+            UpdatedAt = now, ReferralCode = "P46-MIA", SuccessfulReferrals = 1,
         });
         await site.Get<IApplicantStore>().UpsertAsync(new Applicant
         {
             Id = "a1", FirstName = "Ari", LastName = "Applicant", Email = "ari@example.com", Phone = "+41 00", City = "Pully", Message = "Hello", ReferrerMemberId = "m1", ReferrerName = "Mia Member", CreatedAt = now,
+            UpdatedAt = now, ApplicationCode = "APP-1",
         });
         MeetingBooking Booking(string id) => new()
         {
             Id = id, Date = date, Time = "10:00", DurationMinutes = 30, FirstName = "Gil", LastName = "Guest", Email = "gil@example.com", Phone = "+41 00", Message = "Hello", Place = "Hotel",
-            HostId = "h1", HostName = "Anna", Status = MeetingStatuses.Requested, CreatedAt = now,
+            HostId = anna.Id, HostName = "Anna", Status = MeetingStatuses.Requested, CreatedAt = now,
         };
         await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b1"));
         await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b2"));
         await site.Get<INewsletterStore>().UpsertAsync(new Newsletter
         {
-            Id = "n1", TitleFr = "Hiver", TitleEn = "Winter", BodyFr = "Bonjour", BodyEn = "Hello", Tag = "winter", Status = "published", CreatedAt = now, PublishedAt = now,
+            Id = "n1", TitleFr = "Hiver", TitleEn = "Winter", BodyFr = "Bonjour", BodyEn = "Hello", Tag = "winter", Status = "published", CreatedAt = now, UpdatedAt = now, PublishedAt = now, CreatedByAdminId = anna.Id,
             LastSend = new NewsletterSendAudit { SentAt = now, Sent = 1 },
         });
         await site.CreateClient().PostAsJsonAsync("/api/activity/log", new { type = "page_view", path = "/", sessionId = "s1", ts = now });
@@ -55,6 +57,20 @@ public class HubFieldsTests
         await Gets("/api/admin/meetings/bookings", "bookings.", $"{Person} date time startsAt durationMinutes meetingType place message language hostId hostName");
         await Gets("/api/admin/newsletters", "newsletters.", "id titleFr titleEn bodyFr bodyEn tag status createdAt publishedAt lastSend.sentAt lastSend.sent lastSend.failed lastSend.testMode lastSend.kind audienceCount");
         await Gets($"/api/activity/summary?from={DateTime.UtcNow.AddDays(-1):yyyy-MM-dd}&to={DateTime.UtcNow.AddDays(1):yyyy-MM-dd}", "", "visitors pageViews topPages.path topPages.count complete");
+        const string record = "kind id title state related.kind related.id related.title related.detail related.date history.when history.what history.text";
+        await Gets("/api/assistant/look/record/member/m1", "", $"{record} emails phones version");
+        await Gets("/api/assistant/look/record/member/m1", "facts.", "city country language accountSince membershipStarts lastSignIn newsletters referralCode peopleReferred freeMonths freeMonthsInConsole");
+        await Gets("/api/assistant/look/record/applicant/a1", "", $"{record} emails phones version strangers.message history.who");
+        await Gets("/api/assistant/look/record/applicant/a1", "facts.", "city language joinedWaitlist waitingDays referredBy waitlistEntries isMember applicationCode");
+        await Gets("/api/assistant/look/record/meeting/b1", "", $"{record} emails phones strangers.place strangers.message");
+        await Gets("/api/assistant/look/record/meeting/b1", "facts.", "date time minutes way host language asked cameFrom crm");
+        await Gets("/api/assistant/look/record/newsletter/n1", "", "kind id title state text.en text.fr history.when version");
+        await Gets("/api/assistant/look/record/newsletter/n1", "facts.", "titleEn titleFr tag madeBy published lastSent receivedBy failed hasCover wouldGoTo");
+        await Gets($"/api/assistant/look/record/colleague/{anna.Id}", "", "kind id title state facts.meetingsToCome facts.requestsToAnswer");
+        const string person = "items.kind items.id items.name items.email items.phone items.city items.status items.language items.since";
+        await Sends("/api/assistant/look/people", new { group = "members" }, $"total differentPeople page {person} items.waitlistEntries items.peopleReferred items.freeMonths items.newsletters items.lastSignIn items.membershipStarts");
+        await Sends("/api/assistant/look/people", new { group = "waitlist" }, $"{person} items.waitingDays items.referredBy items.waitlistEntries items.isMember items.strangers.message");
+        await Sends("/api/assistant/look/people", new { groupBy = "referrer" }, "total groups.key groups.count groups.id");
         await Sends("/api/admin/meetings/bookings/b1/approve", new { }, "changed emailed");
         await Sends("/api/admin/meetings/bookings/b2/decline", new { }, "changed emailed");
         await Sends("/api/admin/newsletters", new { titleFr = "Été", titleEn = "Summer", bodyFr = "Bonjour", bodyEn = "Hello", tag = "summer" }, "id status");

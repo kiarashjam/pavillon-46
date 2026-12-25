@@ -16,6 +16,9 @@ public static class AssistantAddresses
         "GET /api/admin/meetings/bookings",
         "GET /api/admin/newsletters",
         "GET /api/activity/summary",
+        // Made for Claude: narrow answers of their own (AssistantLookController).
+        "GET /api/assistant/look/record/{kind}/{id}",
+        "POST /api/assistant/look/people",
     };
 
     /// <summary>Only for a connection that may change things, while ASSISTANT_CHANGES is on.</summary>

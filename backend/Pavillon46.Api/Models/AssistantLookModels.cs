@@ -1,0 +1,29 @@
+using System.Text.Json.Serialization;
+
+namespace Pavillon46.Api.Models;
+
+// What Claude's side sends to the look-ups (AssistantLookController). Everything may be left out. A field that nobody
+// knows is refused, not ignored: an answer without the filter that was asked for looks right and is wrong.
+
+public abstract class LookListRequest
+{
+    // Different wordings of the same thing: a row needs all words of one of them. At most 6.
+    public string[]? Words { get; set; }
+    // The first and the last day, both included, as yyyy-MM-dd in Swiss time.
+    public string? From { get; set; }
+    public string? To { get; set; }
+    // 1 to 100, 20 when left out; and the page, from 1.
+    public int? Take { get; set; }
+    public int? Page { get; set; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class LookPeopleRequest : LookListRequest
+{
+    public string? Group { get; set; }
+    public string? Status { get; set; }
+    public int? WaitingLongerThanDays { get; set; }
+    public string? Only { get; set; }
+    public string? GroupBy { get; set; }
+    public string? Sort { get; set; }
+}

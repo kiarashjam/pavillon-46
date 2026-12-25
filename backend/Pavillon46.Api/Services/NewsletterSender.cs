@@ -353,7 +353,7 @@ public class NewsletterSender : INewsletterSender
     /// <paramref name="email"/> is the non-null address — declared with
     /// <c>NotNullWhen</c> so callers get that guarantee from the type system
     /// instead of asserting it with <c>!</c>.</summary>
-    private static bool IsEligibleRecipient(Member m, [NotNullWhen(true)] out string? email)
+    public static bool IsEligibleRecipient(Member m, [NotNullWhen(true)] out string? email)
     {
         email = null;
         if (!string.Equals(m.Status, "active", StringComparison.OrdinalIgnoreCase)) return false;

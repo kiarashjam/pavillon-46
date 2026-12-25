@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
+using Pavillon46.Api.Assistant;
 using Pavillon46.Api.Configuration;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Monitoring;
@@ -82,6 +83,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<MeetingCrmNotifier
 builder.Services.AddSingleton<IMeetingService, MeetingService>();
 // Administrators' connections to Claude (AssistantController, AssistantGate).
 builder.Services.AddSingleton<IAssistantConnectionStore, AssistantConnectionStore>();
+// What Claude looks up (AssistantLookController).
+builder.Services.AddSingleton<ClubReader>();
 // Monitoring: the /health checks, the heartbeat of the meetings CRM sweep, the
 // de-duplicated alert lines, and Application Insights when
 // APPLICATIONINSIGHTS_CONNECTION_STRING is set (Monitoring/MonitoringSetup.cs).
