@@ -29,6 +29,8 @@ public class HubFieldsTests
             Id = "a1", FirstName = "Ari", LastName = "Applicant", Email = "ari@example.com", Phone = "+41 00", City = "Pully", Message = "Hello", ReferrerMemberId = "m1", ReferrerName = "Mia Member", CreatedAt = now,
             UpdatedAt = now, ApplicationCode = "APP-1",
         });
+        // Somebody else, who typed the member's address.
+        await site.Get<IApplicantStore>().UpsertAsync(new Applicant { Id = "a2", FirstName = "Max", LastName = "Member", Email = "mia@example.com", CreatedAt = now, UpdatedAt = now });
         MeetingBooking Booking(string id, string name = "Gil Guest", string phone = "+41 00") => new()
         {
             Id = id, Date = date, Time = "10:00", DurationMinutes = 30, FirstName = name.Split(' ')[0], LastName = name.Split(' ')[1], Email = $"{name.Split(' ')[0]}@example.com", Phone = phone, Message = "Hello", Place = "Hotel",
@@ -73,6 +75,7 @@ public class HubFieldsTests
         await Gets("/api/assistant/look/record/applicant/a1", "", $"{record} emails phones version strangers.message history.who");
         await Gets("/api/assistant/look/record/applicant/a1", "contact.", "firstName lastName phone city email");
         await Gets("/api/assistant/look/record/applicant/a1", "facts.", "city language joinedWaitlist waitingDays referredBy referrerFreeMonths waitlistEntries isMember applicationCode");
+        await Gets("/api/assistant/look/record/applicant/a2", "facts.", "isMember whyMember memberName");
         await Gets("/api/assistant/look/record/meeting/b1", "", $"{record} emails phones strangers.place strangers.message team.id team.name team.takesIt team.against");
         await Gets("/api/assistant/look/record/meeting/b1", "facts.", "date time minutes way host couldTake whyNot.name whyNot.against language asked cameFrom crm isMember");
         await Gets("/api/assistant/look/record/meeting/b2", "facts.", "whyMember");
@@ -83,7 +86,7 @@ public class HubFieldsTests
         await Sends("/api/assistant/look/search", new { words = new[] { "xaver" } }, "words.xaver");
         const string person = "items.kind items.id items.name items.email items.phone items.city items.status items.language items.since";
         await Sends("/api/assistant/look/people", new { group = "members" }, $"total differentPeople page {person} items.waitlistEntries items.peopleReferred items.freeMonths items.newsletters items.lastSignIn items.membershipStarts");
-        await Sends("/api/assistant/look/people", new { group = "waitlist" }, $"{person} items.waitingDays items.referredBy items.waitlistEntries items.isMember items.strangers.message");
+        await Sends("/api/assistant/look/people", new { group = "waitlist" }, $"{person} items.waitingDays items.referredBy items.waitlistEntries items.isMember items.whyMember items.memberName items.strangers.message");
         await Sends("/api/assistant/look/people", new { groupBy = "referrer" }, "total groups.key groups.count groups.id");
         await Sends("/api/assistant/look/people", new { words = new[] { "Pully" } }, "townUnknown.count townUnknown.of");
         await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.couldTake items.whyNot.name items.whyNot.against items.language "

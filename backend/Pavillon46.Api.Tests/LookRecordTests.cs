@@ -127,6 +127,58 @@ public class LookRecordTests
         Assert.Equal("same e-mail address, but another name", await WhyAsync("otherName"));
     }
 
+    /// <summary>A couple with one address: what is true of her account must not be told of him.</summary>
+    [Fact]
+    public async Task Whose_account_it_is_is_said_when_somebody_else_typed_its_address()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        await site.MemberAsync("nora", "Nora Weber", change: m => m.Phone = "+41 79 000 00 61");
+        await site.ApplicantAsync("herself", "Nora Weber", change: a => (a.Email, a.Phone) = ("nora@example.com", "+41 79 000 00 61"));
+        await site.ApplicantAsync("husband", "Paul Weber", change: a => (a.Email, a.Phone) = ("nora@example.com", "+41 79 000 00 99"));
+        await site.MeetingAsync("dinner", "Paul Weber", "2027-05-01", change: b => (b.Email, b.Phone) = ("nora@example.com", "+41 79 000 00 99"));
+        await site.ApplicantAsync("again", "Paul Weber", change: a => (a.Email, a.Phone) = ("paul@example.com", "+41 79 000 00 99"));
+        await site.ApplicantAsync("stranger", "Nora Weber", change: a => (a.Email, a.Phone) = ("other@example.com", "+41 79 000 00 98"));
+
+        static string Said(JsonElement of) => string.Join(" | ", new[] { "isMember", "whyMember", "memberName" }.Select(field => of.TryGetProperty(field, out var said) ? said.ToString() : "-"));
+        async Task<Dictionary<string, JsonElement>> ListAsync(string list) =>
+            (await (await claude.PostAsJsonAsync($"/api/assistant/look/{list}", new { })).JsonAsync()).GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("id").GetString()!);
+        var (people, meetings) = (await ListAsync("people"), await ListAsync("meetings"));
+        foreach (var (kind, id, said) in new[]
+        {
+            ("applicant", "herself", "True | same e-mail address, phone number and name | -"),
+            ("applicant", "husband", "True | same e-mail address, but another phone number and name | Nora Weber"),
+            ("meeting", "dinner", "True | same e-mail address, but another phone number and name | Nora Weber"),
+            ("applicant", "again", "True | only another entry of theirs has an account's e-mail address or phone number | Nora Weber"),
+            ("applicant", "stranger", "False | - | -"),
+        })
+        {
+            Assert.Equal($"{id}: {said}", $"{id}: {Said((await OpenAsync(claude, kind, id)).GetProperty("facts"))}");
+            Assert.Equal($"{id}: {said}", $"{id}: {Said((kind == "meeting" ? meetings : people)[id])}");
+        }
+        Assert.Equal("- | - | -", Said(people["nora"]));
+    }
+
+    [Theory]
+    [InlineData("Maël", "O’Brien", "Mael", "O'Brien", "")]
+    [InlineData("Jean-Pierre", "Favre", "Jean Pierre", " Favre", "")]
+    [InlineData("Jürg", "Müller", "Juerg", "Mueller", "")]
+    [InlineData("Jörg", "Weiß", "Joerg", "Weiss", "")]
+    [InlineData("Anna", "Keller", "Keller", "Anna", "")]
+    [InlineData("Anna", "Keller-Weber", "Anna", "Keller", "Anna Keller-Weber")]
+    public async Task A_name_that_is_written_in_another_way_is_the_same_name(string first, string last, string typedFirst, string typedLast, string whose)
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        await site.MemberAsync("member", $"{first} {last}", change: m => (m.FirstName, m.LastName) = (first, last));
+        await site.MeetingAsync("guest", "Some Guest", "2027-05-01", change: b => (b.FirstName, b.LastName, b.Email) = (typedFirst, typedLast, "member@example.com"));
+
+        var facts = (await OpenAsync(claude, "meeting", "guest")).GetProperty("facts");
+
+        Assert.Equal(whose.Length == 0 ? "same e-mail address and name" : "same e-mail address, but another name", facts.GetProperty("whyMember").GetString());
+        Assert.Equal(whose, facts.TryGetProperty("memberName", out var name) ? name.GetString() : "");
+    }
+
     [Fact]
     public async Task A_guest_who_is_a_member_only_through_another_entry_is_said_to_be_that()
     {
