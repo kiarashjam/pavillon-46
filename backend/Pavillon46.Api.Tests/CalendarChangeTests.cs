@@ -141,6 +141,18 @@ public sealed class CalendarChangeTests : IDisposable
     }
 
     [Fact]
+    public async Task One_date_more_than_a_person_can_have_is_refused_and_none_is_dropped()
+    {
+        await using var site = new Site();
+        var (claude, _, marc) = await TeamAsync(site);
+        var full = Enumerable.Range(20, MeetingHost.MaxDays).Select(Invented.Day).ToList();
+        await site.Get<IMeetingStore>().SaveHostAsync(new MeetingHost { Id = marc.Id, Days = full.Select(date => new MeetingHostDay { Date = date }).ToList() });
+
+        await claude.PutAsJsonAsync(Path, new { from = On(0), hosts = new[] { new { id = marc.Id, mode = "away" } } }).RefusedAsync(400, "too_many_dates");
+        Assert.Equal(full, (await site.Get<IMeetingStore>().ListHostsAsync()).Single(h => h.Id == marc.Id).Days.Select(d => d.Date));
+    }
+
+    [Fact]
     public async Task Changes_that_meet_all_stay()
     {
         await using var site = Invented.OnFiles(_folder);

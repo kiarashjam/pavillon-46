@@ -127,6 +127,19 @@ public sealed class MeetingChangesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_site_that_cannot_sign_a_booking_link_says_so()
+    {
+        var mailbox = new Mailbox();
+        await using var site = new Site { Replace = services => { mailbox.Instead(services); services.PostConfigure<MeetingOptions>(o => o.LinkSecret = "too short"); } };
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        await site.MemberAsync("mia", "Mia Example");
+
+        Assert.False((await (await claude.GetAsync("/api/admin/meetings/settings")).JsonAsync()).GetProperty("bookingLinksAvailable").GetBoolean());
+        await claude.PostAsJsonAsync("/api/admin/meetings/booking-links", new { kind = "member", id = "mia" }).RefusedAsync(409, "links_unavailable");
+        Assert.Empty(mailbox.Mails);
+    }
+
+    [Fact]
     public async Task The_record_says_who_could_take_a_meeting_and_nobody_is_told_who_does()
     {
         var mailbox = new Mailbox();

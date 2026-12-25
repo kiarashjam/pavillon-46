@@ -92,6 +92,7 @@ public sealed class NewsletterChangesTests : IDisposable
         await site.MemberAsync("mia", "Mia Example");
         // Published: like this, /send without an address would mail every member.
         await NewsletterAsync(site, "n1", "published");
+        await NewsletterAsync(site, "leaving", "published", n => n.SendClaimedAtUtc = DateTime.UtcNow.ToString("o"));
         Task<HttpResponseMessage> TestAsync(string id, object body) => claude.PostAsJsonAsync($"/api/admin/newsletters/{id}/test-to-me", body);
 
         foreach (var language in new[] { "en", "fr" })
@@ -107,6 +108,8 @@ public sealed class NewsletterChangesTests : IDisposable
         await TestAsync("n1", new { }).RefusedAsync(400, "unknown_choice");
         await TestAsync("n1", new { language = "de" }).RefusedAsync(400, "unknown_choice");
         await TestAsync("nobody", new { language = "en" }).RefusedAsync(404, "not_found");
+        // Not while it goes to the members.
+        await TestAsync("leaving", new { language = "en" }).RefusedAsync(409, "send_already_in_progress");
         Assert.Equal(HttpStatusCode.BadRequest, (await TestAsync("n1", new { language = "en", testEmails = new[] { "mia@example.com" } })).StatusCode);
         Assert.Equal(2, outbox.Mails.Count);
         var row = (await site.Get<INewsletterStore>().GetByIdAsync("n1"))!;
@@ -119,7 +122,7 @@ public sealed class NewsletterChangesTests : IDisposable
 
         // Ten within an hour, those that failed too.
         outbox.Answer = HttpStatusCode.Accepted;
-        for (var n = 4; n <= 10; n++) await (await TestAsync("n1", new { language = "en" })).JsonAsync();
+        for (var n = 5; n <= 10; n++) await (await TestAsync("n1", new { language = "en" })).JsonAsync();
         await TestAsync("n1", new { language = "en" }).RefusedAsync(429, "too_many_tests");
     }
 
