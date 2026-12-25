@@ -38,6 +38,8 @@ public static class AssistantAddresses
         "POST /api/admin/meetings/bookings/{id}/cancel",
         // Nobody is told, not even the colleague who gets it.
         "POST /api/admin/meetings/bookings/{id}/host",
+        // One more try to bring the CRM up to date. When it is, nothing is sent.
+        "POST /api/admin/meetings/bookings/{id}/resend",
         // One mail, to the address on the record of a member or of somebody on the waitlist.
         "POST /api/admin/meetings/booking-links",
         // Nobody is written to. Who referred the person gets their free month once, and sees every answer in the portal.

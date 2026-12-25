@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Services;
 
@@ -53,6 +54,24 @@ public sealed class MeetingChangesTests : IDisposable
         await claude.PostAsJsonAsync(At("nobody", "cancel"), new { }).RefusedAsync(404, "not_found");
         Assert.Empty(mailbox.Mails);
         Assert.True((await site.Get<IMeetingStore>().GetBookingAsync("past"))!.IsBooked());
+    }
+
+    [Fact]
+    public async Task What_the_CRM_lacks_is_sent_again_once_and_not_when_it_has_it()
+    {
+        var leads = new Leads { Fails = true };
+        await using var site = Invented.OnFiles(_folder, services => services.AddSingleton<ILeadsWebhookService>(leads));
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        // Asked for on the public page, long ago, and refused by the CRM then: no automatic try is left.
+        await site.MeetingAsync("gil", "Gil Guest", Invented.Day(9), change: b => (b.CrmOrganizationId, b.CrmLeadId, b.Code, b.CrmBaseUrl) = ("", "", "", ""));
+        async Task<bool> SyncedAsync() => (await (await claude.PostAsJsonAsync(At("gil", "resend"), new { })).JsonAsync()).GetProperty("synced").GetBoolean();
+
+        Assert.False(await SyncedAsync());
+        leads.Fails = false;
+        Assert.All(await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => SyncedAsync())), Assert.True);
+        Assert.True(await SyncedAsync());
+        Assert.Equal("gil@example.com", Assert.Single(leads.Sent).Email);
+        await claude.PostAsJsonAsync(At("nobody", "resend"), new { }).RefusedAsync(404, "not_found");
     }
 
     [Fact]

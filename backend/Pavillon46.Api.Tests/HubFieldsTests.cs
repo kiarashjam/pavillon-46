@@ -108,6 +108,7 @@ public class HubFieldsTests
         await Puts("/api/admin/meetings/days", away, days);
         await Sends("/api/admin/meetings/bookings/b1/host", new { hostId = anna.Id }, "booking.id booking.hostId booking.hostName");
         await Sends("/api/admin/meetings/bookings/b1/cancel", new { }, "booking.id booking.status emailed");
+        await Sends("/api/admin/meetings/bookings/b2/resend", new { }, "booking.id synced");
         await Sends("/api/admin/meetings/booking-links", new { kind = "member", id = "m1" }, "id name to language sent validUntil");
         await Puts("/api/admin/newsletters/n2/draft", new { version = now, titleEn = "Easter" }, "id status changed version before.titleFr before.titleEn before.bodyFr before.bodyEn before.tag");
         await Sends("/api/admin/newsletters/n2/test-to-me", new { language = "en" }, "id to language sent");
