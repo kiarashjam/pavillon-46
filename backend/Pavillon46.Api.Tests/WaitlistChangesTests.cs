@@ -96,6 +96,65 @@ public sealed class WaitlistChangesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_referral_by_word_of_mouth_is_one_entry_and_one_lead_and_nobody_is_written_to()
+    {
+        var (mailbox, leads) = (new Mailbox(), new Leads());
+        await using var site = Invented.OnFiles(_folder, services => { mailbox.Instead(services); services.AddSingleton<ILeadsWebhookService>(leads); });
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        await site.MemberAsync("mia", "Mia Example");
+        await site.MemberAsync("ben", "Ben Example");
+        async Task<JsonElement> ReferAsync(string by, string first, string email) =>
+            await (await claude.PostAsJsonAsync("/api/admin/referrals", new { memberId = by, firstName = first, lastName = "Example", email, language = "en" })).JsonAsync();
+        async Task<List<Applicant>> EntriesAsync() => (await site.Get<IApplicantStore>().ListAsync()).OrderBy(a => a.CreatedAt, StringComparer.Ordinal).ToList();
+
+        // The same twice, or two colleagues, at the same moment.
+        var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => ReferAsync("mia", "Tom", "tom@example.com")));
+        var first = Assert.Single(answers, a => a.GetProperty("changed").GetBoolean());
+        Assert.Equal((true, true, "Mia Example", "pending"), (first.GetProperty("newEntry").GetBoolean(), first.GetProperty("crmTold").GetBoolean(), first.GetProperty("referredBy").GetString(), first.GetProperty("status").GetString()));
+        var entry = Assert.Single(await EntriesAsync());
+        Assert.All(answers, a => Assert.Equal(entry.Id, a.GetProperty("id").GetString()));
+        Assert.Equal(("Tom Example", "tom@example.com", "mia", "en"), ($"{entry.FirstName} {entry.LastName}", entry.Email, entry.ReferrerMemberId, entry.PreferredLanguage));
+        Assert.Equal(new LeadPayload("Tom Example", "tom@example.com", "", "", "Referral from pavillon46.ch", "Mia Example", "mia@example.com", "P46-MIA", "en"), Assert.Single(leads.Sent));
+        Assert.Equal(1, (await site.Get<IMemberStore>().GetByIdAsync("mia"))!.ReferralCount);
+
+        // Ben referred him too: the team decides in the CRM who is credited, so both are said.
+        var second = await ReferAsync("ben", "Tom", "TOM@example.com");
+        Assert.Equal("Mia Example", Assert.Single(second.GetProperty("alsoReferredBy").EnumerateArray()).GetString());
+
+        // On the waitlist already, alone: that entry is the referral now. And without the CRM the referral still counts.
+        await site.ApplicantAsync("ada", "Ada Example");
+        leads.Fails = true;
+        var third = await ReferAsync("mia", "Ada", "ada@example.com");
+        Assert.Equal(("ada", true, false, false), (third.GetProperty("id").GetString(), third.GetProperty("changed").GetBoolean(), third.GetProperty("newEntry").GetBoolean(), third.GetProperty("crmTold").GetBoolean()));
+        Assert.Equal(3, (await EntriesAsync()).Count);
+        Assert.Equal(2, leads.Sent.Count);
+        Assert.Empty(mailbox.Mails);
+    }
+
+    [Fact]
+    public async Task A_referral_that_could_never_be_credited_is_refused()
+    {
+        var leads = new Leads();
+        await using var site = new Site { Replace = services => services.AddSingleton<ILeadsWebhookService>(leads) };
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        await site.MemberAsync("mia", "Mia Example");
+        await site.MemberAsync("ben", "Ben Example");
+        Task<HttpResponseMessage> ReferAsync(object body) => claude.PostAsJsonAsync("/api/admin/referrals", body);
+
+        await ReferAsync(new { memberId = "mia", firstName = "Tom", phone = "+41 79 555 01 02" }).RefusedAsync(400, "invalid_contact");
+        await ReferAsync(new { memberId = "mia" }).RefusedAsync(400, "invalid_contact");
+        await ReferAsync(new { memberId = "mia", email = "tom@example.com" }).RefusedAsync(400, "invalid_contact");
+        await ReferAsync(new { memberId = "mia", firstName = "Tom", email = "tom at example" }).RefusedAsync(400, "invalid_contact");
+        await ReferAsync(new { memberId = "mia", firstName = "Tom", email = "tom@example.com", language = "de" }).RefusedAsync(400, "unknown_choice");
+        await ReferAsync(new { memberId = "nobody", firstName = "Tom", email = "tom@example.com" }).RefusedAsync(404, "not_found");
+        await ReferAsync(new { memberId = "mia", firstName = "Ben", email = "ben@example.com" }).RefusedAsync(409, "already_member");
+        await ReferAsync(new { memberId = "mia", firstName = "Mia", email = "mia@example.com" }).RefusedAsync(409, "already_member");
+        Assert.Equal(HttpStatusCode.BadRequest, (await ReferAsync(new { memberId = "mia", firstName = "Tom", email = "tom@example.com", status = "accepted" })).StatusCode);
+        Assert.Empty(await site.Get<IApplicantStore>().ListAsync());
+        Assert.Empty(leads.Sent);
+    }
+
+    [Fact]
     public async Task Changes_that_meet_all_stay()
     {
         await using var site = Invented.OnFiles(_folder, services => services.AddSingleton(sp => Slow<IApplicantStore>.Around(ActivatorUtilities.CreateInstance<ApplicantStore>(sp))));

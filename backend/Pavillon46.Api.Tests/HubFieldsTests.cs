@@ -114,6 +114,7 @@ public class HubFieldsTests
         const string contact = "id name changed version before.firstName before.lastName before.phone before.city";
         await Patches("/api/admin/members/m1/contact", new { version = now, city = "Pully" }, $"{contact} before.country before.language before.membershipStarts");
         await Patches("/api/admin/applicants/a1/contact", new { version = now, city = "Lutry" }, $"{contact} before.email");
+        await Sends("/api/admin/referrals", new { memberId = "m1", firstName = "Tom", lastName = "Friend", email = "tom@example.com" }, "id name status changed newEntry referredBy crmTold");
         await Puts("/api/admin/applicants/a1/status", new { status = "accepted", expected = "pending" }, "id name before status changed rewarded");
         await Sends("/api/admin/newsletters", new { titleFr = "Été", titleEn = "Summer", bodyFr = "Bonjour", bodyEn = "Hello", tag = "summer" }, "id status");
 

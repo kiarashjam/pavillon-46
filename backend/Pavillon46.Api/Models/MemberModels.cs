@@ -235,6 +235,10 @@ public record UpdateApplicantRequest(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public record AnswerApplicantRequest(string? Status, string? Expected);
 
+// A referral that a member passed on to the team. The email is needed: a referral is kept and credited by it.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record RecordReferralRequest(string? MemberId, string? FirstName, string? LastName, string? Email, string? Phone, string? Language);
+
 // How somebody is reached, corrected. What is left out stays, "" empties it, and any other field is refused.
 public abstract class ChangeContactRequest
 {

@@ -72,3 +72,18 @@ public sealed class Outbox : HttpMessageHandler
         return new HttpResponseMessage(Answer) { Content = new StringContent("SECRET words of the mail service") };
     }
 }
+
+/// <summary>Takes the leads that the site sends to the CRM.</summary>
+public sealed class Leads : ILeadsWebhookService
+{
+    public List<LeadPayload> Sent { get; } = new();
+    /// <summary>The CRM does not answer.</summary>
+    public bool Fails { get; set; }
+
+    public Task<WebhookResult> PostLeadAsync(LeadPayload lead, CancellationToken ct = default)
+    {
+        if (Fails) throw new HttpRequestException("refused");
+        lock (Sent) Sent.Add(lead);
+        return Task.FromResult(new WebhookResult { Ok = true, Attempted = true });
+    }
+}

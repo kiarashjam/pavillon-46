@@ -242,17 +242,7 @@ public class MembersController : ControllerBase
         // the member's referral submission.
         try
         {
-            var lead = new LeadPayload(
-                Name: $"{firstName} {lastName}".Trim(),
-                Email: email,
-                Phone: phone,
-                CompanyName: "",
-                Source: "Referral from pavillon46.ch",
-                ReferredBy: referrerName,
-                ReferrerEmail: member.Email,
-                ReferralCode: member.ReferralCode,
-                Language: result.Language);
-            await _webhook.PostLeadAsync(lead, ct);
+            await _webhook.PostLeadAsync(LeadPayload.Referred($"{firstName} {lastName}".Trim(), email, phone, member, result.Language), ct);
         }
         catch (Exception ex)
         {

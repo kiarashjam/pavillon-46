@@ -108,7 +108,12 @@ public record LeadPayload(
     // The person's communication language, "fr" or "en": the visitor's on a waitlist sign-up,
     // the one the referring member chose (or the person's own, when known here) on a referral.
     [property: JsonPropertyName("language")] string? Language = null
-);
+)
+{
+    /// <summary>Somebody whom a member referred.</summary>
+    public static LeadPayload Referred(string name, string email, string phone, Member by, string language) =>
+        new(name, email, phone, "", "Referral from pavillon46.ch", $"{by.FirstName} {by.LastName}".Trim(), by.Email, by.ReferralCode, language);
+}
 
 public class WebhookResult
 {

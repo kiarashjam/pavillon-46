@@ -45,6 +45,8 @@ public static class AssistantAddresses
         // How somebody is reached. Not a member's email, which is their sign-in, and nothing that is for the team only.
         "PATCH /api/admin/members/{id}/contact",
         "PATCH /api/admin/applicants/{id}/contact",
+        // Whom a member referred by word of mouth. "POST applicants" stays closed: it looks for no duplicate and tells the CRM nothing.
+        "POST /api/admin/referrals",
         // The booking page shows it at once. Nobody is written to, and what is booked stays.
         "PUT /api/admin/meetings/days",
         // Always a draft. Publishing, sending and changing what members see already are not here.

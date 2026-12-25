@@ -41,9 +41,10 @@ public interface IReferralLedger
 {
     /// <summary>
     /// A friend who used a member's code on the public form: recorded as that member's pending
-    /// referral, once per person and referrer.
+    /// referral, once per person and referrer. Null when there is no email to record it under, or
+    /// only the member's own.
     /// </summary>
-    Task RecordPendingAsync(Member referrer, string firstName, string lastName, string email, string phone, string language, CancellationToken ct = default);
+    Task<RecordedReferral?> RecordPendingAsync(Member referrer, string firstName, string lastName, string email, string phone, string language, CancellationToken ct = default);
 
     /// <summary>
     /// A referral from the member portal's form. Recorded as this member's pending referral,
@@ -86,6 +87,9 @@ public interface IReferralLedger
     Task<bool> AnswerAsync(Applicant applicant, string status, string by, CancellationToken ct = default);
 }
 
+/// <summary>The entry that holds a referral. Not changed: this member referred them before. Not new: they were on the waitlist alone.</summary>
+public sealed record RecordedReferral(Applicant Entry, bool Changed, bool NewEntry);
+
 public sealed class ReferralLedger : IReferralLedger
 {
     // One change at a time: two deliveries of the same handoff must not reward twice, and two
@@ -105,19 +109,21 @@ public sealed class ReferralLedger : IReferralLedger
         _logger = logger;
     }
 
-    public async Task RecordPendingAsync(Member referrer, string firstName, string lastName, string email, string phone, string language, CancellationToken ct = default)
+    public async Task<RecordedReferral?> RecordPendingAsync(Member referrer, string firstName, string lastName, string email, string phone, string language, CancellationToken ct = default)
     {
         email = email.Trim();
-        if (email.Length == 0 || Same(email, referrer.Email)) return;
+        if (email.Length == 0 || Same(email, referrer.Email)) return null;
         await Gate.WaitAsync(ct);
         try
         {
             var all = await _applicants.ListAsync(ct);
-            if (all.Any(a => Same(a.Email, email) && a.ReferrerMemberId == referrer.Id)) return;
+            if (all.FirstOrDefault(a => Same(a.Email, email) && a.ReferrerMemberId == referrer.Id) is { } before) return new RecordedReferral(before, false, false);
             var now = DateTime.UtcNow.ToString("o");
             // Signed up before, alone, and still waiting: that row is now this member's referral,
             // shown to them as this sign-up.
-            if (Waiting(all, email) is { } waiting)
+            var waiting = Waiting(all, email);
+            var entry = waiting ?? New(referrer, firstName, lastName, email, phone, language, now);
+            if (waiting is not null)
             {
                 Attach(waiting, referrer, new ReferralAsTyped
                 {
@@ -131,10 +137,11 @@ public sealed class ReferralLedger : IReferralLedger
             }
             else
             {
-                await _applicants.AddAsync(New(referrer, firstName, lastName, email, phone, language, now), ct);
+                await _applicants.AddAsync(entry, ct);
             }
             await CountAsync(referrer.Id, referrals: 1, accepted: 0, now, ct);
             _logger.LogInformation("referral.pending referrer={ReferrerId}", referrer.Id);
+            return new RecordedReferral(entry, true, waiting is null);
         }
         finally
         {

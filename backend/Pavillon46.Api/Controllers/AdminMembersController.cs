@@ -17,6 +17,7 @@ public class AdminMembersController : ControllerBase
     private readonly IEmailService _email;
     private readonly IPasswordResetTokenStore _resetTokens;
     private readonly IReferralLedger _referrals;
+    private readonly ILeadsWebhookService _webhook;
     private readonly AuthOptions _auth;
     private readonly ILogger<AdminMembersController> _logger;
 
@@ -26,6 +27,7 @@ public class AdminMembersController : ControllerBase
         IEmailService email,
         IPasswordResetTokenStore resetTokens,
         IReferralLedger referrals,
+        ILeadsWebhookService webhook,
         IOptions<AuthOptions> auth,
         ILogger<AdminMembersController> logger)
     {
@@ -34,6 +36,7 @@ public class AdminMembersController : ControllerBase
         _email = email;
         _resetTokens = resetTokens;
         _referrals = referrals;
+        _webhook = webhook;
         _auth = auth.Value;
         _logger = logger;
     }
@@ -449,6 +452,48 @@ public class AdminMembersController : ControllerBase
             await _applicants.UpsertAsync(applicant, ct);
         }
         return new { id = applicant.Id, name = $"{applicant.FirstName} {applicant.LastName}".Trim(), changed = after is not null, version = applicant.UpdatedAt, before };
+    }
+
+    /// <summary>
+    /// A referral that a member passed on to the team by word of mouth, recorded like one from the
+    /// public form: the member sees it, CadenceE gets a lead, and the person is told nothing. The
+    /// same once more is neither a second referral nor a second lead.
+    /// </summary>
+    [HttpPost("referrals")]
+    [AnswersRefusals]
+    public async Task<object> RecordReferral([FromBody] RecordReferralRequest body, CancellationToken ct)
+    {
+        var language = Look.Choice("language", body.Language, "fr", "en") ?? "fr";
+        var person = Contact.Of(new Applicant()).With(new ChangeApplicantContactRequest { FirstName = body.FirstName, LastName = body.LastName, Email = body.Email, Phone = body.Phone }, "");
+        if (person is not { Email.Length: > 0 }) throw new Refusal("invalid_contact", "An email address is needed: a referral is credited by it.");
+        var by = await _members.GetByIdAsync(body.MemberId ?? "", ct) ?? throw new Refusal("not_found", "There is no such member.", StatusCodes.Status404NotFound);
+        var recorded = await _members.GetByEmailAsync(person.Email, ct) is null
+            ? await _referrals.RecordPendingAsync(by, person.FirstName, person.LastName, person.Email, person.Phone, language, ct)
+            : null;
+        if (recorded is null) throw new Refusal("already_member", "A member has this address already. Who referred them is set in the CRM.", StatusCodes.Status409Conflict);
+
+        var crmTold = false;
+        try
+        {
+            if (recorded.Changed) crmTold = (await _webhook.PostLeadAsync(LeadPayload.Referred($"{person.FirstName} {person.LastName}".Trim(), person.Email, person.Phone, by, language), CancellationToken.None)).Ok;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Referral lead webhook failed for applicant {Id}", recorded.Entry.Id);
+        }
+
+        var others = (await _applicants.ListByEmailAsync(person.Email, ct)).Where(a => a.ReferrerMemberId.Length > 0 && a.ReferrerMemberId != by.Id).Select(a => a.ReferrerName).Distinct().ToList();
+        return new
+        {
+            id = recorded.Entry.Id,
+            name = $"{recorded.Entry.FirstName} {recorded.Entry.LastName}".Trim(),
+            status = recorded.Entry.Status,
+            changed = recorded.Changed,
+            newEntry = recorded.NewEntry,
+            referredBy = $"{by.FirstName} {by.LastName}".Trim(),
+            alsoReferredBy = others.Count > 0 ? others : null,
+            crmTold,
+        };
     }
 
     [HttpDelete("applicants/{id}")]
