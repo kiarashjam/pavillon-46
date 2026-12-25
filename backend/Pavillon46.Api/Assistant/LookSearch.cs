@@ -66,7 +66,7 @@ public static class LookSearch
             yield return Record(m, m.Phone, new("name", $"{m.FirstName} {m.LastName}", Name), new("email", m.Email, Email), new("city", m.City, Fact), Code(m.ReferralCode));
         foreach (var a in club.Applicants)
             yield return Record(a, a.Phone, new("name", $"{a.FirstName} {a.LastName}", Name), new("email", a.Email, Email), new("city", a.City, Fact), Code(a.ApplicationCode),
-                new("referred by", club.ReferrerName(a), Fact), new("message", a.Message, Running));
+                new("referred by", club.ReferrerName(a), Fact), new("message", Look.Theirs(a.Message), Running));
         foreach (var b in club.Meetings)
             yield return Record(b, b.Phone, new("name", $"{b.FirstName} {b.LastName}", Name), new("email", b.Email, Email), new("place", b.Place, Fact), new("with", club.HostName(b), Running), new("message", b.Message, Running));
         foreach (var n in club.Newsletters)

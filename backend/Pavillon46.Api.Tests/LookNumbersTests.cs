@@ -137,5 +137,7 @@ public class LookNumbersTests
             await claude.PostAsJsonAsync(Path, ask).RefusedAsync(400, "unknown_choice");
         await claude.PostAsJsonAsync(Path, new { what = "waitlist", from = "2001-01-01" }).RefusedAsync(400, "invalid_range");
         Assert.True((await AskAsync(claude, new { what = "waitlist" })).GetProperty("soFar").GetBoolean());
+        // The last month there is.
+        Assert.Equal("9999-11-30", (await AskAsync(claude, new { what = "waitlist", from = "9999-12-01", to = "9999-12-31" })).GetProperty("before").GetProperty("to").GetString());
     }
 }

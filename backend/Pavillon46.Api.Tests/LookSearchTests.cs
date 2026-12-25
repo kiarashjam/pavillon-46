@@ -39,6 +39,7 @@ public class LookSearchTests
             ("Mia Jaquet", "member mia exact, applicant mia exact, applicant ada exact"),
             ("079 555 01 23", "member mia exact"),
             ("P46-MIA", "member mia exact"),
+            ("who has pav-mia", "member mia exact"),
             ("Geneva", "member mia exact"),
             ("app-7kq2xn", "applicant ada exact"),
             ("lake wedding", "applicant ada exact"),
@@ -90,7 +91,7 @@ public class LookSearchTests
     {
         var (site, claude, _) = await OpenAsync();
         await using var open = site;
-        foreach (var said in new[] { "Jacket", "wedding", "Weber", "Geneva", "Xaver", "P46-MIA" })
+        foreach (var said in new[] { "Jacket", "wedding", "Weber", "Geneva", "Xaver", "P46-MIA", "PAV-MIA" })
         {
             // What fits only a little is shown when nothing better is there, and is on no list.
             var answer = await AskAsync(claude, new { words = new[] { said } });

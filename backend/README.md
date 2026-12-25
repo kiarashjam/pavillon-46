@@ -195,9 +195,10 @@ applicant's id and fails nothing. Without SendGrid it is skipped (`referral.noti
 **Referrals taken down by the team.** When "Referred by" is set in CadenceE on someone who has not
 signed yet, the `member.referrer` event records it as that member's pending referral, like one from
 the public form: once per person and member, no email to the person (the team is already in touch)
-and nothing sent back to CadenceE. The person's own waitlist row, if they have one, becomes it. If
-the team later names someone else, both stay pending until the person signs; the handoff then
-credits the one it names and closes the other as "Not retained".
+and nothing sent back to CadenceE. The person's own waitlist row, if they have one, becomes it, and
+the member's portal shows what CadenceE sent, never that row. If the team later names someone else,
+both stay pending until the person signs; the handoff then credits the one it names and closes the
+other as "Not retained".
 
 **The club's team decides who is credited**, in CadenceE ("Referred by" on the lead, then the
 conversion). When the CRM welcomes someone (`deal.onboarding`) or names their referrer later
@@ -205,8 +206,9 @@ conversion). When the CRM welcomes someone (`deal.onboarding`) or names their re
 has none (their own waitlist row becomes it, if any) — else, when it names nobody who is a member
 here, the first referral recorded here. Its referrer gets a successful referral and
 `REFERRAL_BONUS_POINTS`, once, however often the event is delivered; a referral already credited is
-never credited again or moved. The other members' open referrals of that person are closed as
-`declined` ("Not retained" in their portal, naming nobody). The referrer is found by code, then email.
+never credited again or moved. One whose acceptance was taken back since is open again. The other
+members' open referrals of that person are closed as `declined` ("Not retained" in their portal,
+naming nobody). The referrer is found by code, then email.
 
 **Referral codes** are `P46-` and three characters (`P46-7KQ`; no 0/O/1/I/L), drawn unique. Codes
 made before December 2026 start `PAV-`: they keep their characters and every lookup — the waitlist
@@ -519,7 +521,7 @@ company's other systems: change them only together.
 | `POST` | `/api/assistant/look/numbers` | admin | `{ what, from?, to?, by? }`: waitlist, referrals, members, meetings, newsletters or visitors in a period, beside the period before |
 | `POST` | `/api/assistant/look/news` | admin | `{ since, take? }`: what happened since then |
 
-The last two allow 60 calls a minute per IP together (`429 rate_limited`).
+`connect` and `session` allow 60 calls a minute per IP together (`429 rate_limited`).
 
 - **What such a session reaches** is decided in one place, before anything answers: `AssistantGate`
   lets it through to the addresses in `AssistantAddresses` (one list for looking things up, one for
@@ -532,6 +534,8 @@ The last two allow 60 calls a minute per IP together (`429 rate_limited`).
   test of it to the administrator. **What it may not:** publish or send a newsletter, delete anything,
   change a member's email address, accounts or settings. It is never shown the notes about a member,
   the reference of a contract, a password or a colleague's email address.
+- **One person** is every row with the same email address. A row under another first name is still
+  listed, with its own name, but its phone and its words are not given as the person's.
 - **The search** (`Assistant/Search.cs`, with its examples in `cases.json`) is the same file, letter
   for letter, in the other systems that Claude looks through, so that a name is found everywhere in
   the same way. Change it in all of them or in none.

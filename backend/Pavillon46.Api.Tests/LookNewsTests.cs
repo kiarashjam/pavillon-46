@@ -69,6 +69,8 @@ public class LookNewsTests
     [InlineData(null)]
     [InlineData("last week")]
     [InlineData("2020-01-01")]
+    [InlineData("0001-01-01")]
+    [InlineData("9999-12-31")]
     [InlineData("2099-01-01")]
     public async Task A_moment_that_cannot_be_answered_for_is_refused(string? since)
     {

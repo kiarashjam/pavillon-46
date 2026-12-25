@@ -24,9 +24,8 @@ public static class LookPeople
         public string CreatedAt => Member?.CreatedAt ?? Entry!.CreatedAt;
         public string SortName => Look.Plain(Member is { } m ? $"{m.LastName} {m.FirstName}" : $"{Entry!.LastName} {Entry.FirstName}");
 
-        /// <summary>The entry that says who referred them. For a member the one that was credited, when there are several.</summary>
-        public Applicant? Referral { get; } = (Entry is null ? Person.Entries.OrderByDescending(a => a.Status == "accepted") : new[] { Entry }.AsEnumerable())
-            .FirstOrDefault(a => !string.IsNullOrEmpty(a.ReferrerMemberId));
+        /// <summary>The entry that says who referred them, for a member the one that brought them.</summary>
+        public Applicant? Referral { get; } = Entry is null ? Person.BroughtBy.FirstOrDefault() : string.IsNullOrEmpty(Entry.ReferrerMemberId) ? null : Entry;
     }
 
     public static object Of(Club club, LookPeopleRequest ask)
@@ -107,7 +106,7 @@ public static class LookPeople
             newsletters = row.Member is null ? null : row.Member.NewsletterOptOut ? "off" : "on",
             lastSignIn = row.Member is null ? null : Look.Moment(row.Member.LastLoginAt) ?? "never",
             membershipStarts = row.Member is { } member ? Club.MembershipStarts(member) : null,
-            strangers = Look.Text(row.Entry?.Message) is { } message ? new { message = Look.Start(message, 200) } : null,
+            strangers = Look.Theirs(row.Entry?.Message) is { } message ? new { message = Look.Start(message, 200) } : null,
         };
     }
 }

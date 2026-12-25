@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Pavillon46.Api.Models;
+using Pavillon46.Api.Security;
 using Pavillon46.Api.Services;
 
 namespace Pavillon46.Api.Assistant;
@@ -58,10 +59,18 @@ public static class Look
     /// <summary>A text for an answer: null when there is none, which the JSON leaves out.</summary>
     public static string? Text(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    /// <summary>What to look for, said in several ways: the same thing in other words or languages.</summary>
+    /// <summary>What somebody on the waitlist, or the member who referred them, wrote: without the sentence that the site itself starts a message with.</summary>
+    public static string? Theirs(string? message)
+    {
+        var text = message ?? "";
+        foreach (var own in new[] { Applicant.JoinedOnTheSite, Applicant.ReferredInTheCrm }) if (text.StartsWith(own, StringComparison.Ordinal)) text = text[own.Length..];
+        return Text(text);
+    }
+
+    /// <summary>What to look for, said in several ways: the same thing in other words or languages. A code of before December 2026 is meant as it is written now.</summary>
     public static List<string> Wordings(string[]? said)
     {
-        var wordings = (said ?? Array.Empty<string>()).Where(w => !string.IsNullOrWhiteSpace(w)).ToList();
+        var wordings = (said ?? Array.Empty<string>()).Where(w => !string.IsNullOrWhiteSpace(w)).Select(ReferralCodes.InText).ToList();
         return wordings.Count > 6 || wordings.Any(w => w.Length > 100) ? throw new Refusal("invalid_words", "At most 6 wordings of 100 letters each.") : wordings;
     }
 

@@ -236,12 +236,15 @@ public sealed class Club
             case Newsletter n:
                 Add(n.CreatedAt, "newsletter_draft", "Draft made", AdminName(n.CreatedByAdminId), n.CreatedByAdminId);
                 Add(n.PublishedAt, "newsletter_published", "Published in the member portal");
-                foreach (var send in SendsOf(n)) Add(send.SentAt, "newsletter_sent", $"Sent to {send.Sent} members", AdminName(send.AdminId), send.AdminId);
-                if (n.LastTestSend is { } test) Add(test.SentAt, "newsletter_test", "Last test sent", AdminName(test.AdminId), test.AdminId);
+                foreach (var send in SendsOf(n)) Add(send.SentAt, "newsletter_sent", IsSecondTry(send) ? $"Sent again to {send.Sent} members it had not reached" : $"Sent to {send.Sent} members", AdminName(send.AdminId), send.AdminId);
+                if (n.LastTestSend is { } test) Add(test.SentAt, "newsletter_test", test.Sent > 0 ? "Last test sent" : "The last test could not be sent", AdminName(test.AdminId), test.AdminId);
                 break;
         }
         return known;
     }
+
+    /// <summary>A send only to those whom the one before did not reach (NewsletterSender.KindName).</summary>
+    public static bool IsSecondTry(NewsletterSendAudit send) => send.Kind == "resend";
 
     /// <summary>The sends to members, newest first. Rows from before the history was kept have only the last one.</summary>
     public static IEnumerable<NewsletterSendAudit> SendsOf(Newsletter n) =>

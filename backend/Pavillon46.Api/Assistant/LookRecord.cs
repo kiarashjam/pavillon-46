@@ -43,7 +43,7 @@ public static class LookRecord
                 membershipStarts = Club.MembershipStarts(m),
                 lastSignIn = Look.Moment(m.LastLoginAt) ?? "never",
                 newsletters = m.NewsletterOptOut ? "off" : "on",
-                referredBy = Look.Text(string.Join(", ", person.Entries.Select(club.ReferrerName).Where(name => name is not null).Distinct())),
+                referredBy = Look.Text(string.Join(", ", person.BroughtBy.Select(club.ReferrerName).Where(name => name is not null).Distinct())),
                 referralCode = Look.Text(m.ReferralCode),
                 peopleReferred = club.ReferredBy(m).Count(),
                 // What the member reads in their portal. The console counts apart, and the two can differ.
@@ -52,8 +52,8 @@ public static class LookRecord
             },
             strangers: new
             {
-                waitlistMessage = Newest(person.Entries, a => a.CreatedAt, a => a.Message),
-                meetingMessage = Newest(person.Meetings, b => b.CreatedAt, b => b.Message),
+                waitlistMessage = Newest(person.BroughtBy.Concat(person.Entries.Where(a => string.IsNullOrEmpty(a.ReferrerMemberId))).Where(a => Person.MayBeOne(a, m)), a => a.CreatedAt, a => Look.Theirs(a.Message)),
+                meetingMessage = Newest(person.Meetings.Where(b => Person.MayBeOne(b, m)), b => b.CreatedAt, b => b.Message),
             },
             contact: Contact.Of(m),
             version: m.UpdatedAt);
@@ -74,7 +74,7 @@ public static class LookRecord
                 isMember = person.Accounts.Count > 0,
                 applicationCode = Look.Text(a.ApplicationCode),
             },
-            strangers: new { message = Look.Text(a.Message) },
+            strangers: new { message = Look.Theirs(a.Message) },
             contact: Contact.Of(a),
             version: a.UpdatedAt);
     }
@@ -111,7 +111,10 @@ public static class LookRecord
 
     private static object OfNewsletter(Club club, Newsletter n)
     {
-        var last = Club.SendsOf(n).FirstOrDefault();
+        var sends = Club.SendsOf(n).ToList();
+        var last = sends.FirstOrDefault();
+        // Whom it did not reach get it once more on their own: that and the send before are one.
+        var tries = sends.TakeWhile(Club.IsSecondTry).Count() + 1;
         return Answer(club, n, n.Status,
             facts: new
             {
@@ -121,7 +124,7 @@ public static class LookRecord
                 madeBy = club.AdminName(n.CreatedByAdminId),
                 published = Look.Day(n.PublishedAt),
                 lastSent = Look.Day(last?.SentAt),
-                receivedBy = last?.Sent,
+                receivedBy = last is null ? (int?)null : sends.Take(tries).Sum(send => send.Sent),
                 failed = last?.Failed,
                 hasCover = !string.IsNullOrWhiteSpace(n.CoverImageUrl),
                 wouldGoTo = club.Members.Count(m => NewsletterSender.IsEligibleRecipient(m, out _)),
@@ -141,16 +144,20 @@ public static class LookRecord
     }
 
     /// <summary>A person's file: their other rows, who referred them and whom they referred, and all that happened.</summary>
-    /// <remarks>emails and phones are of all their rows; contact is what this one row says, which is what can be corrected.</remarks>
+    /// <remarks>
+    /// emails and phones are of all their rows, except of one under another first name: anybody can type a member's address on
+    /// the public page. contact is what this one row says, which is what can be corrected.
+    /// </remarks>
     private static object Answer(Club club, object row, string state, Person person, object facts, object strangers, Contact contact, string? version)
     {
         var rows = person.Rows.OrderByDescending(r => r == row).ToList();
+        var named = rows.Where(r => Person.MayBeOne(r, row)).ToList();
         var referrers = person.Entries.Where(a => club.Referrer(a) is not null)
             .Select(a => club.CardOf(club.Referrer(a)!) with { Detail = $"referred them, {a.Status}", Date = Look.Day(a.AsReferred?.ReferredAt ?? a.CreatedAt) });
         var referred = person.Accounts.SelectMany(club.ReferredBy).Select(a => club.CardOf(a) with { Detail = $"referred by them, {a.Status}" });
         return Answer(club, row, state, facts, strangers,
-            emails: Different(rows.Select(r => r switch { Member m => m.Email, Applicant a => a.Email, MeetingBooking b => b.Email, _ => null })),
-            phones: Different(rows.Select(r => r switch { Member m => m.Phone, Applicant a => a.Phone, MeetingBooking b => b.Phone, _ => null })),
+            emails: Different(named.Select(r => r switch { Member m => m.Email, Applicant a => a.Email, MeetingBooking b => b.Email, _ => null })),
+            phones: Different(named.Select(r => r switch { Member m => m.Phone, Applicant a => a.Phone, MeetingBooking b => b.Phone, _ => null })),
             related: rows.Skip(1).Select(club.CardOf).Concat(referrers).Concat(referred),
             happened: rows,
             contact: contact,
@@ -184,7 +191,7 @@ public static class LookRecord
         };
     }
 
-    private static string? Newest<T>(IEnumerable<T> rows, Func<T, string> when, Func<T, string> said) =>
+    private static string? Newest<T>(IEnumerable<T> rows, Func<T, string> when, Func<T, string?> said) =>
         rows.Where(row => Look.Text(said(row)) is not null).OrderByDescending(when, StringComparer.Ordinal).Select(row => Look.Text(said(row))).FirstOrDefault();
 
     private static List<string> Different(IEnumerable<string?> texts) =>

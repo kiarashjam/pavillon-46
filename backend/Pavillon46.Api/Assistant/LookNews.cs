@@ -37,9 +37,14 @@ public static class LookNews
     /// <summary>A moment, or a day from its start in Lutry.</summary>
     private static DateTimeOffset Since(Club club, string? said)
     {
-        var since = MeetingCalendar.TryParseDate(said, out var day) ? MeetingCalendar.ResolveInstant(day, TimeOnly.MinValue)
-            : Look.At(said) ?? throw new Refusal("invalid_range", "Say since when: a day as yyyy-MM-dd, or a moment as 2026-12-24T09:30:00Z.");
-        var days = club.Today.DayNumber - MeetingCalendar.TodayInZurich(since.UtcDateTime).DayNumber;
-        return days is >= 0 and <= 31 ? since : throw new Refusal("invalid_range", "since must be in the past, at most 31 days ago.");
+        DateTimeOffset? moment = null;
+        if (!MeetingCalendar.TryParseDate(said, out var day))
+        {
+            moment = Look.At(said) ?? throw new Refusal("invalid_range", "Say since when: a day as yyyy-MM-dd, or a moment as 2026-12-24T09:30:00Z.");
+            day = MeetingCalendar.TodayInZurich(moment.Value.UtcDateTime);
+        }
+        // Before the day is made a moment: the first days of the calendar have none.
+        if (club.Today.DayNumber - day.DayNumber is < 0 or > 31) throw new Refusal("invalid_range", "since must be in the past, at most 31 days ago.");
+        return moment ?? MeetingCalendar.ResolveInstant(day, TimeOnly.MinValue);
     }
 }

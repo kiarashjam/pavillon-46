@@ -40,7 +40,7 @@ public sealed class LookNumbers
         {
             if (From.Day != 1) return this with { From = From.AddDays(From.DayNumber - To.DayNumber - 1), To = From.AddDays(-1) };
             var months = (To.Year - From.Year) * 12 + To.Month - From.Month + 1;
-            return this with { From = From.AddMonths(-months), To = To.AddDays(1).Day == 1 ? From.AddDays(-1) : To.AddMonths(-months) };
+            return this with { From = From.AddMonths(-months), To = To.Day == DateTime.DaysInMonth(To.Year, To.Month) ? From.AddDays(-1) : To.AddMonths(-months) };
         }
     }
 

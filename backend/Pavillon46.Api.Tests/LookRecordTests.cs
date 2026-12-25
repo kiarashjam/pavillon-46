@@ -41,6 +41,119 @@ public class LookRecordTests
         Assert.Empty(Ids(await OpenAsync(claude, "applicant", "namesake")));
     }
 
+    private static string[] Texts(JsonElement record, string field) => record.GetProperty(field).EnumerateArray().Select(e => e.GetString()!).ToArray();
+
+    [Fact]
+    public async Task Two_people_who_share_a_phone_or_an_address_stay_two()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        var nora = await site.MemberAsync("nora", "Nora Perrin");
+        await site.MemberAsync("claire", "Claire Rossel", change: m => m.Phone = "+41 79 000 00 61");
+        await site.MemberAsync("bruno", "Bruno Rossel", change: m => m.Phone = "+41 79 000 00 62");
+        // He books with his name and his number, and with her address.
+        await site.MeetingAsync("dinner", "Bruno Rossel", "2027-05-01", change: b => (b.Email, b.Phone, b.Message) = ("claire@example.com", "079 000 00 62", "Call me on this number"));
+        // Referred by phone only, with her number: her sister, her niece, and somebody who may well be her.
+        await site.ApplicantAsync("sister", "Clairette Rossel", "2026-01-01", nora, a => (a.Email, a.Phone, a.Message) = ("", "079 000 00 61", "She looks for a quiet place"));
+        await site.ApplicantAsync("niece", "Juliette Rossel", "2026-01-02", nora, a => (a.Email, a.Phone, a.Message) = ("", "079 000 00 61", "My best student"));
+        await site.ApplicantAsync("initial", "C. Rossel", "2026-01-03", change: a => (a.Email, a.Phone) = ("", "079 000 00 61"));
+        // One person with two accounts of the same name and number.
+        await site.MemberAsync("bruno2", "Bruno Rossel", change: m => m.Phone = "0041 79 000 00 62");
+
+        var claire = await OpenAsync(claude, "member", "claire");
+        Assert.Equal(new[] { "initial" }, Ids(claire));
+        Assert.Equal(new[] { "claire@example.com" }, Texts(claire, "emails"));
+        Assert.Equal("{}", claire.GetProperty("strangers").GetRawText());
+        Assert.False(claire.GetProperty("facts").TryGetProperty("referredBy", out _));
+        Assert.Equal(new[] { "bruno2", "dinner" }, Ids(await OpenAsync(claude, "member", "bruno")));
+        var niece = await OpenAsync(claude, "applicant", "niece");
+        Assert.Equal(new[] { "nora" }, Ids(niece));
+        Assert.False(niece.GetProperty("facts").GetProperty("isMember").GetBoolean());
+        Assert.Equal(new[] { "nora" }, Ids(await OpenAsync(claude, "applicant", "sister")));
+    }
+
+    /// <summary>Anybody can type a member's address on the public page: what stands under another name is shown beside the member, and not as theirs.</summary>
+    [Fact]
+    public async Task What_somebody_else_typed_with_a_members_address_is_not_the_members()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        await site.MemberAsync("emma", "Emma Girard", change: m => m.Phone = "+41 79 000 00 61");
+        await site.MeetingAsync("viktor", "Viktor Stranger", "2027-05-01", change: b => (b.Email, b.Phone, b.Message) = ("emma@example.com", "+41 79 000 00 99", "This is my new number"));
+        await site.ApplicantAsync("paul", "Paul Stranger", "2026-01-02", change: a => (a.Email, a.Phone, a.Message) = ("emma@example.com", "+41 79 000 00 98", "Write to me at once"));
+
+        var emma = await OpenAsync(claude, "member", "emma");
+        Assert.Equal(new[] { "+41 79 000 00 61" }, Texts(emma, "phones"));
+        Assert.Equal("{}", emma.GetProperty("strangers").GetRawText());
+        Assert.Equal(new[] { "paul", "viktor" }, Ids(emma));
+        Assert.Contains("Joined the waitlist", emma.GetProperty("history").GetRawText());
+        Assert.Equal("This is my new number", (await OpenAsync(claude, "meeting", "viktor")).GetProperty("strangers").GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task Only_who_brought_somebody_is_named_as_the_one_who_referred_them()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        var (simon, carla) = (await site.MemberAsync("simon", "Simon Example"), await site.MemberAsync("carla", "Carla Example"));
+        // Types the address of somebody who has been a member for months.
+        await site.MemberAsync("theo", "Theo Example", "2026-01-10");
+        await site.ApplicantAsync("late", "Theo Example", "2026-05-01", simon, a => (a.Email, a.Message) = ("theo@example.com", "He should really join us"));
+        // Two referred her, and one of them was credited. Before, she had written herself.
+        await site.MemberAsync("vera", "Vera Example", "2026-06-10");
+        await site.ApplicantAsync("own", "Vera Example", "2026-05-30", change: a => (a.Email, a.Message) = ("vera@example.com", "I love the lake"));
+        await site.ApplicantAsync("first", "Vera Example", "2026-06-01", simon, a => (a.Email, a.Status, a.Message) = ("vera@example.com", "declined", "A friend of mine"));
+        await site.ApplicantAsync("second", "Vera Example", "2026-06-02", carla, a => (a.Email, a.Status) = ("vera@example.com", "accepted"));
+
+        var (theo, vera) = (await OpenAsync(claude, "member", "theo"), await OpenAsync(claude, "member", "vera"));
+        Assert.False(theo.GetProperty("facts").TryGetProperty("referredBy", out _));
+        Assert.Equal("{}", theo.GetProperty("strangers").GetRawText());
+        Assert.Contains("simon", Ids(theo));
+        Assert.Equal("Carla Example", vera.GetProperty("facts").GetProperty("referredBy").GetString());
+        Assert.Equal("I love the lake", vera.GetProperty("strangers").GetProperty("waitlistMessage").GetString());
+        // The entry that says who did it: the entry itself still names Simon.
+        Assert.Equal("Simon Example", (await OpenAsync(claude, "applicant", "late")).GetProperty("facts").GetProperty("referredBy").GetString());
+
+        var list = await (await claude.PostAsJsonAsync("/api/assistant/look/people", new { group = "members", only = "referred" })).JsonAsync();
+        Assert.Equal("vera Carla Example", string.Join(", ", list.GetProperty("items").EnumerateArray().Select(row => $"{row.GetProperty("id").GetString()} {row.GetProperty("referredBy").GetString()}")));
+    }
+
+    [Fact]
+    public async Task The_sites_own_sentence_is_not_what_somebody_wrote()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        await site.ApplicantAsync("alone", "Ada Example", change: a => a.Message = Applicant.JoinedOnTheSite);
+        await site.ApplicantAsync("crm", "Ben Example", change: a => a.Message = Applicant.ReferredInTheCrm);
+        await site.ApplicantAsync("both", "Cleo Example", change: a => a.Message = $"{Applicant.JoinedOnTheSite}\n\nShe plays the cello.");
+
+        foreach (var id in new[] { "alone", "crm" }) Assert.Equal("{}", (await OpenAsync(claude, "applicant", id)).GetProperty("strangers").GetRawText());
+        Assert.Equal("She plays the cello.", (await OpenAsync(claude, "applicant", "both")).GetProperty("strangers").GetProperty("message").GetString());
+        var list = await (await claude.PostAsJsonAsync("/api/assistant/look/people", new { sort = "name" })).JsonAsync();
+        Assert.Equal(new[] { null, null, "She plays the cello." }, list.GetProperty("items").EnumerateArray().Select(row => row.TryGetProperty("strangers", out var said) ? said.GetProperty("message").GetString() : null));
+        var found = await (await claude.PostAsJsonAsync("/api/assistant/look/search", new { words = new[] { "joined the waitlist" } })).JsonAsync();
+        Assert.Equal(0, found.GetProperty("found").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_newsletter_says_how_many_got_it_also_when_some_needed_a_second_try()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        static NewsletterSendAudit Send(string day, int sent, int failed, string kind) => new() { SentAt = Invented.On(day), Sent = sent, Failed = failed, Kind = kind, TestMode = kind == "test" };
+        await site.Get<INewsletterStore>().UpsertAsync(new Newsletter
+        {
+            Id = "menu", TitleEn = "The winter menu", Status = "sent", CreatedAt = Invented.On("2026-11-01"), LastTestSend = Send("2026-11-02", 0, 1, "test"),
+            SendHistory = { Send("2026-11-21", 7, 2, "resend"), Send("2026-11-20", 86, 9, "send"), Send("2026-10-01", 50, 0, "send") },
+        });
+
+        var menu = await OpenAsync(claude, "newsletter", "menu");
+        var facts = menu.GetProperty("facts");
+        Assert.Equal((93, 2, "2026-11-21"), (facts.GetProperty("receivedBy").GetInt32(), facts.GetProperty("failed").GetInt32(), facts.GetProperty("lastSent").GetString()));
+        Assert.Equal(new[] { "Sent again to 7 members it had not reached", "Sent to 86 members", "The last test could not be sent", "Draft made", "Sent to 50 members" },
+            menu.GetProperty("history").EnumerateArray().Select(h => h.GetProperty("text").GetString()));
+    }
+
     [Fact]
     public async Task The_free_months_are_the_ones_the_member_sees()
     {
