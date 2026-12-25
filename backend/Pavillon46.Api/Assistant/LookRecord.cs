@@ -97,6 +97,7 @@ public static class LookRecord
                 host = club.HostName(b),
                 hostAgainst = takers?.HostAgainst,
                 couldTake = takers?.Others,
+                whyNot = takers?.WhyNot,
                 neverAnswered = club.NeverAnswered(b) ? true : (bool?)null,
                 toDo = club.ToDo(b),
                 language = b.Language,

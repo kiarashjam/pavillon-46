@@ -14,6 +14,8 @@ public sealed class LookNumbers
     // A series in time may be longer than other groups: a year of weeks, a quarter of days.
     private const int MaxInTime = 100;
     private const int MaxGaps = 10;
+    // So many days with the very same number of visitors, and at least so many of them, are no coincidence.
+    private const int AlikeDays = 7, AlikeVisitors = 3;
     // Of the pages and the sources that come unasked.
     private const int MaxTop = 5;
 
@@ -215,6 +217,7 @@ public sealed class LookNumbers
                         joinedWaitlist = club.Applicants.Count(a => Club.JoinedThemselves(a) && InGap(a.CreatedAt)),
                         askedForMeeting = club.Meetings.Count(b => InGap(b.CreatedAt)),
                     },
+                    sameEveryDay = complete ? SameEveryDay(days, rows) : null,
                     // The way to the waitlist and to a meeting: how many opened each of these pages, and how many people came of it.
                     openedHome = Browsers(rows, "/"),
                     openedWaitlist = Browsers(rows, "/waitlist"),
@@ -259,13 +262,38 @@ public sealed class LookNumbers
         return gaps;
     }
 
+    /// <summary>
+    /// The longest row of days on each of which exactly as many browsers came: a program does that, people do not.
+    /// <c>noSource</c>: of none of them the site knows where they came from.
+    /// </summary>
+    private static object? SameEveryDay(Span span, IEnumerable<View> rows)
+    {
+        var byDay = rows.ToLookup(v => v.Day);
+        var (longest, row, visitors) = (new List<DateOnly>(), new List<DateOnly>(), 0);
+        for (var day = span.From; day <= span.To && day < span.Today; day = day.AddDays(1))
+        {
+            var came = Browsers(byDay[day]);
+            if (came != visitors) (row, visitors) = (new(), came);
+            row.Add(day);
+            if (came >= AlikeVisitors && row.Count > longest.Count) longest = row;
+        }
+        if (longest.Count < AlikeDays) return null;
+        return new
+        {
+            days = InWords(span with { From = longest[0], To = longest[^1] }), visitors = Browsers(byDay[longest[0]]),
+            noSource = longest.SelectMany(day => byDay[day]).All(v => v.Source == Club.NotRecorded) ? true : (bool?)null,
+        };
+    }
+
+    private static string InWords(Span days) => days.From == days.To ? MeetingCalendar.FormatDate(days.From) : $"{MeetingCalendar.FormatDate(days.From)} to {MeetingCalendar.FormatDate(days.To)}";
+
     /// <summary>"2026-12-07 to 2026-12-12". Of many gaps the longest ones, and how many days are in the others. Null when there is none.</summary>
     private static List<string>? InWords(IReadOnlyCollection<Span> gaps)
     {
         static int Days(Span gap) => gap.To.DayNumber - gap.From.DayNumber + 1;
         var longest = gaps.OrderByDescending(Days).Take(MaxGaps).ToHashSet();
         return gaps.Count == 0 ? null : gaps.Where(longest.Contains)
-            .Select(gap => gap.From == gap.To ? MeetingCalendar.FormatDate(gap.From) : $"{MeetingCalendar.FormatDate(gap.From)} to {MeetingCalendar.FormatDate(gap.To)}")
+            .Select(gap => InWords(gap))
             .Concat(gaps.Count > longest.Count ? new[] { $"and {gaps.Where(gap => !longest.Contains(gap)).Sum(Days)} more" } : []).ToList();
     }
 

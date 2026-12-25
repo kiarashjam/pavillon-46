@@ -43,7 +43,11 @@ public class HubFieldsTests
         });
         await site.Get<INewsletterStore>().UpsertAsync(new Newsletter { Id = "n2", TitleFr = "Printemps", TitleEn = "Spring", BodyFr = "Bonjour", BodyEn = "Hello", Tag = "spring", UpdatedAt = now });
         await site.Get<IMeetingStore>().SaveHostAsync(new MeetingHost { Id = anna.Id, Name = "Anna" });
+        await site.Get<IMeetingStore>().SaveHostAsync(new MeetingHost { Id = (await site.AddAdminAsync("Marc")).Id, MeetingTypes = new() });
         await site.CreateClient().PostAsJsonAsync("/api/activity/log", new { type = "page_view", path = "/", sessionId = "s1", ts = now });
+        // Three visitors on each day of a week, now and in the period before.
+        foreach (var day in Enumerable.Range(2, 7).SelectMany(d => new[] { d, d + 35 }))
+            for (var i = 0; i < 3; i++) await site.Get<IActivityStore>().RecordEventAsync(new ActivityEvent { SessionId = $"{day}-{i}", Ts = Invented.On(Invented.Day(-day)), Path = "/" });
 
         var missing = new List<string>();
         void Reads(string what, JsonElement answer, string within, string fields) =>
@@ -59,7 +63,7 @@ public class HubFieldsTests
         await Gets($"/api/admin/meetings/days?from={date}&to={date}", "days.", "date status configured source weekdayOpen from to slots free bookings people "
             + "hosts.id hosts.name hosts.there hosts.from hosts.to hosts.apart hosts.usualThere hosts.usualFrom hosts.usualTo hosts.meetingTypes hosts.covers");
         await Gets("/api/admin/meetings/hosts", "", "me meetingTypes hosts.id hosts.name hosts.saved hosts.active hosts.meetingTypes hosts.weekdays.day hosts.weekdays.open hosts.weekdays.from hosts.weekdays.to hosts.days");
-        await Gets("/api/admin/meetings/settings", "", "slotMinutes minNoticeHours horizonDays waitlistRequired meetingTypes bookingLinksAvailable sendsEmails weekdays.day weekdays.open weekdays.from weekdays.to buffers.type buffers.before buffers.after");
+        await Gets("/api/admin/meetings/settings", "", "slotMinutes minNoticeHours horizonDays waitlistRequired meetingTypes bookingLinksAvailable sendsEmails tellsCrm weekdays.day weekdays.open weekdays.from weekdays.to buffers.type buffers.before buffers.after");
         const string record = "kind id title state related.kind related.id related.title related.detail related.date history.when history.what history.text";
         await Gets("/api/assistant/look/record/member/m1", "", $"{record} emails phones version");
         await Gets("/api/assistant/look/record/member/m1", "contact.", "firstName lastName phone city country language membershipStarts");
@@ -68,7 +72,7 @@ public class HubFieldsTests
         await Gets("/api/assistant/look/record/applicant/a1", "contact.", "firstName lastName phone city email");
         await Gets("/api/assistant/look/record/applicant/a1", "facts.", "city language joinedWaitlist waitingDays referredBy referrerFreeMonths waitlistEntries isMember applicationCode");
         await Gets("/api/assistant/look/record/meeting/b1", "", $"{record} emails phones strangers.place strangers.message team.id team.name team.takesIt team.against");
-        await Gets("/api/assistant/look/record/meeting/b1", "facts.", "date time minutes way host couldTake language asked cameFrom crm");
+        await Gets("/api/assistant/look/record/meeting/b1", "facts.", "date time minutes way host couldTake whyNot.name whyNot.against language asked cameFrom crm");
         await Gets("/api/assistant/look/record/newsletter/n1", "", "kind id title state text.en text.fr history.when version");
         await Gets("/api/assistant/look/record/newsletter/n1", "facts.", "titleEn titleFr tag madeBy published lastSent receivedBy failed hasCover wouldGoTo");
         await Gets($"/api/assistant/look/record/colleague/{anna.Id}", "", "kind id title state facts.meetingsToCome facts.requestsToAnswer");
@@ -79,7 +83,7 @@ public class HubFieldsTests
         await Sends("/api/assistant/look/people", new { group = "waitlist" }, $"{person} items.waitingDays items.referredBy items.waitlistEntries items.isMember items.strangers.message");
         await Sends("/api/assistant/look/people", new { groupBy = "referrer" }, "total groups.key groups.count groups.id");
         await Sends("/api/assistant/look/people", new { words = new[] { "Pully" } }, "townUnknown.count townUnknown.of");
-        await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.couldTake items.language "
+        await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.couldTake items.whyNot.name items.whyNot.against items.language "
             + "items.isMember items.onWaitlist items.asked items.crm items.strangers.place items.strangers.message");
         await Sends("/api/assistant/look/meetings", new { status = "planned" }, "total calledOff items.id");
         await Sends("/api/assistant/look/news", new { since = DateTime.UtcNow.AddDays(-1), until = DateTime.UtcNow.AddDays(1) },
@@ -91,7 +95,7 @@ public class HubFieldsTests
             ("members", "accountsOpened openedFromTheCrm haveSignedIn accountsAtTheEnd", "accounts active inactive suspended neverSignedIn newslettersOff membershipStartUnknown"),
             ("meetings", "asked toAnswer neverAnswered confirmed declined cancelled tookPlace", "toAnswer confirmedToCome notInCrm"),
             ("newsletters", "published sends emailsSent emailsFailed", "drafts published sent membersWhoGetThem"),
-            ("visitors", "visitors pageViews daysWithoutVisits onDaysWithoutVisits.joinedWaitlist onDaysWithoutVisits.askedForMeeting openedHome openedWaitlist joinedWaitlist openedMeetings askedForMeeting", ""),
+            ("visitors", "visitors pageViews daysWithoutVisits onDaysWithoutVisits.joinedWaitlist onDaysWithoutVisits.askedForMeeting sameEveryDay.days sameEveryDay.visitors sameEveryDay.noSource openedHome openedWaitlist joinedWaitlist openedMeetings askedForMeeting", ""),
         })
         {
             await Sends("/api/assistant/look/numbers", new { what, by = "day" }, $"from to soFar before.from before.to groups.key groups.count{(what == "visitors" ? " groups.rows complete top.pages.key top.pages.count top.pages.rows top.sources.key top.sources.count" : "")}");

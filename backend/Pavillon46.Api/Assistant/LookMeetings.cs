@@ -66,16 +66,20 @@ public static class LookMeetings
     /// <summary>Who could take a meeting. Null once it cannot change hands any more.</summary>
     /// <param name="HostAgainst">What speaks against the one who has it.</param>
     /// <param name="Others">Who else is there and free then, and meets this way.</param>
+    /// <param name="WhyNot">What speaks against the rest of the team: "nobody could" alone leaves whoever reads it without a next step. Null when there is no rest.</param>
     /// <param name="Team">Everybody who takes meetings, with what speaks against them.</param>
-    public sealed record Takers(string? HostAgainst, IReadOnlyList<string> Others, IReadOnlyList<(MeetingHost Host, string? Against)> Team)
+    public sealed record Takers(string? HostAgainst, IReadOnlyList<string> Others, IReadOnlyList<Takers.No>? WhyNot, IReadOnlyList<(MeetingHost Host, string? Against)> Team)
     {
+        public sealed record No(string Name, string Against);
+
         public static Takers? Of(Club club, MeetingBooking b, WhoCouldTake couldTake)
         {
             if (!b.HoldsSlot() || club.IsOver(b)) return null;
             var team = couldTake(b);
-            var has = team.Where(who => who.Host.Id == b.HostId).ToList();
+            var (has, rest) = (team.Where(who => who.Host.Id == b.HostId).ToList(), team.Where(who => who.Host.Id != b.HostId).ToList());
+            var no = rest.Where(who => who.Against is not null).Select(who => new No(who.Host.Name, who.Against!)).ToList();
             return new(has.Count > 0 ? has[0].Against : string.IsNullOrEmpty(b.HostId) ? null : "does not take meetings any more",
-                team.Where(who => who.Host.Id != b.HostId && who.Against is null).Select(who => who.Host.Name).ToList(), team);
+                rest.Where(who => who.Against is null).Select(who => who.Host.Name).ToList(), no.Count > 0 ? no : null, team);
         }
     }
 
@@ -95,6 +99,7 @@ public static class LookMeetings
         host = club.HostName(b),
         hostAgainst = takers?.HostAgainst,
         couldTake = takers?.Others,
+        whyNot = takers?.WhyNot,
         toDo = club.ToDo(b),
         language = b.Language,
         isMember = club.PersonOf(b).Accounts.Count > 0,

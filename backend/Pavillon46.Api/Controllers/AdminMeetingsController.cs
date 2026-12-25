@@ -68,6 +68,8 @@ public class AdminMeetingsController : ControllerBase
         bookingLinksAvailable = _links.IsAvailable,
         // False: no guest is told of an answer, and no test of a newsletter goes out.
         sendsEmails = _emails.IsConfigured,
+        // False: the CRM is told of no answer either, only of a new lead.
+        tellsCrm = _crm.IsConfigured,
         updatedAt = string.IsNullOrEmpty(s.UpdatedAt) ? null : s.UpdatedAt,
     };
 

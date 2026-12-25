@@ -202,6 +202,38 @@ public class LookNumbersTests
     }
 
     [Fact]
+    public async Task A_week_with_the_very_same_number_of_visitors_each_day_is_named()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        // Three new browsers a day from the 3rd to the 9th, and five on the 10th. In February three on six days: not enough to say a word.
+        async Task Views(string month, int from, int to, int browsers, string referrer = "")
+        {
+            for (var day = from; day <= to; day++)
+                for (var i = 0; i < browsers; i++)
+                    await site.Get<IActivityStore>().RecordEventAsync(new ActivityEvent { SessionId = $"{month}-{day}-{i}", Ts = Invented.On($"2026-{month}-{day:00}"), Path = "/", Type = "page_view", Referrer = referrer });
+        }
+        await Views("03", 3, 9, 3);
+        await Views("03", 10, 10, 5, "google.com");
+        await Views("02", 3, 8, 3);
+
+        async Task<string> Alike(string from, string to, string within = "")
+        {
+            var answer = await AskAsync(claude, new { what = "visitors", from, to });
+            return Read((within.Length > 0 ? answer.GetProperty(within) : answer).GetProperty("counts"), "sameEveryDay");
+        }
+        const string found = """sameEveryDay {"days":"2026-03-03 to 2026-03-09","visitors":3,"noSource":true}""";
+        Assert.Equal((found, "sameEveryDay -"), (await Alike("2026-03-01", "2026-03-31"), await Alike("2026-03-01", "2026-03-31", "before")));
+        Assert.Equal((found, "sameEveryDay -"), (await Alike("2026-04-01", "2026-04-30", "before"), await Alike("2026-03-04", "2026-03-31")));
+
+        // Of one of them the site now knows where they came from. And with a fourth visitor on one of the days it looks like people again.
+        await Views("03", 6, 6, 1, "google.com");
+        Assert.Equal("""sameEveryDay {"days":"2026-03-03 to 2026-03-09","visitors":3}""", await Alike("2026-03-01", "2026-03-31"));
+        await Views("03", 6, 6, 4);
+        Assert.Equal("sameEveryDay -", await Alike("2026-03-01", "2026-03-31"));
+    }
+
+    [Fact]
     public async Task When_there_were_more_visits_than_are_read_no_day_is_called_empty()
     {
         await using var site = new Site { Replace = services => services.PostConfigure<ActivityOptions>(o => o.MaxReportLimit = 2) };
