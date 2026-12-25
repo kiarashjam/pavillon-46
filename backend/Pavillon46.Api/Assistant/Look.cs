@@ -113,9 +113,11 @@ public static class Look
     public static int Take(int? said) =>
         said is < 1 or > MaxTake ? throw new Refusal("invalid_range", $"take must be from 1 to {MaxTake}.") : said ?? 20;
 
-    /// <summary>The page of a list that was asked for. With groups and no <c>take</c> the rows themselves are left out.</summary>
+    /// <summary>The page of a list that was asked for. With groups and no <c>take</c> the rows themselves are left out, and the pages are those of the groups.</summary>
     public sealed record Page(int Number, int Take, bool Shown)
     {
+        public int OfGroups => Shown ? 1 : Number;
+
         public static Page Of(LookListRequest ask, bool grouped)
         {
             if (ask.Page is < 1 or > 100_000) throw new Refusal("invalid_range", "page must be 1 or more.");
@@ -126,19 +128,29 @@ public static class Look
             Shown ? rows.Skip((Number - 1) * Take).Take(Take).Select(show) : null;
     }
 
-    /// <summary>How many rows have one key. The id when the key is a person's name.</summary>
-    public sealed record Group(string Key, int Count, string? Id = null);
+    /// <summary>
+    /// How many rows have one key. The id when the key is a person's name; the rows when something else of them is counted,
+    /// such as the browsers of many page views.
+    /// </summary>
+    public sealed record Group(string Key, int Count, string? Id = null, int? Rows = null)
+    {
+        public static Group Of<T>((string Key, string? Id) key, IEnumerable<T> rows, Func<IEnumerable<T>, int>? size) =>
+            size is null ? new(key.Key, rows.Count(), key.Id) : new(key.Key, size(rows), key.Id, rows.Count());
+    }
 
     /// <summary>
-    /// The biggest groups first, or all in the order of their keys. When there are too many, the smallest or the first ones go.
+    /// Fifty groups: the biggest first, or all in the order of their keys, where the first page has the last ones.
+    /// More: how many come after this page.
     /// </summary>
     /// <param name="size">What counts of a group, when it is not its rows.</param>
-    public static (List<Group> Shown, int? More) Groups<T>(IEnumerable<T> rows, Func<T, (string Key, string? Id)> key, bool inOrder, Func<IEnumerable<T>, int>? size = null)
+    public static (List<Group> Shown, int? More) Groups<T>(IEnumerable<T> rows, Func<T, (string Key, string? Id)> key, bool inOrder, Func<IEnumerable<T>, int>? size = null, int page = 1)
     {
-        var groups = rows.GroupBy(key).Select(g => new Group(g.Key.Key, size?.Invoke(g) ?? g.Count(), g.Key.Id)).ToList();
-        var shown = inOrder
-            ? groups.OrderBy(g => g.Key, StringComparer.Ordinal).TakeLast(MaxGroups)
-            : groups.OrderByDescending(g => g.Count).ThenBy(g => g.Key, StringComparer.Ordinal).ThenBy(g => g.Id, StringComparer.Ordinal).Take(MaxGroups);
-        return (shown.ToList(), groups.Count > MaxGroups ? groups.Count - MaxGroups : null);
+        var groups = rows.GroupBy(key).Select(g => Group.Of(g.Key, g, size)).ToList();
+        var sorted = inOrder
+            ? groups.OrderByDescending(g => g.Key, StringComparer.Ordinal)
+            : groups.OrderByDescending(g => g.Count).ThenBy(g => g.Key, StringComparer.Ordinal).ThenBy(g => g.Id, StringComparer.Ordinal);
+        var shown = sorted.Skip((page - 1) * MaxGroups).Take(MaxGroups);
+        var more = groups.Count - page * MaxGroups;
+        return ((inOrder ? shown.Reverse() : shown).ToList(), more > 0 ? more : null);
     }
 }

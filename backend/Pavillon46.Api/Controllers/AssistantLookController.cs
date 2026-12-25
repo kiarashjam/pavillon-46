@@ -30,7 +30,7 @@ public class AssistantLookController : ControllerBase
 
     [HttpGet("record/{kind}/{id}")]
     public async Task<object> Record(string kind, string id, CancellationToken ct) =>
-        await LookRecord.OfAsync(await _reader.ReadAsync(ct), kind, id, meeting => _meetings.CouldTakeAsync(meeting, ct))
+        await LookRecord.OfAsync(await _reader.ReadAsync(ct), kind, id, () => _meetings.CouldTakeAsync(ct))
             ?? throw new Refusal("not_found", "There is no such record.", StatusCodes.Status404NotFound);
 
     [HttpPost("search")]
@@ -41,7 +41,7 @@ public class AssistantLookController : ControllerBase
 
     [HttpPost("meetings")]
     public async Task<object> Meetings([FromBody] LookMeetingsRequest ask, CancellationToken ct) =>
-        LookMeetings.Of(await _reader.ReadAsync(ct), ask, HttpContext.GetAdmin()!.MemberId);
+        LookMeetings.Of(await _reader.ReadAsync(ct), ask, HttpContext.GetAdmin()!.MemberId, await _meetings.CouldTakeAsync(ct));
 
     [HttpPost("numbers")]
     public Task<object> Numbers([FromBody] LookNumbersRequest ask, CancellationToken ct) => _numbers.OfAsync(ask, ct);

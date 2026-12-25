@@ -66,5 +66,7 @@ public sealed class LookNewsRequest
 {
     // The one field that is needed: a Swiss day, or a moment with its zone. At most 31 days ago.
     public string? Since { get; set; }
+    // The same, and not included any more: the day after the last one. Up to now when left out.
+    public string? Until { get; set; }
     public int? Take { get; set; }
 }

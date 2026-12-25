@@ -164,12 +164,14 @@ public sealed class MeetingChangesTests : IDisposable
         await site.MeetingAsync("gil", "Gil Guest", day, MeetingStatuses.Booked, b => b.HostId = busy);
         await site.MeetingAsync("other", "Oli Other", day, change: b => (b.HostId, b.Time) = (busy, "10:50"));
 
-        var team = (await (await claude.GetAsync("/api/assistant/look/record/meeting/gil")).JsonAsync()).GetProperty("team").EnumerateArray()
+        var record = await (await claude.GetAsync("/api/assistant/look/record/meeting/gil")).JsonAsync();
+        var team = record.GetProperty("team").EnumerateArray()
             .Select(who => $"{who.GetProperty("name").GetString()}: {(who.TryGetProperty("against", out var against) ? against.GetString() : "free")}{(who.TryGetProperty("takesIt", out _) ? ", takes it" : "")}").OrderBy(who => who);
         Assert.Equal(new[]
         {
             "Away Example: is away that day", "Busy Example: has another meeting too close to it, takes it", "Early Example: is there only from 07:00 to 10:30", "Marc Example: free", "Phone Example: does not meet this way",
         }, team);
+        Assert.Equal("""has another meeting too close to it: ["Marc Example"]""", $"{record.GetProperty("facts").GetProperty("hostAgainst").GetString()}: {record.GetProperty("facts").GetProperty("couldTake").GetRawText()}");
 
         for (var twice = 0; twice < 2; twice++)
             Assert.Equal("Marc Example", (await (await claude.PostAsJsonAsync(At("gil", "host"), new { hostId = marc.Id })).JsonAsync()).GetProperty("booking").GetProperty("hostName").GetString());

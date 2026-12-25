@@ -70,7 +70,7 @@ public static class LookPeople
             "status" => (row.Status, null),
             "language" => (row.Language, null),
             _ => row.Referral is { } by ? club.ReferrerKey(by) : Club.NotReferred,
-        }, inOrder: groupBy == "month");
+        }, inOrder: groupBy == "month", page: page.OfGroups);
 
         return new
         {

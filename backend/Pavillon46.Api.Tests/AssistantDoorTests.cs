@@ -354,7 +354,7 @@ public class AssistantDoorTests
         var pages = Regex.Matches(app, "path=\"([^\"]+)\"")
             .Select(route => route.Groups[1].Value is ['/', ..] whole ? whole : route.Index > portal ? $"/dashboard/{route.Groups[1].Value}" : "/admin")
             .Where(page => !page.StartsWith("/admin") && !page.StartsWith("/connect-claude"));
-        Assert.Equal(pages.Order(StringComparer.Ordinal), ActivityController.Pages.Order(StringComparer.Ordinal));
+        Assert.Equal(pages.Order(StringComparer.Ordinal), ActivityController.Pages.Keys.Order(StringComparer.Ordinal));
     }
 
     private static string ThisFile([CallerFilePath] string path = "") => path;

@@ -218,7 +218,8 @@ Existing patterns to follow:
   routing or headers there, or your edit never reaches production.
 - `ActivityTracker` posts page views to `/api/activity/log`, skips every
   `/admin` and `/connect-claude` path, and is switched off when `VITE_ACTIVITY_LOG_ENABLED=false`.
-  Don't send personal data in its payloads.
+  The first one of a visit has a `referrer`: the name of the site it came from,
+  never the page there, or `direct`. Don't send personal data in its payloads.
 - `getEvents` in `api.ts` exists but nothing calls it yet (root `AGENTS.md`,
   open work).
 - `errorReporter.ts` sends uncaught errors to `/api/client-errors`: deduped,

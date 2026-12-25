@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Pavillon46.Api.Models;
+using Pavillon46.Api.Privacy;
 
 namespace Pavillon46.Api.Services;
 
@@ -26,6 +27,7 @@ public class DailyReportService : IDailyReportService
     private readonly IEmailService _email;
     private readonly ActivityOptions _activity;
     private readonly SendGridOptions _sendgrid;
+    private readonly SiteOptions _site;
     private readonly ILogger<DailyReportService> _logger;
 
     public DailyReportService(
@@ -33,12 +35,14 @@ public class DailyReportService : IDailyReportService
         IEmailService email,
         IOptions<ActivityOptions> activity,
         IOptions<SendGridOptions> sendgrid,
+        IOptions<SiteOptions> site,
         ILogger<DailyReportService> logger)
     {
         _store = store;
         _email = email;
         _activity = activity.Value;
         _sendgrid = sendgrid.Value;
+        _site = site.Value;
         _logger = logger;
     }
 
@@ -118,9 +122,8 @@ public class DailyReportService : IDailyReportService
         var referrerCounts = new Dictionary<string, int>();
         foreach (var ev in report.Events)
         {
-            var r = (ev.Referrer ?? "").Trim();
-            if (string.IsNullOrEmpty(r) || r == "internal") continue;
-            referrerCounts[r] = referrerCounts.GetValueOrDefault(r) + 1;
+            if (_site.CameFrom(ev) is not { } site || site == PrivacyHelpers.Direct) continue;
+            referrerCounts[site] = referrerCounts.GetValueOrDefault(site) + 1;
         }
         var topReferrers = referrerCounts.OrderByDescending(p => p.Value).Take(8)
             .Select(p => new RankedReferrer(p.Key, p.Value)).ToList();

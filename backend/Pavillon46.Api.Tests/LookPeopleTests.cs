@@ -116,6 +116,30 @@ public class LookPeopleTests
     }
 
     [Fact]
+    public async Task Groups_have_pages_of_fifty_and_say_how_many_come_after()
+    {
+        var (site, claude) = await OpenAsync();
+        await using var open = site;
+        for (var i = 10; i < 70; i++) await site.ApplicantAsync($"id{i}", "Emma Girard", $"{1960 + i}-05-05", await site.MemberAsync($"m{i}", $"Nora P{i}", "2026-01-05"));
+        await site.ApplicantAsync("twice", "Paul Meier", "2029-05-05", await site.MemberAsync("m69", "Nora P69", "2026-01-05"));
+
+        async Task<(string First, string Last, int Shown, int? More)> Page(object ask)
+        {
+            var answer = await AskAsync(claude, ask);
+            var keys = answer.GetProperty("groups").EnumerateArray().Select(g => g.GetProperty("key").GetString()!).ToList();
+            return (keys.First(), keys.Last(), keys.Count, answer.TryGetProperty("moreGroups", out var more) ? more.GetInt32() : null);
+        }
+        // The biggest first, and then by name.
+        Assert.Equal(("Nora P69", "Nora P58", 50, 10), await Page(new { group = "waitlist", groupBy = "referrer" }));
+        Assert.Equal(("Nora P59", "Nora P68", 10, null), await Page(new { group = "waitlist", groupBy = "referrer", page = 2 }));
+        // The last months first, each page in the order of the calendar.
+        Assert.Equal(("1980-05", "2029-05", 50, 10), await Page(new { group = "waitlist", groupBy = "month" }));
+        Assert.Equal(("1970-05", "1979-05", 10, null), await Page(new { group = "waitlist", groupBy = "month", page = 2 }));
+        // With a list beside them, the pages are those of the list.
+        Assert.Equal(("1980-05", "2029-05", 50, 10), await Page(new { group = "waitlist", groupBy = "month", take = 5, page = 2 }));
+    }
+
+    [Fact]
     public async Task Waiting_is_counted_in_days_and_only_for_those_without_an_answer()
     {
         var (site, claude) = await OpenAsync();

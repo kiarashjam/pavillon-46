@@ -20,12 +20,33 @@ function ensureSessionId(): string {
   return sessionId
 }
 
+/**
+ * The site this visit came from, as the privacy page says: only its name, never
+ * the page there. "direct" when the browser names none (a typed address, a
+ * bookmark, an e-mail). Nothing when it was opened from a page of ours.
+ */
+function referringSite(): string | undefined {
+  try {
+    const { hostname } = new URL(document.referrer)
+    return hostname === window.location.hostname ? undefined : hostname || 'direct'
+  } catch {
+    return 'direct'
+  }
+}
+
+// Told once, with the first page: the pages after it were opened from here.
+let referrerTold = false
+
 function sendEvent(payload: ActivityPayload, sessionId: string) {
   if (!payload.path) return
   if (BLOCKED_PATH_PREFIXES.some((prefix) => payload.path.startsWith(prefix))) return
 
+  const first = payload.type === 'page_view' && !referrerTold
+  if (first) referrerTold = true
+
   const body = JSON.stringify({
     ...payload,
+    referrer: first ? referringSite() : undefined,
     sessionId,
     ts: new Date().toISOString(),
   })

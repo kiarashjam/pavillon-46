@@ -47,8 +47,9 @@ pavillon-46/
    `staticwebapp.config.json` written by the deploy workflow forwards them to the App Service
    URL in the `API_BASE_URL` GitHub secret.
 2. **Activity.** `ActivityTracker.tsx` POSTs page views and clicks to `/api/activity/log` (never
-   from `/admin`). The API hashes the visitor IP with `ACTIVITY_IP_SALT`, strips personal data,
-   and stores the event. The admin console reads it back through `/api/activity/report`.
+   from `/admin`). The first page of a visit also names the site it came from. The API hashes the
+   visitor IP with `ACTIVITY_IP_SALT`, strips personal data, and stores the event. The admin
+   console reads it back through `/api/activity/report`.
 3. **Waitlist.**
    - `POST /api/send-verification` → Twilio Verify SMS, in the page's language (French unless `"en"`)
    - `POST /api/verify-code` → Twilio code check

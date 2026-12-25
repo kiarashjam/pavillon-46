@@ -209,6 +209,18 @@ public class SiteOptions
     }
 
     public string Page(string path) => $"{Origin()}/{path.TrimStart('/')}";
+
+    /// <summary>
+    /// The site that a visit came from, or "direct". Null when this row does not say: only the first page of a visit does,
+    /// and rows from before that name our own site.
+    /// </summary>
+    public string? CameFrom(ActivityEvent view)
+    {
+        static string Bare(string host) => host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
+        var site = Bare(view.Referrer);
+        if (site is "" or "internal") return null;
+        return Uri.TryCreate(Origin(), UriKind.Absolute, out var own) && site == Bare(own.Host) ? null : site;
+    }
 }
 
 public class AuthOptions

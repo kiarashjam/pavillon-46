@@ -6,7 +6,7 @@ namespace Pavillon46.Api.Assistant;
 /// <summary>Meetings and requests for one, in the order of the console: the next one first, then the past, newest first.</summary>
 public static class LookMeetings
 {
-    public static object Of(Club club, LookMeetingsRequest ask, string me)
+    public static object Of(Club club, LookMeetingsRequest ask, string me, WhoCouldTake couldTake)
     {
         var status = Look.Choice("status", ask.Status, Club.MeetingStates);
         var way = Look.Choice("way to meet", ask.Way, Club.MeetingWays);
@@ -33,9 +33,9 @@ public static class LookMeetings
             "status" => (Club.StateOf(b), null),
             "way" => (Club.WayOf(b), null),
             _ => club.HostKey(b),
-        }, inOrder: groupBy == "month");
+        }, inOrder: groupBy == "month", page: page.OfGroups);
 
-        return new { total = sorted.Count, page = page.Number, items = page.Items(sorted, b => Show(club, b)), groups, moreGroups };
+        return new { total = sorted.Count, page = page.Number, items = page.Items(sorted, b => Show(club, b, Takers.Of(club, b, couldTake))), groups, moreGroups };
     }
 
     /// <summary>The id that was meant, "" for nobody, or null for any host.</summary>
@@ -52,7 +52,23 @@ public static class LookMeetings
         };
     }
 
-    private static object Show(Club club, MeetingBooking b) => new
+    /// <summary>Who could take a meeting. Null once it cannot change hands any more.</summary>
+    /// <param name="HostAgainst">What speaks against the one who has it.</param>
+    /// <param name="Others">Who else is there and free then, and meets this way.</param>
+    /// <param name="Team">Everybody who takes meetings, with what speaks against them.</param>
+    public sealed record Takers(string? HostAgainst, IReadOnlyList<string> Others, IReadOnlyList<(MeetingHost Host, string? Against)> Team)
+    {
+        public static Takers? Of(Club club, MeetingBooking b, WhoCouldTake couldTake)
+        {
+            if (!b.HoldsSlot() || club.IsOver(b)) return null;
+            var team = couldTake(b);
+            var has = team.Where(who => who.Host.Id == b.HostId).ToList();
+            return new(has.Count > 0 ? has[0].Against : string.IsNullOrEmpty(b.HostId) ? null : "does not take meetings any more",
+                team.Where(who => who.Host.Id != b.HostId && who.Against is null).Select(who => who.Host.Name).ToList(), team);
+        }
+    }
+
+    private static object Show(Club club, MeetingBooking b, Takers? takers) => new
     {
         kind = "meeting",
         id = b.Id,
@@ -66,6 +82,8 @@ public static class LookMeetings
         neverAnswered = club.NeverAnswered(b) ? true : (bool?)null,
         way = Club.WayOf(b),
         host = club.HostName(b),
+        hostAgainst = takers?.HostAgainst,
+        couldTake = takers?.Others,
         toDo = club.ToDo(b),
         language = b.Language,
         isMember = club.PersonOf(b).Accounts.Count > 0,

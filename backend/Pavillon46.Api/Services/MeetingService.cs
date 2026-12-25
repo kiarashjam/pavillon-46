@@ -43,11 +43,11 @@ public interface IMeetingService
     Task<(MeetingBooking Booking, string? Refusal)?> AssignHostAsync(string id, string hostId, CancellationToken ct = default);
 
     /// <summary>
-    /// Everyone who takes meetings, with what speaks against giving them this one
-    /// (null: nothing). Only "another meeting too close" is refused by
+    /// Who could take a meeting, for as many of them as asked: the calendar is
+    /// read once. Only "another meeting too close" is refused by
     /// <see cref="AssignHostAsync"/>; the rest the team may decide otherwise.
     /// </summary>
-    Task<List<(MeetingHost Host, string? Against)>> CouldTakeAsync(MeetingBooking booking, CancellationToken ct = default);
+    Task<WhoCouldTake> CouldTakeAsync(CancellationToken ct = default);
 
     /// <summary>
     /// Cancels a confirmed meeting still to come, frees its slot, emails the person
@@ -87,6 +87,9 @@ public interface IMeetingService
     /// </summary>
     Task<(string Token, string Url)?> WaitlistBookingLinkAsync(string email, string firstName, string lastName, string language, CancellationToken ct = default);
 }
+
+/// <summary>Everyone who takes meetings, with what speaks against giving them this one (null: nothing).</summary>
+public delegate List<(MeetingHost Host, string? Against)> WhoCouldTake(MeetingBooking booking);
 
 /// <summary>A booking link that the team had sent. <see cref="ValidUntil"/> is a Swiss day; without <see cref="Sent"/> there is none.</summary>
 public sealed record BookingLinkSent(string Id, string Name, string To, string Language, bool Sent, string? ValidUntil);
@@ -428,23 +431,26 @@ public class MeetingService : IMeetingService
         }
     }
 
-    public async Task<List<(MeetingHost Host, string? Against)>> CouldTakeAsync(MeetingBooking booking, CancellationToken ct = default)
+    public async Task<WhoCouldTake> CouldTakeAsync(CancellationToken ct = default)
     {
-        if (!MeetingCalendar.TryParseDate(booking.Date, out var date) || !MeetingCalendar.TryParseTime(booking.Time, out var time)) return new();
-        var (start, end) = (MeetingCalendar.FormatTime(time), MeetingCalendar.FormatTime(time.AddMinutes(booking.DurationMinutes)));
         var calendar = await ReadCalendarAsync(ct);
-        var day = calendar.Plan(new[] { date })[0].Team.ToDictionary(p => p.Id);
-        return calendar.Hosts.Select(host =>
+        return booking =>
         {
-            var there = day[host.Id];
-            return (host,
-                MeetingCalendar.HostIsBusy(booking, host.Id, calendar.Settings, calendar.Bookings[booking.Date]) ? "has another meeting too close to it"
-                : !there.There ? "is away that day"
-                // Times as "HH:mm" sort as they read.
-                : string.CompareOrdinal(start, there.From) < 0 || string.CompareOrdinal(end, there.To) > 0 ? $"is there only from {there.From} to {there.To}"
-                : !host.MeetingTypes.Contains(MeetingKinds.Of(booking.MeetingType)) ? "does not meet this way"
-                : null);
-        }).ToList();
+            if (!MeetingCalendar.TryParseDate(booking.Date, out var date) || !MeetingCalendar.TryParseTime(booking.Time, out var time)) return new();
+            var (start, end) = (MeetingCalendar.FormatTime(time), MeetingCalendar.FormatTime(time.AddMinutes(booking.DurationMinutes)));
+            var day = calendar.Plan(new[] { date })[0].Team.ToDictionary(p => p.Id);
+            return calendar.Hosts.Select(host =>
+            {
+                var there = day[host.Id];
+                return (host,
+                    MeetingCalendar.HostIsBusy(booking, host.Id, calendar.Settings, calendar.Bookings[booking.Date]) ? "has another meeting too close to it"
+                    : !there.There ? "is away that day"
+                    // Times as "HH:mm" sort as they read.
+                    : string.CompareOrdinal(start, there.From) < 0 || string.CompareOrdinal(end, there.To) > 0 ? $"is there only from {there.From} to {there.To}"
+                    : !host.MeetingTypes.Contains(MeetingKinds.Of(booking.MeetingType)) ? "does not meet this way"
+                    : null);
+            }).ToList();
+        };
     }
 
     /// <summary>The notification addresses, with the host's own added (once) when the booking has one.</summary>

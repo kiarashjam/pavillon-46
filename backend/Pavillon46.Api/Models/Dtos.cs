@@ -30,6 +30,8 @@ public class ActivityLogRequest
     public string? Path { get; set; }
     public string? SessionId { get; set; }
     public string? Ts { get; set; }
+    // With the first page of a visit: the site it came from, or "direct".
+    public string? Referrer { get; set; }
     public ActivityElement? Element { get; set; }
 }
 
