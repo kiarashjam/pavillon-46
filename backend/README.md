@@ -16,7 +16,7 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 | `POST` | `/api/send-verification` | public | Send a Twilio Verify SMS code. Body `{ countryCode, phoneNumber, language? }`: the SMS is in English when `language` is `"en"`, in French otherwise (Twilio's `locale`; left to itself, Twilio writes to every +41 number in German) |
 | `POST` | `/api/verify-code` | public | Check the SMS code |
 | `POST` | `/api/send-email` | public | Waitlist submission → admin notification, applicant confirmation, ACI lead webhook; the submitter is added to the Applicants store (once per address). 5 per hour per email, 30 per hour per IP (`429 rate_limited`). While meetings ask for the waitlist first, answers `booking: { link }` and the confirmation carries the booking link — see [Waitlist first](#waitlist-first-and-booking-links) |
-| `POST` | `/api/activity/log` | public | Page views and clicks from the activity tracker (rate-limited; IP hashed) |
+| `POST` | `/api/activity/log` | public | Page views and clicks from the activity tracker (rate-limited; IP hashed). The first page of a visit also says which site it came from (`referrer`: a host name, or `direct`) |
 | `GET` | `/api/activity/report` | admin or report key | Activity report. Accepts an admin token, or the `x-report-key` header matching `ACTIVITY_REPORT_KEY` |
 | `GET` `POST` | `/api/activity/daily-report` | admin or report key | Email the daily activity summary (called by the cron workflow) |
 | `GET` | `/health` | public | Health report: storage, the CadenceE meetings sync, missing settings. `200` when Healthy or Degraded, `503` when Unhealthy. `/healthz` answers the same. See [Monitoring](#monitoring) |

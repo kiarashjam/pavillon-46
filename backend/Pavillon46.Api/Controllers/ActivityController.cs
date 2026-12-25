@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Pavillon46.Api.Models;
+using Pavillon46.Api.Privacy;
 using Pavillon46.Api.Security;
 using Pavillon46.Api.Services;
 
@@ -152,7 +153,8 @@ public class ActivityController : ControllerBase
             Ts = string.IsNullOrEmpty(body.Ts) ? DateTime.UtcNow.ToString("o") : body.Ts!,
             SessionId = sessionId,
             UserAgent = Clamp(Request.Headers.UserAgent.ToString(), 300),
-            Referrer = Clamp(Request.Headers.Referer.ToString(), 300),
+            // As the page says it. The header of this request only ever names our own page.
+            Referrer = type == "page_view" ? PrivacyHelpers.PublicReferrer(body.Referrer) : "",
             IpHash = HashIp(ip),
             Element = new ActivityElement
             {

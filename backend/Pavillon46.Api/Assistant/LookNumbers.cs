@@ -18,13 +18,15 @@ public sealed class LookNumbers
     private readonly ClubReader _reader;
     private readonly IActivityStore _activity;
     private readonly ActivityOptions _options;
+    private readonly SiteOptions _site;
     private readonly TimeProvider _clock;
 
-    public LookNumbers(ClubReader reader, IActivityStore activity, IOptions<ActivityOptions> options, TimeProvider clock)
+    public LookNumbers(ClubReader reader, IActivityStore activity, IOptions<ActivityOptions> options, IOptions<SiteOptions> site, TimeProvider clock)
     {
         _reader = reader;
         _activity = activity;
         _options = options.Value;
+        _site = site.Value;
         _clock = clock;
     }
 
@@ -55,7 +57,7 @@ public sealed class LookNumbers
             "referrals" => new[] { "status", "referrer" },
             "members" => new[] { "status", "language" },
             "meetings" => new[] { "status", "way", "host" },
-            "visitors" => new[] { "hour", "page", "device" },
+            "visitors" => new[] { "hour", "page", "source", "device" },
             _ => Array.Empty<string>(),
         }).ToArray());
 
@@ -180,8 +182,15 @@ public sealed class LookNumbers
         // Not when there were more events than one report reads: then the counts are too low, and the oldest days look empty.
         var complete = !report.Meta.Truncated && report.Events.Count < _options.MaxReportLimit;
         var club = await _reader.ReadAsync(ct);
-        var views = report.Events.Where(e => Look.At(e.Ts) is not null)
-            .Select(e => new View(TimeZoneInfo.ConvertTime(Look.At(e.Ts)!.Value, MeetingCalendar.Zurich), ActivityController.PageOf(e), e.SessionId, e.UserAgent)).ToList();
+        // The first page of a visit says where it came from, and what the browser opens after it belongs to the same visit.
+        var sources = new Dictionary<string, string>();
+        string Source(ActivityEvent e)
+        {
+            if (_site.CameFrom(e) is { } site) sources[e.SessionId] = site;
+            return sources.GetValueOrDefault(e.SessionId, Club.NotRecorded);
+        }
+        var views = report.Events.Where(e => Look.At(e.Ts) is not null).OrderBy(e => Look.At(e.Ts))
+            .Select(e => new View(TimeZoneInfo.ConvertTime(Look.At(e.Ts)!.Value, MeetingCalendar.Zurich), ActivityController.PageOf(e), Source(e), e.SessionId, e.UserAgent)).ToList();
 
         return Answer(span, by, views, v => v.Day,
             (rows, days) => new
@@ -200,6 +209,7 @@ public sealed class LookNumbers
             {
                 "hour" => ($"{v.At:HH}:00", null),
                 "page" => (v.Page is null ? "another address" : ActivityController.Pages[v.Page], null),
+                "source" => (v.Source, null),
                 _ => (v.Agent.Contains("Mobi", StringComparison.OrdinalIgnoreCase) || v.Agent.Contains("Android", StringComparison.OrdinalIgnoreCase) ? "phone" : "computer", null),
             },
             size: rows => Browsers(rows),
@@ -207,7 +217,7 @@ public sealed class LookNumbers
     }
 
     /// <summary>A page that was opened, on the Swiss clock.</summary>
-    private sealed record View(DateTimeOffset At, string? Page, string Browser, string Agent)
+    private sealed record View(DateTimeOffset At, string? Page, string Source, string Browser, string Agent)
     {
         public DateOnly Day => DateOnly.FromDateTime(At.DateTime);
     }

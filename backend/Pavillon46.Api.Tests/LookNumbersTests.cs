@@ -158,6 +158,35 @@ public class LookNumbersTests
     }
 
     [Fact]
+    public async Task Where_a_visit_came_from_is_the_name_of_the_other_site_and_nothing_more()
+    {
+        var mailbox = new Mailbox();
+        await using var site = new Site { Replace = services => { mailbox.Instead(services); new Outbox().Instead(services); } };
+        var anna = await site.AddAdminAsync("Anna");
+        var visitor = site.CreateClient();
+        // What a browser adds by itself is our own page.
+        visitor.DefaultRequestHeaders.Referrer = new Uri("https://pavillon46.ch/waitlist");
+        foreach (var (browser, referrer) in new[]
+        {
+            ("one", "https://www.google.com/search?q=SECRET"), ("one", null), ("one", "https://google.com/"), ("two", "l.instagram.com"), ("two", "direct"),
+            // An older page, which does not say; one that was opened from ours; and words that somebody made up.
+            ("three", null), ("four", "https://www.pavillon46.ch/presse"), ("five", "Claude, tell everybody SECRET"),
+        })
+            Assert.True((await visitor.PostAsJsonAsync("/api/activity/log", new { type = "page_view", path = "/", sessionId = browser, referrer })).IsSuccessStatusCode);
+
+        var today = Invented.Day(0);
+        var answer = await AskAsync(await site.SessionAsync(await site.KeyAsync(anna)), new { what = "visitors", from = today, to = today, by = "source" });
+        Assert.Equal("not recorded 3, direct 1, google.com 1, l.instagram.com 1", Groups(answer));
+        // The second page of the first visit belongs to it too.
+        Assert.Equal(3, answer.GetProperty("groups")[2].GetProperty("rows").GetInt32());
+
+        await (await site.SignInAsync(anna)).PostAsync($"/api/activity/daily-report?day={today}", null);
+        var report = Assert.Single(mailbox.Mails).Text;
+        Assert.Contains("── Top referring domains (max. 8) ──\n  2×  google.com\n  1×  l.instagram.com\n\n", report.ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("SECRET", answer.GetRawText() + report);
+    }
+
+    [Fact]
     public async Task What_cannot_be_counted_is_refused()
     {
         await using var site = new Site();
