@@ -36,8 +36,8 @@ public static class LookPeople
         var only = Look.Choice(group == "waitlist" ? "filter for the waitlist" : "filter", ask.Only, group == "waitlist" ? AboutAnybody : AboutAnybody.Concat(AboutMembers).ToArray());
         var groupBy = Look.Choice("way to group", ask.GroupBy, "month", "status", "language", "referrer");
         var sort = Look.Choice("way to sort", ask.Sort, "newest", "oldest", "name");
-        if (ask.WaitingLongerThanDays < 0) throw new LookRefusal("invalid_range", "waitingLongerThanDays must be 0 or more.");
-        if (ask.WaitingLongerThanDays is not null && group == "members") throw new LookRefusal("unknown_choice", "Members are not waiting: ask for the waitlist.");
+        if (ask.WaitingLongerThanDays < 0) throw new Refusal("invalid_range", "waitingLongerThanDays must be 0 or more.");
+        if (ask.WaitingLongerThanDays is not null && group == "members") throw new Refusal("unknown_choice", "Members are not waiting: ask for the waitlist.");
         var (days, words, page) = (Look.Days(ask.From, ask.To), Look.Words(ask.Words), Look.Page.Of(ask, groupBy is not null));
 
         var rows = (group == "waitlist" ? Enumerable.Empty<Member>() : club.Members).Select(m => new Row(m, null, club.PersonOf(m)))

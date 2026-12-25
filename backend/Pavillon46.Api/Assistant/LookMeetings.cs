@@ -48,7 +48,7 @@ public static class LookMeetings
             "me" => me,
             "nobody" => "",
             _ when club.AdminName(id) is not null || club.Meetings.Any(b => b.HostId == id) => id,
-            _ => throw new LookRefusal("unknown_choice", $"There is no colleague with the id \"{Look.Start(id, 60)}\". Give an id, \"me\" or \"nobody\"."),
+            _ => throw new Refusal("unknown_choice", $"There is no colleague with the id \"{Look.Start(id, 60)}\". Give an id, \"me\" or \"nobody\"."),
         };
     }
 

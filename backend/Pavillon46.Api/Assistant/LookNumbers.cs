@@ -47,7 +47,7 @@ public sealed class LookNumbers
     public async Task<object> OfAsync(LookNumbersRequest ask, CancellationToken ct)
     {
         var what = Look.Choice("number", ask.What, "waitlist", "referrals", "members", "meetings", "newsletters", "visitors")
-            ?? throw new LookRefusal("unknown_choice", "Say what to count: waitlist, referrals, members, meetings, newsletters or visitors.");
+            ?? throw new Refusal("unknown_choice", "Say what to count: waitlist, referrals, members, meetings, newsletters or visitors.");
         var by = Look.Choice($"way to group {what}", ask.By, new[] { "day", "week", "month" }.Concat(what switch
         {
             "waitlist" => new[] { "status", "language", "referrer" },
@@ -62,7 +62,7 @@ public sealed class LookNumbers
         var days = Look.Days(ask.From, ask.To);
         var to = days.To ?? (days.From > today ? days.From.Value : today);
         var span = new Span(days.From ?? to.AddDays(-29), to, today);
-        if (span.To.DayNumber - span.From.DayNumber > 3660 || span.From.Year < 2000) throw new LookRefusal("invalid_range", "At most ten years at once, from 2000 on.");
+        if (span.To.DayNumber - span.From.DayNumber > 3660 || span.From.Year < 2000) throw new Refusal("invalid_range", "At most ten years at once, from 2000 on.");
 
         if (what == "visitors") return await VisitorsAsync(span, by, ct);
         var club = await _reader.ReadAsync(ct);

@@ -14,6 +14,7 @@ namespace Pavillon46.Api.Controllers;
 [ApiController]
 [Route("api/assistant/look")]
 [AdminAuthorize]
+[AnswersRefusals]
 public class AssistantLookController : ControllerBase
 {
     private readonly ClubReader _reader;
@@ -28,36 +29,21 @@ public class AssistantLookController : ControllerBase
     }
 
     [HttpGet("record/{kind}/{id}")]
-    public Task<IActionResult> Record(string kind, string id, CancellationToken ct) =>
-        AnswerAsync(async () => await LookRecord.OfAsync(await _reader.ReadAsync(ct), kind, id, meeting => _meetings.CouldTakeAsync(meeting, ct)));
+    public async Task<object> Record(string kind, string id, CancellationToken ct) =>
+        await LookRecord.OfAsync(await _reader.ReadAsync(ct), kind, id, meeting => _meetings.CouldTakeAsync(meeting, ct))
+            ?? throw new Refusal("not_found", "There is no such record.", StatusCodes.Status404NotFound);
 
     [HttpPost("people")]
-    public Task<IActionResult> People([FromBody] LookPeopleRequest ask, CancellationToken ct) =>
-        AnswerAsync(async () => LookPeople.Of(await _reader.ReadAsync(ct), ask));
+    public async Task<object> People([FromBody] LookPeopleRequest ask, CancellationToken ct) => LookPeople.Of(await _reader.ReadAsync(ct), ask);
 
     [HttpPost("meetings")]
-    public Task<IActionResult> Meetings([FromBody] LookMeetingsRequest ask, CancellationToken ct) =>
-        AnswerAsync(async () => LookMeetings.Of(await _reader.ReadAsync(ct), ask, HttpContext.GetAdmin()!.MemberId));
+    public async Task<object> Meetings([FromBody] LookMeetingsRequest ask, CancellationToken ct) =>
+        LookMeetings.Of(await _reader.ReadAsync(ct), ask, HttpContext.GetAdmin()!.MemberId);
 
     [HttpPost("numbers")]
-    public Task<IActionResult> Numbers([FromBody] LookNumbersRequest ask, CancellationToken ct) =>
-        AnswerAsync(async () => await _numbers.OfAsync(ask, ct));
+    public Task<object> Numbers([FromBody] LookNumbersRequest ask, CancellationToken ct) => _numbers.OfAsync(ask, ct);
 
     [HttpPost("news")]
-    public Task<IActionResult> News([FromBody] LookNewsRequest ask, CancellationToken ct) =>
-        AnswerAsync(async () => LookNews.Of(await _reader.ReadAsync(ct), ask, HttpContext.GetAdmin()!.MemberId));
-
-    private async Task<IActionResult> AnswerAsync(Func<Task<object?>> look)
-    {
-        try
-        {
-            return await look() is { } answer
-                ? Ok(answer)
-                : NotFound(new { message = "There is no such record.", errorType = "not_found" });
-        }
-        catch (LookRefusal refusal)
-        {
-            return BadRequest(new { message = refusal.Message, errorType = refusal.ErrorType });
-        }
-    }
+    public async Task<object> News([FromBody] LookNewsRequest ask, CancellationToken ct) =>
+        LookNews.Of(await _reader.ReadAsync(ct), ask, HttpContext.GetAdmin()!.MemberId);
 }

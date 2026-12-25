@@ -112,8 +112,10 @@ public sealed class Club
     /// <summary>The free months their portal shows: one for each accepted referral (MembersController.MyReferrals).</summary>
     public int FreeMonths(Member member) => ReferredBy(member).Count(a => a.Status == "accepted");
 
+    public const string ToBeConfirmed = "to be confirmed", NotRecorded = "not recorded";
+
     public static string MembershipStarts(Member member) =>
-        Look.Text(member.MembershipStartDate) ?? (member.MembershipStartUndetermined ? "to be confirmed" : "not recorded");
+        Look.Text(member.MembershipStartDate) ?? (member.MembershipStartUndetermined ? ToBeConfirmed : NotRecorded);
 
     /// <summary>For how many days somebody has been on the waitlist; null once they have an answer.</summary>
     public int? WaitingDays(Applicant a) =>

@@ -1,17 +1,29 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Services;
 
 namespace Pavillon46.Api.Assistant;
 
-/// <summary>A look-up that cannot be answered as it was asked: 400 with these words (AssistantLookController).</summary>
-public sealed class LookRefusal : Exception
+/// <summary>Something that cannot be done as it was asked. <see cref="AnswersRefusalsAttribute"/> says so, in these words.</summary>
+public sealed class Refusal : Exception
 {
-    public LookRefusal(string errorType, string message) : base(message) => ErrorType = errorType;
+    public Refusal(string errorType, string message, int status = StatusCodes.Status400BadRequest) : base(message) => (ErrorType, Status) = (errorType, status);
 
     public string ErrorType { get; }
+    public int Status { get; }
+}
+
+/// <summary>Answers a <see cref="Refusal"/> in the form of all errors of this site.</summary>
+public sealed class AnswersRefusalsAttribute : ExceptionFilterAttribute
+{
+    public override void OnException(ExceptionContext context)
+    {
+        if (context.Exception is Refusal refusal) context.Result = new ObjectResult(new { message = refusal.Message, errorType = refusal.ErrorType }) { StatusCode = refusal.Status };
+    }
 }
 
 /// <summary>What all look-ups for Claude share: choices, Swiss days, pages and groups.</summary>
@@ -28,7 +40,7 @@ public static class Look
     {
         if (string.IsNullOrWhiteSpace(said)) return null;
         return choices.FirstOrDefault(choice => Plain(choice) == Plain(said))
-            ?? throw new LookRefusal("unknown_choice", $"There is no {what} \"{Start(said.Trim(), 60)}\". There is: {string.Join(", ", choices)}.");
+            ?? throw new Refusal("unknown_choice", $"There is no {what} \"{Start(said.Trim(), 60)}\". There is: {string.Join(", ", choices)}.");
     }
 
     /// <summary>Small letters without accents, to compare what people typed.</summary>
@@ -55,7 +67,7 @@ public static class Look
     {
         var wordings = (said ?? Array.Empty<string>()).Where(w => !string.IsNullOrWhiteSpace(w)).Select(Plain).ToList();
         if (wordings.Count == 0) return (_, _) => true;
-        if (wordings.Count > 6 || wordings.Any(w => w.Length > 100)) throw new LookRefusal("invalid_words", "At most 6 wordings of 100 letters each.");
+        if (wordings.Count > 6 || wordings.Any(w => w.Length > 100)) throw new Refusal("invalid_words", "At most 6 wordings of 100 letters each.");
         return (texts, phone) =>
         {
             var words = texts.SelectMany(text => Split(Plain(text))).ToList();
@@ -90,10 +102,10 @@ public static class Look
         static DateOnly? Parse(string what, string? said) =>
             string.IsNullOrWhiteSpace(said) ? null
             : MeetingCalendar.TryParseDate(said, out var day) ? day
-            : throw new LookRefusal("invalid_range", $"{what} must be a day, as yyyy-MM-dd.");
+            : throw new Refusal("invalid_range", $"{what} must be a day, as yyyy-MM-dd.");
 
         var days = new Period(Parse("from", from), Parse("to", to));
-        return days.From > days.To ? throw new LookRefusal("invalid_range", "The first day is after the last day.") : days;
+        return days.From > days.To ? throw new Refusal("invalid_range", "The first day is after the last day.") : days;
     }
 
     public readonly record struct Period(DateOnly? From, DateOnly? To)
@@ -105,14 +117,14 @@ public static class Look
 
     /// <summary>How many to show. Refused, not cut to size: whoever asks for 200 and gets 100 goes on with page 2 and misses 100.</summary>
     public static int Take(int? said) =>
-        said is < 1 or > MaxTake ? throw new LookRefusal("invalid_range", $"take must be from 1 to {MaxTake}.") : said ?? 20;
+        said is < 1 or > MaxTake ? throw new Refusal("invalid_range", $"take must be from 1 to {MaxTake}.") : said ?? 20;
 
     /// <summary>The page of a list that was asked for. With groups and no <c>take</c> the rows themselves are left out.</summary>
     public sealed record Page(int Number, int Take, bool Shown)
     {
         public static Page Of(LookListRequest ask, bool grouped)
         {
-            if (ask.Page is < 1 or > 100_000) throw new LookRefusal("invalid_range", "page must be 1 or more.");
+            if (ask.Page is < 1 or > 100_000) throw new Refusal("invalid_range", "page must be 1 or more.");
             return new Page(ask.Page ?? 1, Look.Take(ask.Take), !grouped || ask.Take is not null);
         }
 

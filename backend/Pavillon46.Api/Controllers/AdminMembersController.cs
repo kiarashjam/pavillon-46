@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Pavillon46.Api.Assistant;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Security;
 using Pavillon46.Api.Services;
@@ -261,6 +262,28 @@ public class AdminMembersController : ControllerBase
         return Ok(MemberDto.From(member));
     }
 
+    /// <summary>
+    /// Corrects how a member is reached and when the membership starts, and only while the account
+    /// is still as the caller read it. Answers what was there before. Nobody is told, and CadenceE
+    /// keeps what it has.
+    /// </summary>
+    [HttpPatch("members/{id}/contact")]
+    [AnswersRefusals]
+    public async Task<object> ChangeMemberContact(string id, [FromBody] ChangeMemberContactRequest body, CancellationToken ct)
+    {
+        (Contact? before, Contact? after) = (null, null);
+        var known = await _members.GetByIdAsync(id, ct);
+        var member = known is null ? null : await _members.UpdateAsync(known.Id, row =>
+        {
+            before = Contact.Of(row);
+            after = before.With(body, row.UpdatedAt);
+            after?.Put(row);
+            return after is not null;
+        }, ct);
+        if (member is null) throw new Refusal("not_found", "There is no such member.", StatusCodes.Status404NotFound);
+        return new { id = member.Id, name = $"{member.FirstName} {member.LastName}".Trim(), changed = after is not null, version = member.UpdatedAt, before };
+    }
+
     [HttpDelete("members/{id}")]
     public async Task<IActionResult> DeleteMember(string id, CancellationToken ct)
     {
@@ -406,6 +429,26 @@ public class AdminMembersController : ControllerBase
             rewarded = await _referrals.AnswerAsync(applicant, status, HttpContext.GetAdmin()!.MemberId, ct);
         }
         return Ok(new { id = applicant.Id, name = $"{applicant.FirstName} {applicant.LastName}".Trim(), before, status, changed = before != status, rewarded });
+    }
+
+    /// <summary>
+    /// The same for an entry of the waitlist. A referral is credited to whoever referred this email
+    /// address, so a wrong one also costs a member their free month.
+    /// </summary>
+    [HttpPatch("applicants/{id}/contact")]
+    [AnswersRefusals]
+    public async Task<object> ChangeApplicantContact(string id, [FromBody] ChangeApplicantContactRequest body, CancellationToken ct)
+    {
+        using var turn = await _referrals.TurnAsync(ct);
+        var applicant = await _applicants.GetByIdAsync(id, ct) ?? throw new Refusal("not_found", "There is no such entry on the waitlist.", StatusCodes.Status404NotFound);
+        var before = Contact.Of(applicant);
+        var after = before.With(body, applicant.UpdatedAt);
+        if (after is not null)
+        {
+            after.Put(applicant);
+            await _applicants.UpsertAsync(applicant, ct);
+        }
+        return new { id = applicant.Id, name = $"{applicant.FirstName} {applicant.LastName}".Trim(), changed = after is not null, version = applicant.UpdatedAt, before };
     }
 
     [HttpDelete("applicants/{id}")]

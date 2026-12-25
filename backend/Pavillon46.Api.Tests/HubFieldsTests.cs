@@ -53,6 +53,7 @@ public class HubFieldsTests
         async Task Gets(string path, string within, string fields) => Reads(path, await (await claude.GetAsync(path)).JsonAsync(), within, fields);
         async Task Sends(string path, object body, string fields) => Reads(path, await (await claude.PostAsJsonAsync(path, body)).JsonAsync(), "", fields);
         async Task Puts(string path, object body, string fields) => Reads(path, await (await claude.PutAsJsonAsync(path, body)).JsonAsync(), "", fields);
+        async Task Patches(string path, object body, string fields) => Reads(path, await (await claude.PatchAsJsonAsync(path, body)).JsonAsync(), "", fields);
 
         await Gets("/api/admin/members", "members.", $"{Person} city country preferredLanguage lastLoginAt membershipStartDate membershipStartUndetermined referralCount newsletterOptOut");
         await Gets("/api/admin/applicants", "applicants.", $"{Person} city message referrerMemberId referrerName");
@@ -109,6 +110,9 @@ public class HubFieldsTests
         await Sends("/api/admin/meetings/bookings/b1/cancel", new { }, "booking.id booking.status emailed");
         await Puts("/api/admin/newsletters/n2/draft", new { version = now, titleEn = "Easter" }, "id status changed version before.titleFr before.titleEn before.bodyFr before.bodyEn before.tag");
         await Sends("/api/admin/newsletters/n2/test-to-me", new { language = "en" }, "id to language sent");
+        const string contact = "id name changed version before.firstName before.lastName before.phone before.city";
+        await Patches("/api/admin/members/m1/contact", new { version = now, city = "Pully" }, $"{contact} before.country before.language before.membershipStarts");
+        await Patches("/api/admin/applicants/a1/contact", new { version = now, city = "Lutry" }, $"{contact} before.email");
         await Puts("/api/admin/applicants/a1/status", new { status = "accepted", expected = "pending" }, "id name before status changed rewarded");
         await Sends("/api/admin/newsletters", new { titleFr = "Été", titleEn = "Summer", bodyFr = "Bonjour", bodyEn = "Hello", tag = "summer" }, "id status");
 

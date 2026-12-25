@@ -235,6 +235,33 @@ public record UpdateApplicantRequest(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public record AnswerApplicantRequest(string? Status, string? Expected);
 
+// How somebody is reached, corrected. What is left out stays, "" empties it, and any other field is refused.
+public abstract class ChangeContactRequest
+{
+    // The UpdatedAt of the row that the caller read: a colleague may have saved since.
+    public string? Version { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public string? Phone { get; set; }
+    public string? City { get; set; }
+}
+
+// No email here: a member signs in with it.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class ChangeMemberContactRequest : ChangeContactRequest
+{
+    public string? Country { get; set; }
+    public string? Language { get; set; }
+    // A day as yyyy-MM-dd, "to be confirmed" or "not recorded", as the answers for Claude say it.
+    public string? MembershipStarts { get; set; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class ChangeApplicantContactRequest : ChangeContactRequest
+{
+    public string? Email { get; set; }
+}
+
 public record CreateApplicantRequest(
     string? FirstName,
     string? LastName,

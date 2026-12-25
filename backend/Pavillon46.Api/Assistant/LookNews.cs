@@ -38,8 +38,8 @@ public static class LookNews
     private static DateTimeOffset Since(Club club, string? said)
     {
         var since = MeetingCalendar.TryParseDate(said, out var day) ? MeetingCalendar.ResolveInstant(day, TimeOnly.MinValue)
-            : Look.At(said) ?? throw new LookRefusal("invalid_range", "Say since when: a day as yyyy-MM-dd, or a moment as 2026-12-24T09:30:00Z.");
+            : Look.At(said) ?? throw new Refusal("invalid_range", "Say since when: a day as yyyy-MM-dd, or a moment as 2026-12-24T09:30:00Z.");
         var days = club.Today.DayNumber - MeetingCalendar.TodayInZurich(since.UtcDateTime).DayNumber;
-        return days is >= 0 and <= 31 ? since : throw new LookRefusal("invalid_range", "since must be in the past, at most 31 days ago.");
+        return days is >= 0 and <= 31 ? since : throw new Refusal("invalid_range", "since must be in the past, at most 31 days ago.");
     }
 }
