@@ -119,6 +119,13 @@ public class NewsletterSendAudit
     // Human-readable error lines, capped at 20 by NewsletterSender so an
     // outage can't blow up storage or the response payload.
     public List<string> Errors { get; set; } = new();
+
+    public NewsletterSendAudit WithoutErrors()
+    {
+        var copy = (NewsletterSendAudit)MemberwiseClone();
+        copy.Errors = new();
+        return copy;
+    }
 }
 
 // ---------------------------------------------------------------------------

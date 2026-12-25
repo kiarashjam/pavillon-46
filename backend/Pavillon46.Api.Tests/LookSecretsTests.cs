@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using Pavillon46.Api.Models;
+using Pavillon46.Api.Security;
 using Pavillon46.Api.Services;
 
 namespace Pavillon46.Api.Tests;
@@ -17,14 +18,11 @@ public class LookSecretsTests
         var nora = await site.MemberAsync("nora", "Nora Perrin");
         await site.ApplicantAsync("ari", "Ari Applicant", by: nora);
         await site.MeetingAsync("gil", "Gil Guest", soon, MeetingStatuses.Booked, b => (b.HostId, b.HostName) = (anna.Id, "Anna Example"));
-        await site.Get<IMeetingStore>().SaveSettingsAsync(new MeetingSettings { NotifyEmails = { "SECRET@example.com" } });
         await site.Get<INewsletterStore>().UpsertAsync(new Newsletter { Id = "winter", TitleEn = "Winter", CreatedByAdminId = anna.Id, SourceBrief = "SECRET", CreatedAt = Invented.On("2026-03-01") });
 
         var answers = new List<string>();
         foreach (var record in new[] { "member/nora", "applicant/ari", "meeting/gil", "newsletter/winter", $"colleague/{anna.Id}" })
             answers.Add(await claude.GetStringAsync($"/api/assistant/look/record/{record}"));
-        foreach (var calendar in new[] { $"meetings/availability?from={soon}&to={soon}", $"admin/meetings/days?from={soon}&to={soon}", "admin/meetings/hosts", "admin/meetings/settings", "admin/meetings/bookings" })
-            answers.Add(await claude.GetStringAsync($"/api/{calendar}"));
         foreach (var (list, ask) in new (string, object)[]
         {
             ("search", new { words = new[] { "nora", "ari", "gil", "winter", "anna" } }), ("people", new { }), ("meetings", new { }), ("news", new { since = DateTime.UtcNow.AddDays(-20) }),
@@ -32,14 +30,35 @@ public class LookSecretsTests
         })
             answers.Add(await (await claude.PostAsJsonAsync($"/api/assistant/look/{list}", ask)).Content.ReadAsStringAsync());
 
-        foreach (var answer in answers)
-        {
-            Assert.StartsWith("{\"", answer);
-            Assert.DoesNotContain("errorType", answer);
-            Assert.DoesNotContain("SECRET", answer, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain(anna.Email, answer, StringComparison.OrdinalIgnoreCase);
-        }
-        // The console still shows its people whom the site writes to.
-        Assert.Contains("SECRET@example.com", await (await site.SignInAsync(anna)).GetStringAsync("/api/admin/meetings/settings"));
+        foreach (var answer in answers) Clean(answer, anna);
+    }
+
+    [Fact]
+    public async Task Every_list_of_the_console_that_Claude_may_open_is_cut_for_it_and_whole_for_people()
+    {
+        await using var site = new Site();
+        var anna = await site.AddAdminAsync("Anna");
+        var claude = await site.SessionAsync(await site.KeyAsync(anna));
+        var soon = DateTime.UtcNow.AddDays(9).ToString("yyyy-MM-dd");
+        await site.ApplicantAsync("ari", "Ari Applicant", by: await site.MemberAsync("nora", "Nora Perrin"));
+        await site.MeetingAsync("gil", "Gil Guest", soon, MeetingStatuses.Booked, b => (b.HostId, b.HostName) = (anna.Id, "Anna Example"));
+        await site.Get<IMeetingStore>().SaveSettingsAsync(new MeetingSettings { NotifyEmails = { "SECRET@example.com" } });
+        NewsletterSendAudit Send() => new() { SentAt = Invented.On("2026-03-01"), Sent = 76, Failed = 1, Errors = { "The mailbox SECRET@example.com is full" } };
+        await site.Get<INewsletterStore>().UpsertAsync(new Newsletter { Id = "winter", TitleEn = "Winter", LastSend = Send(), LastTestSend = Send() });
+
+        foreach (var address in AssistantAddresses.Reading.Where(a => a.StartsWith("GET ") && !a.Contains('{')))
+            Clean(await claude.GetStringAsync($"{address["GET ".Length..]}?from={soon}&to={soon}"), anna);
+
+        var console = await site.SignInAsync(anna);
+        foreach (var path in new[] { "meetings/settings", "newsletters" })
+            Assert.Contains("SECRET@example.com", await console.GetStringAsync($"/api/admin/{path}"));
+    }
+
+    private static void Clean(string answer, Admin admin)
+    {
+        Assert.StartsWith("{\"", answer);
+        Assert.DoesNotContain("errorType", answer);
+        Assert.DoesNotContain("SECRET", answer, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(admin.Email, answer, StringComparison.OrdinalIgnoreCase);
     }
 }

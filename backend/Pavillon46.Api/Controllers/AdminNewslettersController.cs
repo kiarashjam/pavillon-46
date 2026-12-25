@@ -103,6 +103,10 @@ public class AdminNewslettersController : ControllerBase
             .OrderByDescending(n => n.CreatedAt, StringComparer.Ordinal)
             .Select(n => NewsletterDto.From(n, audienceCount))
             .ToList();
+        // The mail service's error texts can name people: Claude gets the counts of a send.
+        if (HttpContext.GetAssistant() is not null)
+            foreach (var n in ordered)
+                (n.LastSend, n.LastTestSend) = (n.LastSend?.WithoutErrors(), n.LastTestSend?.WithoutErrors());
 
         return Ok(new
         {
