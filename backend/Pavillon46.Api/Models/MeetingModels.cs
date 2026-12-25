@@ -243,6 +243,10 @@ public class MeetingBooking
     // on rows from before requests existed.
     public string DecidedAt { get; set; } = "";
     public string CancelledAt { get; set; } = "";
+    // The admin who did it. Empty when it was answered in the CRM, and on rows
+    // from before this was noted.
+    public string DecidedBy { get; set; } = "";
+    public string CancelledBy { get; set; } = "";
 
     // ---- CadenceE sync (MeetingCrmNotifier) ----
     // The status the CRM last acknowledged (a MeetingStatuses value); the booking

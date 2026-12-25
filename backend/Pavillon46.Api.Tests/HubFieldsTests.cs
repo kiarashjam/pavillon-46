@@ -73,6 +73,7 @@ public class HubFieldsTests
         await Sends("/api/assistant/look/people", new { groupBy = "referrer" }, "total groups.key groups.count groups.id");
         await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.language "
             + "items.isMember items.onWaitlist items.asked items.crm items.strangers.place items.strangers.message");
+        await Sends("/api/assistant/look/news", new { since = DateTime.UtcNow.AddDays(-1) }, "since counts.meeting_request counts.new_member counts.referral items.when items.what items.kind items.id items.title items.detail items.who");
         foreach (var (what, counts, state) in new[]
         {
             ("waitlist", "joined differentPeople referred stillWaiting accepted declined", "entries waiting longestWaitingDays"),

@@ -103,15 +103,17 @@ public static class Look
 
     // ---- pages and groups -----------------------------------------------------------------------
 
+    /// <summary>How many to show. Refused, not cut to size: whoever asks for 200 and gets 100 goes on with page 2 and misses 100.</summary>
+    public static int Take(int? said) =>
+        said is < 1 or > MaxTake ? throw new LookRefusal("invalid_range", $"take must be from 1 to {MaxTake}.") : said ?? 20;
+
     /// <summary>The page of a list that was asked for. With groups and no <c>take</c> the rows themselves are left out.</summary>
     public sealed record Page(int Number, int Take, bool Shown)
     {
         public static Page Of(LookListRequest ask, bool grouped)
         {
-            // Refused, not cut to size: whoever asks for 200 and gets 100 goes on with page 2 and misses 100.
-            if (ask.Take is < 1 or > MaxTake) throw new LookRefusal("invalid_range", $"take must be from 1 to {MaxTake}.");
             if (ask.Page is < 1 or > 100_000) throw new LookRefusal("invalid_range", "page must be 1 or more.");
-            return new Page(ask.Page ?? 1, ask.Take ?? 20, !grouped || ask.Take is not null);
+            return new Page(ask.Page ?? 1, Look.Take(ask.Take), !grouped || ask.Take is not null);
         }
 
         public IEnumerable<object>? Items<T>(IReadOnlyList<T> rows, Func<T, object> show) =>

@@ -21,6 +21,7 @@ public static class AssistantAddresses
         "POST /api/assistant/look/people",
         "POST /api/assistant/look/meetings",
         "POST /api/assistant/look/numbers",
+        "POST /api/assistant/look/news",
     };
 
     /// <summary>Only for a connection that may change things, while ASSISTANT_CHANGES is on.</summary>

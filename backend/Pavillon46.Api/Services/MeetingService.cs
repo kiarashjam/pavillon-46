@@ -19,9 +19,10 @@ public interface IMeetingService
     /// The team's answer to a request. Approving confirms the meeting and emails
     /// the person the confirmation; declining frees the slot and emails them a
     /// link to choose another time. Either way the CRM is told. Null when there
-    /// is no such booking.
+    /// is no such booking. <paramref name="by"/> is the admin's id, or empty when
+    /// the answer was given in the CRM.
     /// </summary>
-    Task<MeetingDecisionResult?> DecideAsync(string id, bool approve, CancellationToken ct = default);
+    Task<MeetingDecisionResult?> DecideAsync(string id, bool approve, string by, CancellationToken ct = default);
 
     /// <summary>The booking with this id, as stored; null when there is none.</summary>
     Task<MeetingBooking?> FindBookingAsync(string id, CancellationToken ct = default);
@@ -41,7 +42,7 @@ public interface IMeetingService
     Task<(MeetingBooking Booking, string? Refusal)?> AssignHostAsync(string id, string hostId, CancellationToken ct = default);
 
     /// <summary>Cancels a confirmed meeting, frees its slot, emails the person and tells the CRM. Null when there is no such booking.</summary>
-    Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, CancellationToken ct = default);
+    Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, string by, CancellationToken ct = default);
 
     /// <summary>Sets a date's status ("open", "full", "closed", or "default" to follow its weekday again).</summary>
     Task SetDayAsync(DateOnly date, string status, CancellationToken ct = default);
@@ -297,7 +298,7 @@ public class MeetingService : IMeetingService
         return new MeetingBookingResult(booking, 200, null, null);
     }
 
-    public async Task<MeetingDecisionResult?> DecideAsync(string id, bool approve, CancellationToken ct = default)
+    public async Task<MeetingDecisionResult?> DecideAsync(string id, bool approve, string by, CancellationToken ct = default)
     {
         var wanted = approve ? MeetingStatuses.Booked : MeetingStatuses.Declined;
         string? refusal = null;
@@ -321,6 +322,7 @@ public class MeetingService : IMeetingService
             }
             b.Status = wanted;
             b.DecidedAt = DateTime.UtcNow.ToString("o");
+            b.DecidedBy = by;
             // A new event for the CRM: it gets its own attempts, even if an
             // earlier post was refused.
             b.CrmHalted = false;
@@ -397,7 +399,7 @@ public class MeetingService : IMeetingService
         }
     }
 
-    public async Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, CancellationToken ct = default)
+    public async Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, string by, CancellationToken ct = default)
     {
         MeetingBooking? booking;
         var changed = false;
@@ -409,6 +411,7 @@ public class MeetingService : IMeetingService
                 if (!b.IsBooked()) return false;
                 b.Status = MeetingStatuses.Cancelled;
                 b.CancelledAt = DateTime.UtcNow.ToString("o");
+                b.CancelledBy = by;
                 // A new event for the CRM: it gets its own attempts, even if an
                 // earlier post was refused.
                 b.CrmHalted = false;

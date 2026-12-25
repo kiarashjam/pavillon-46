@@ -49,3 +49,11 @@ public sealed class LookNumbersRequest
     public string? To { get; set; }
     public string? By { get; set; }
 }
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class LookNewsRequest
+{
+    // The one field that is needed: a Swiss day, or a moment with its zone. At most 31 days ago.
+    public string? Since { get; set; }
+    public int? Take { get; set; }
+}

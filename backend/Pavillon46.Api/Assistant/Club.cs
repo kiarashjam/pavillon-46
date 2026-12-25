@@ -218,10 +218,10 @@ public sealed class Club
                 break;
             case MeetingBooking b:
                 var meeting = $"{b.Date} {b.Time}";
-                Add(b.CreatedAt, "meeting_request", $"Asked for a meeting on {meeting}");
-                if (b.IsDeclined()) Add(b.DecidedAt, "meeting_declined", $"Meeting on {meeting} declined");
-                else Add(b.DecidedAt, "meeting_confirmed", $"Meeting on {meeting} confirmed");
-                Add(b.CancelledAt, "meeting_cancelled", $"Meeting on {meeting} cancelled");
+                Add(b.CreatedAt, "meeting_request", $"Asked for a meeting on {meeting}{(NeverAnswered(b) ? ", never answered" : b.IsRequested() ? ", not answered yet" : "")}");
+                if (b.IsDeclined()) Add(b.DecidedAt, "meeting_declined", $"Meeting on {meeting} declined", AdminName(b.DecidedBy), b.DecidedBy);
+                else Add(b.DecidedAt, "meeting_confirmed", $"Meeting on {meeting} confirmed", AdminName(b.DecidedBy), b.DecidedBy);
+                Add(b.CancelledAt, "meeting_cancelled", $"Meeting on {meeting} cancelled", AdminName(b.CancelledBy), b.CancelledBy);
                 break;
             case Newsletter n:
                 Add(n.CreatedAt, "newsletter_draft", "Draft made", AdminName(n.CreatedByAdminId), n.CreatedByAdminId);

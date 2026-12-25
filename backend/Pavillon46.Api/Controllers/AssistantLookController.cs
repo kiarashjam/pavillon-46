@@ -40,6 +40,10 @@ public class AssistantLookController : ControllerBase
     public Task<IActionResult> Numbers([FromBody] LookNumbersRequest ask, CancellationToken ct) =>
         AnswerAsync(async () => await _numbers.OfAsync(ask, ct));
 
+    [HttpPost("news")]
+    public Task<IActionResult> News([FromBody] LookNewsRequest ask, CancellationToken ct) =>
+        AnswerAsync(async () => LookNews.Of(await _reader.ReadAsync(ct), ask, HttpContext.GetAdmin()!.MemberId));
+
     private async Task<IActionResult> AnswerAsync(Func<Task<object?>> look)
     {
         try

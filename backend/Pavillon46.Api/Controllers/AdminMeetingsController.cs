@@ -445,7 +445,7 @@ public class AdminMeetingsController : ControllerBase
 
     private async Task<IActionResult> Decide(string id, bool approve, CancellationToken ct)
     {
-        var result = await _meetings.DecideAsync(id, approve, ct);
+        var result = await _meetings.DecideAsync(id, approve, HttpContext.GetAdmin()!.MemberId, ct);
         if (result is null) return NotFound(Error("Booking not found.", "not_found"));
         if (result.Refusal == "past")
             return Conflict(Error("This meeting's time has passed: it can no longer be approved. Decline it, and the person is asked to choose another time.", "past"));
@@ -494,7 +494,7 @@ public class AdminMeetingsController : ControllerBase
         if (existing.IsDeclined()) return Conflict(Error("This request was declined.", "already_cancelled"));
         if (!existing.IsBooked()) return Conflict(Error("This booking is already cancelled.", "already_cancelled"));
 
-        var result = await _meetings.CancelAsync(existing.Id, ct);
+        var result = await _meetings.CancelAsync(existing.Id, HttpContext.GetAdmin()!.MemberId, ct);
         if (result is not { } r) return NotFound(Error("Booking not found.", "not_found"));
         _logger.LogInformation("meetings.cancel booking={Booking} by={Admin}", r.Booking.Id, HttpContext.GetAdmin()?.MemberId);
         return Ok(new

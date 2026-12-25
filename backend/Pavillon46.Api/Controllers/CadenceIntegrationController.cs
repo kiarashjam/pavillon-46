@@ -201,7 +201,7 @@ public class CadenceIntegrationController : ControllerBase
             return NotFound(new { message = "There is no such meeting request.", errorType = "not_found" });
         }
 
-        var result = await _meetings.DecideAsync(existing.Id, wanted == "approve", ct);
+        var result = await _meetings.DecideAsync(existing.Id, wanted == "approve", by: "", ct);
         if (result is null)
         {
             return NotFound(new { message = "There is no such meeting request.", errorType = "not_found" });
