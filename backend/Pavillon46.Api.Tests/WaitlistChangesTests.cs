@@ -61,6 +61,8 @@ public sealed class WaitlistChangesTests : IDisposable
         await (await AnswerAsync(other, "ada", "pending", "reviewing")).JsonAsync();
 
         await AnswerAsync(claude, "ada", "pending", "declined").RefusedAsync(409, "changed");
+        // This sentence is read by the person.
+        Assert.Contains("It is under review now.", await (await AnswerAsync(claude, "ada", "pending", "declined")).Content.ReadAsStringAsync());
         await AnswerAsync(claude, "ada", "reviewing", "hired").RefusedAsync(400, "unknown_choice");
         await claude.PutAsJsonAsync("/api/admin/applicants/ada/status", new { status = "declined" }).RefusedAsync(400, "unknown_choice");
         await AnswerAsync(claude, "nobody", "pending", "declined").RefusedAsync(404, "not_found");

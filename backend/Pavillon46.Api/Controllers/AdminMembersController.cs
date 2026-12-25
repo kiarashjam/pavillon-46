@@ -424,7 +424,7 @@ public class AdminMembersController : ControllerBase
         if (before != status)
         {
             if (before != expected)
-                return Conflict(new { message = $"Somebody answered this entry in the meantime. It is {before} now.", errorType = "changed" });
+                return Conflict(new { message = $"Somebody answered this entry in the meantime. It is {(before == "reviewing" ? "under review" : before)} now.", errorType = "changed" });
             // One person brings one free month: the member who has it keeps it, as when the CRM opens an account.
             if (status == "accepted" && !string.IsNullOrEmpty(applicant.ReferrerMemberId)
                 && (await _applicants.ListByEmailAsync(applicant.Email, ct)).FirstOrDefault(a => a.Status == "accepted" && !string.IsNullOrEmpty(a.ReferrerMemberId)) is { } credited)
