@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import AdminGate from '../../components/admin/AdminGate'
-import { afterSignIn } from '../../components/admin/adminHelpers'
+import { afterSignIn, comesFromClaude } from '../../components/admin/adminHelpers'
 import { AdminField, AdminPasswordInput, AdminTextInput } from '../../components/admin/adminUi'
 
 export default function AdminLogin() {
@@ -42,7 +42,7 @@ export default function AdminLogin() {
   return (
     <AdminGate
       title="Welcome back"
-      subtitle={state?.from
+      subtitle={comesFromClaude(state)
         ? 'Sign in to connect Claude to the console.'
         : 'Sign in to manage members, referrals and the life of the site.'}
       footer={

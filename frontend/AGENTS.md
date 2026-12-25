@@ -43,10 +43,11 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
   their password to `/admin/set-password`. Pages get the token from
   `useOutletContext<AdminCtx>()`, not from the context directly.
 - The admin sign-in screens (`/admin/login`, `/admin/forgot-password`, …) are
-  outside `AdminLayout`, so they're reachable signed-out. After the sign-in the
-  console opens on its overview, except for `/admin/connect-claude`, where Claude
-  sends people: `AdminLayout` passes that path on as router state (`from`), and
-  the sign-in and the forced new password go back to it (`afterSignIn`).
+  outside `AdminLayout`, so they're reachable signed-out. A page of the console
+  opened signed out (a link from an email, or from Claude) comes back after the
+  sign-in: `AdminLayout` passes its address on as router state (`from`), and the
+  sign-in and the forced new password go on to it (`afterSignIn`). After "Sign
+  out" the next sign-in opens the overview.
 - There is no catch-all route yet (root `AGENTS.md`, open work), so an unknown
   path renders nothing.
 

@@ -93,15 +93,21 @@ export default function AdminLayout() {
     else el.removeAttribute('inert')
   }, [isNarrow, navOpen, token])
 
+  // Whoever signs in next starts on the overview, not on the page this person left.
+  const signOut = () => {
+    logout()
+    navigate('/admin/login', { replace: true })
+  }
+
   // Close the drawer on navigation.
   useEffect(() => { setNavOpen(false) }, [location.pathname])
 
   if (loading) return <AdminSplash />
 
   // Not signed in → the dedicated admin login. Force the first-login reset.
-  // Somebody whom Claude sent here comes back to this page afterwards; from any
-  // other page the sign-in opens the overview.
-  const back = location.pathname.startsWith('/admin/connect-claude') ? { from: location.pathname } : undefined
+  // The sign-in goes on to the page that was opened, by a link from an email or
+  // from Claude.
+  const back = { from: location.pathname + location.search }
   if (!token) return <Navigate to="/admin/login" replace state={back} />
   if (admin?.mustChangePassword) return <Navigate to="/admin/set-password" replace state={back} />
 
@@ -156,7 +162,7 @@ export default function AdminLayout() {
               <span className="adash-person-sub">{admin?.email}</span>
             </span>
           </div>
-          <button type="button" className="adash-signout" onClick={logout}>
+          <button type="button" className="adash-signout" onClick={signOut}>
             <svg viewBox="0 0 24 24" fill="none" className="adash-nav-ico" aria-hidden="true">
               <path d="M15 12H4m0 0 3.5-3.5M4 12l3.5 3.5M14 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>

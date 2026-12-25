@@ -69,6 +69,13 @@ const BOOKING_FILTERS: { id: BookingFilter; label: string }[] = [
   { id: 'all', label: 'All' },
 ]
 
+/** The list a booking stands in. A request nobody answered before its time is past, not declined. */
+function listOf(b: MeetingBookingDto, now: number): BookingFilter {
+  if (b.status === 'declined' || b.status === 'cancelled') return 'closed'
+  if (Date.parse(b.startsAt) < now) return 'past'
+  return b.status === 'requested' ? 'requests' : 'upcoming'
+}
+
 /** What the team has to do for a booking, by the way it is held. */
 function typeTodo(b: MeetingBookingDto): string {
   if (b.meetingType === 'video') return `Email the video link to ${b.email} before the meeting`
@@ -95,6 +102,8 @@ export default function AdminMeetingsSection() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const tab = parseTab(params.get('tab'))
+  // A link to one booking: ?tab=bookings&booking=<its id>.
+  const asked = params.get('booking')
 
   useEffect(() => {
     document.title = 'Meetings · Admin · Pavillon 46'
@@ -217,6 +226,7 @@ export default function AdminMeetingsSection() {
           onReload={loadBookings}
           dayFilter={dayFilter}
           onClearDay={() => setDayFilter(null)}
+          asked={asked}
         />
       )}
       {tab === 'people' && <MeetingHostsPanel token={token} onSaved={loadHosts} onOpenCalendar={() => setTab('calendar')} />}
@@ -239,6 +249,7 @@ function MeetingBookingsPanel({
   onReload,
   dayFilter,
   onClearDay,
+  asked,
 }: {
   token: string
   bookings: MeetingBookingDto[] | null
@@ -249,12 +260,18 @@ function MeetingBookingsPanel({
   onReload: () => Promise<void>
   dayFilter: IsoDate | null
   onClearDay: () => void
+  /** The booking a link asked for. */
+  asked: string | null
 }) {
-  // Until the admin picks one, the list opens on the requests when one is
-  // waiting, else on the upcoming meetings. Settled once, when the list first
-  // arrives: answering the last request must not move the admin elsewhere.
+  // Until the admin picks one, the list opens where the booking of the link
+  // stands. Without one, on the requests when one is waiting, else on the
+  // upcoming meetings. Settled once, when the list first arrives: answering
+  // the last request must not move the admin elsewhere.
   const [chosenFilter, setChosenFilter] = useState<BookingFilter | null>(null)
-  const openingFilter: BookingFilter = requested > 0 ? 'requests' : 'upcoming'
+  const now = Date.now()
+  const linked = asked ? bookings?.find((b) => b.id === asked) : undefined
+  const openingFilter: BookingFilter = linked ? listOf(linked, now) : requested > 0 ? 'requests' : 'upcoming'
+  const linkedRef = useReveal<HTMLTableRowElement>(linked?.id)
   useEffect(() => {
     if (bookings) setChosenFilter((f) => f ?? openingFilter)
   }, [bookings, openingFilter])
@@ -273,17 +290,8 @@ function MeetingBookingsPanel({
   const noticeRef = useReveal<HTMLParagraphElement>(notice?.answered ? notice : null)
   const titleId = useId()
 
-  const now = Date.now()
   const isFuture = (b: MeetingBookingDto) => Date.parse(b.startsAt) >= now
-  const rows = (bookings ?? []).filter((b) => {
-    if (dayFilter) return b.date === dayFilter
-    if (filter === 'requests') return b.status === 'requested' && isFuture(b)
-    if (filter === 'upcoming') return b.status === 'booked' && isFuture(b)
-    // A request nobody answered before its time is past, not declined.
-    if (filter === 'past') return (b.status === 'booked' || b.status === 'requested') && !isFuture(b)
-    if (filter === 'closed') return b.status === 'declined' || b.status === 'cancelled'
-    return true
-  })
+  const rows = (bookings ?? []).filter((b) => (dayFilter ? b.date === dayFilter : filter === 'all' || listOf(b, now) === filter))
 
   const ask = (booking: MeetingBookingDto, action: BookingAction) => {
     setActionError(null)
@@ -475,7 +483,7 @@ function MeetingBookingsPanel({
                   const future = isFuture(b)
                   const who = `${b.firstName} ${b.lastName}`.trim()
                   return (
-                    <tr key={b.id}>
+                    <tr key={b.id} {...(b.id === linked?.id && { ref: linkedRef, tabIndex: -1, 'aria-current': true })}>
                       <td data-label="When">
                         <span className="adash-strong">{fmtWhen(b)}</span>
                         <br />

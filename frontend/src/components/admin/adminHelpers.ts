@@ -12,11 +12,16 @@ export function adminGreeting(now = new Date()) {
   return 'Good evening'
 }
 
-/** Where the sign-in leads: back to the page that asked for it (AdminLayout
- *  says when), or to the overview. The router keeps this state over a reload,
- *  and only our own pages can write it. */
+/** Where the sign-in leads: on to the page of the console that was opened
+ *  signed out (AdminLayout keeps it), or to the overview. The router keeps this
+ *  state over a reload, and only our own pages can write it. */
 export function afterSignIn(state: unknown): string {
   return (state as { from?: string } | null)?.from ?? '/admin'
+}
+
+/** Whether the sign-in was asked for by the page that lets Claude in. */
+export function comesFromClaude(state: unknown): boolean {
+  return afterSignIn(state).startsWith('/admin/connect-claude')
 }
 
 export function passwordStrength(pw: string): { score: 0 | 1 | 2 | 3 | 4; label: string } {
