@@ -115,6 +115,9 @@ public sealed class Club
     public int? WaitingDays(Applicant a) =>
         a.Status is "pending" or "reviewing" && Look.DayOf(a.CreatedAt) is { } since ? Today.DayNumber - since.DayNumber : null;
 
+    /// <summary>Who of the team takes the meeting, by their name now; null while nobody does.</summary>
+    public string? HostName(MeetingBooking b) => AdminName(b.HostId) ?? Look.Text(b.HostName);
+
     public string? AdminName(string? id) => Admins.FirstOrDefault(a => a.Id == id) is { } admin ? MeetingService.HostName(admin) : null;
 
     // ---- meetings -------------------------------------------------------------------------------
@@ -175,7 +178,7 @@ public sealed class Club
         Applicant a => new("applicant", a.Id, Name(a.FirstName, a.LastName, a.Email, a.Phone),
             Line("waitlist", a.Status, ReferrerName(a) is { } by ? $"referred by {by}" : null, a.City), Look.Day(a.CreatedAt)),
         MeetingBooking b => new("meeting", b.Id, Name(b.FirstName, b.LastName, b.Email, b.Phone),
-            Line(Ways[MeetingKinds.Of(b.MeetingType)].Text, StateOf(b), $"{b.Date} {b.Time}", Look.Text(b.HostName) is { } host ? $"with {host}" : null), b.Date),
+            Line(Ways[MeetingKinds.Of(b.MeetingType)].Text, StateOf(b), $"{b.Date} {b.Time}", HostName(b) is { } host ? $"with {host}" : null), b.Date),
         Newsletter n => new("newsletter", n.Id, Look.Text(n.TitleEn) ?? n.TitleFr, Line("newsletter", n.Status), Look.Day(n.LastSentAt ?? n.PublishedAt ?? n.CreatedAt)),
         Admin a => new("colleague", a.Id, MeetingService.HostName(a), null, null),
         _ => throw new ArgumentException($"No card for {row.GetType().Name}.", nameof(row)),

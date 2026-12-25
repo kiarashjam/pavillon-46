@@ -27,3 +27,14 @@ public sealed class LookPeopleRequest : LookListRequest
     public string? GroupBy { get; set; }
     public string? Sort { get; set; }
 }
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class LookMeetingsRequest : LookListRequest
+{
+    public string? Status { get; set; }
+    public string? Way { get; set; }
+    // An administrator's id, "me" or "nobody".
+    public string? Host { get; set; }
+    public string? Only { get; set; }
+    public string? GroupBy { get; set; }
+}

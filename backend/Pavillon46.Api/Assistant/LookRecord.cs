@@ -90,7 +90,7 @@ public static class LookRecord
                 time = b.Time,
                 minutes = b.DurationMinutes,
                 way = Club.WayOf(b),
-                host = Look.Text(b.HostName),
+                host = club.HostName(b),
                 neverAnswered = club.NeverAnswered(b) ? true : (bool?)null,
                 toDo = club.ToDo(b),
                 language = b.Language,

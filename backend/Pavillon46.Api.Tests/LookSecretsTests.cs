@@ -22,7 +22,7 @@ public class LookSecretsTests
         var answers = new List<string>();
         foreach (var record in new[] { "member/nora", "applicant/ari", "meeting/gil", "newsletter/winter", $"colleague/{anna.Id}" })
             answers.Add(await claude.GetStringAsync($"/api/assistant/look/record/{record}"));
-        foreach (var list in new[] { "people" })
+        foreach (var list in new[] { "people", "meetings" })
             answers.Add(await (await claude.PostAsJsonAsync($"/api/assistant/look/{list}", new { })).Content.ReadAsStringAsync());
 
         foreach (var answer in answers)

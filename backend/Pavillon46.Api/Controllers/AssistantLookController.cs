@@ -27,6 +27,12 @@ public class AssistantLookController : ControllerBase
     public Task<IActionResult> People([FromBody] LookPeopleRequest ask, CancellationToken ct) =>
         AnswerAsync(club => LookPeople.Of(club, ask), ct);
 
+    [HttpPost("meetings")]
+    public Task<IActionResult> Meetings([FromBody] LookMeetingsRequest ask, CancellationToken ct) =>
+        AnswerAsync(club => LookMeetings.Of(club, ask, Me), ct);
+
+    private string Me => HttpContext.GetAdmin()!.MemberId;
+
     private async Task<IActionResult> AnswerAsync(Func<Club, object?> look, CancellationToken ct)
     {
         try

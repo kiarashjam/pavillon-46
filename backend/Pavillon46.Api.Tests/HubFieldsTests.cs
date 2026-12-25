@@ -71,7 +71,10 @@ public class HubFieldsTests
         await Sends("/api/assistant/look/people", new { group = "members" }, $"total differentPeople page {person} items.waitlistEntries items.peopleReferred items.freeMonths items.newsletters items.lastSignIn items.membershipStarts");
         await Sends("/api/assistant/look/people", new { group = "waitlist" }, $"{person} items.waitingDays items.referredBy items.waitlistEntries items.isMember items.strangers.message");
         await Sends("/api/assistant/look/people", new { groupBy = "referrer" }, "total groups.key groups.count groups.id");
+        await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.language "
+            + "items.isMember items.onWaitlist items.asked items.crm items.strangers.place items.strangers.message");
         await Sends("/api/admin/meetings/bookings/b1/approve", new { }, "changed emailed");
+        await Sends("/api/assistant/look/meetings", new { status = "confirmed" }, "items.toDo");
         await Sends("/api/admin/meetings/bookings/b2/decline", new { }, "changed emailed");
         await Sends("/api/admin/newsletters", new { titleFr = "Été", titleEn = "Summer", bodyFr = "Bonjour", bodyEn = "Hello", tag = "summer" }, "id status");
 
