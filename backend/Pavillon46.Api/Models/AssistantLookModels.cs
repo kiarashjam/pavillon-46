@@ -38,3 +38,14 @@ public sealed class LookMeetingsRequest : LookListRequest
     public string? Only { get; set; }
     public string? GroupBy { get; set; }
 }
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class LookNumbersRequest
+{
+    // The one field that is needed.
+    public string? What { get; set; }
+    // As yyyy-MM-dd, both included. The last thirty days when both are left out.
+    public string? From { get; set; }
+    public string? To { get; set; }
+    public string? By { get; set; }
+}

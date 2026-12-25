@@ -121,10 +121,13 @@ public static class Look
     /// <summary>How many rows have one key. The id when the key is a person's name.</summary>
     public sealed record Group(string Key, int Count, string? Id = null);
 
-    /// <summary>The biggest groups first, but months in their order. When there are too many, the oldest months or the smallest groups go.</summary>
-    public static (List<Group> Shown, int? More) Groups(IEnumerable<(string Key, string? Id)> keys, bool inOrder)
+    /// <summary>
+    /// The biggest groups first, or all in the order of their keys. When there are too many, the smallest or the first ones go.
+    /// </summary>
+    /// <param name="size">What counts of a group, when it is not its rows.</param>
+    public static (List<Group> Shown, int? More) Groups<T>(IEnumerable<T> rows, Func<T, (string Key, string? Id)> key, bool inOrder, Func<IEnumerable<T>, int>? size = null)
     {
-        var groups = keys.GroupBy(k => k).Select(g => new Group(g.Key.Key, g.Count(), g.Key.Id)).ToList();
+        var groups = rows.GroupBy(key).Select(g => new Group(g.Key.Key, size?.Invoke(g) ?? g.Count(), g.Key.Id)).ToList();
         var shown = inOrder
             ? groups.OrderBy(g => g.Key, StringComparer.Ordinal).TakeLast(MaxGroups)
             : groups.OrderByDescending(g => g.Count).ThenBy(g => g.Key, StringComparer.Ordinal).ThenBy(g => g.Id, StringComparer.Ordinal).Take(MaxGroups);

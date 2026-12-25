@@ -73,6 +73,20 @@ public class HubFieldsTests
         await Sends("/api/assistant/look/people", new { groupBy = "referrer" }, "total groups.key groups.count groups.id");
         await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.language "
             + "items.isMember items.onWaitlist items.asked items.crm items.strangers.place items.strangers.message");
+        foreach (var (what, counts, state) in new[]
+        {
+            ("waitlist", "joined differentPeople referred stillWaiting accepted declined", "entries waiting longestWaitingDays"),
+            ("referrals", "referrals membersWhoReferred stillWaiting accepted declined", "referrals freeMonths"),
+            ("members", "accountsOpened openedFromTheCrm haveSignedIn accountsAtTheEnd", "accounts active inactive suspended neverSignedIn newslettersOff membershipStartUnknown"),
+            ("meetings", "asked toAnswer neverAnswered confirmed declined cancelled tookPlace", "toAnswer confirmedToCome notInCrm"),
+            ("newsletters", "published sends emailsSent emailsFailed", "drafts published sent membersWhoGetThem"),
+            ("visitors", "visitors pageViews openedHome openedWaitlist finishedWaitlist openedMeetings", ""),
+        })
+        {
+            await Sends("/api/assistant/look/numbers", new { what, by = "day" }, $"from to soFar before.from before.to groups.key groups.count{(what == "visitors" ? " complete" : "")}");
+            foreach (var within in new[] { "counts.", "before.counts." }) await Sends("/api/assistant/look/numbers", new { what }, $"{within}{counts.Replace(" ", $" {within}")}");
+            if (state.Length > 0) await Sends("/api/assistant/look/numbers", new { what }, $"now.{state.Replace(" ", " now.")}");
+        }
         await Sends("/api/admin/meetings/bookings/b1/approve", new { }, "changed emailed");
         await Sends("/api/assistant/look/meetings", new { status = "confirmed" }, "items.toDo");
         await Sends("/api/admin/meetings/bookings/b2/decline", new { }, "changed emailed");

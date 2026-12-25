@@ -27,13 +27,13 @@ public static class LookMeetings
         var sorted = meetings[false].OrderBy(When, StringComparer.Ordinal).ThenBy(b => b.Id, StringComparer.Ordinal)
             .Concat(meetings[true].OrderByDescending(When, StringComparer.Ordinal).ThenBy(b => b.Id, StringComparer.Ordinal)).ToList();
 
-        var (groups, moreGroups) = groupBy is null ? default : Look.Groups(sorted.Select(b => groupBy switch
+        var (groups, moreGroups) = groupBy is null ? default : Look.Groups(sorted, b => groupBy switch
         {
             "month" => (b.Date.Length >= 7 ? b.Date[..7] : "unknown", null),
             "status" => (Club.StateOf(b), null),
             "way" => (Club.WayOf(b), null),
-            _ => string.IsNullOrEmpty(b.HostId) ? ("nobody", null) : (club.HostName(b) ?? "", (string?)b.HostId),
-        }), inOrder: groupBy == "month");
+            _ => club.HostKey(b),
+        }, inOrder: groupBy == "month");
 
         return new { total = sorted.Count, page = page.Number, items = page.Items(sorted, b => Show(club, b)), groups, moreGroups };
     }

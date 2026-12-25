@@ -85,6 +85,7 @@ builder.Services.AddSingleton<IMeetingService, MeetingService>();
 builder.Services.AddSingleton<IAssistantConnectionStore, AssistantConnectionStore>();
 // What Claude looks up (AssistantLookController).
 builder.Services.AddSingleton<ClubReader>();
+builder.Services.AddSingleton<LookNumbers>();
 // Monitoring: the /health checks, the heartbeat of the meetings CRM sweep, the
 // de-duplicated alert lines, and Application Insights when
 // APPLICATIONINSIGHTS_CONNECTION_STRING is set (Monitoring/MonitoringSetup.cs).

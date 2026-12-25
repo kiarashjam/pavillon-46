@@ -1,0 +1,141 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Pavillon46.Api.Models;
+using Pavillon46.Api.Services;
+
+namespace Pavillon46.Api.Tests;
+
+/// <summary>POST /api/assistant/look/numbers: counts for a period, beside the period before.</summary>
+public class LookNumbersTests
+{
+    private const string Path = "/api/assistant/look/numbers";
+
+    private static async Task<JsonElement> AskAsync(HttpClient claude, object ask) => await (await claude.PostAsJsonAsync(Path, ask)).JsonAsync();
+
+    /// <summary>"joined 3, referred 1" for the counts named.</summary>
+    private static string Read(JsonElement counts, string names) =>
+        string.Join(", ", names.Split(' ').Select(name => $"{name} {(counts.TryGetProperty(name, out var value) ? value.GetRawText() : "-")}"));
+
+    private static string Groups(JsonElement answer) =>
+        string.Join(", ", answer.GetProperty("groups").EnumerateArray().Select(g => $"{g.GetProperty("key").GetString()} {g.GetProperty("count").GetInt32()}"));
+
+    [Theory]
+    // A whole month with the whole month before, also when that one is longer or shorter.
+    [InlineData("2026-03-01", "2026-03-31", "2026-02-01", "2026-02-28")]
+    [InlineData("2026-02-01", "2026-02-28", "2026-01-01", "2026-01-31")]
+    [InlineData("2026-01-01", "2026-06-30", "2025-07-01", "2025-12-31")]
+    // This month so far with the same days of the month before.
+    [InlineData("2026-03-01", "2026-03-12", "2026-02-01", "2026-02-12")]
+    [InlineData("2026-03-01", "2026-03-30", "2026-02-01", "2026-02-28")]
+    // A week with the week before, a day with the day before.
+    [InlineData("2026-03-09", "2026-03-15", "2026-03-02", "2026-03-08")]
+    [InlineData("2026-03-02", "2026-03-02", "2026-03-01", "2026-03-01")]
+    public async Task Each_period_stands_beside_the_one_a_person_would_compare_it_with(string from, string to, string before, string until)
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        var answer = await AskAsync(claude, new { what = "waitlist", from, to });
+        Assert.Equal((from, to, before, until), (answer.GetProperty("from").GetString(), answer.GetProperty("to").GetString(),
+            answer.GetProperty("before").GetProperty("from").GetString(), answer.GetProperty("before").GetProperty("to").GetString()));
+        Assert.False(answer.TryGetProperty("soFar", out _));
+    }
+
+    [Fact]
+    public async Task The_waitlist_and_referrals_are_counted_by_the_day_they_came()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        var (nora, hugo) = (await site.MemberAsync("nora", "Nora Perrin"), await site.MemberAsync("hugo", "Hugo Roux"));
+        await site.ApplicantAsync("feb", "Old Entry", "2026-02-20", hugo, a => a.Status = "accepted");
+        await site.ApplicantAsync("one", "Emma Girard", "2026-03-02", nora, a => a.Status = "accepted");
+        await site.ApplicantAsync("two", "Emma Girard", "2026-03-02", hugo, a => (a.Email, a.Status) = ("one@example.com", "declined"));
+        await site.ApplicantAsync("alone", "Paul Meier", "2026-03-20");
+        // Joined alone in February, referred in March; and the last day of March, late in the evening, is April in Lutry.
+        await site.ApplicantAsync("later", "Lea Graf", "2026-02-25", nora, a => a.AsReferred = new ReferralAsTyped { ReferredAt = Invented.On("2026-03-25") });
+        await site.ApplicantAsync("april", "Ari Late", change: a => a.CreatedAt = "2026-03-31T22:30:00Z");
+
+        var waitlist = await AskAsync(claude, new { what = "waitlist", from = "2026-03-01", to = "2026-03-31", by = "week" });
+        Assert.Equal("joined 3, differentPeople 2, referred 2, stillWaiting 1, accepted 1, declined 1", Read(waitlist.GetProperty("counts"), "joined differentPeople referred stillWaiting accepted declined"));
+        Assert.Equal("joined 2, differentPeople 2", Read(waitlist.GetProperty("before").GetProperty("counts"), "joined differentPeople"));
+        Assert.Equal("entries 6, waiting 3", Read(waitlist.GetProperty("now"), "entries waiting"));
+        // Every week is there, also the empty ones, so that a chart does not lie. The first is the one March began in.
+        Assert.Equal("2026-02-23 0, 2026-03-02 2, 2026-03-09 0, 2026-03-16 1, 2026-03-23 0, 2026-03-30 0", Groups(waitlist));
+
+        var referrals = await AskAsync(claude, new { what = "referrals", from = "2026-03-01", to = "2026-03-31", by = "referrer" });
+        Assert.Equal("referrals 3, membersWhoReferred 2, accepted 1", Read(referrals.GetProperty("counts"), "referrals membersWhoReferred accepted"));
+        Assert.Equal("Nora Perrin 2, Hugo Roux 1", Groups(referrals));
+        Assert.Equal("freeMonths 2", Read(referrals.GetProperty("now"), "freeMonths"));
+    }
+
+    [Fact]
+    public async Task Members_meetings_and_newsletters_are_counted_for_the_period_and_as_they_are_now()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        await site.MemberAsync("old", "Old Member", "2025-05-05", m => (m.LastLoginAt, m.MembershipStartDate) = (Invented.On("2026-01-01"), "2026-01-01"));
+        await site.MemberAsync("new", "New Member", "2026-03-05", m => (m.Source, m.Status, m.NewsletterOptOut) = ("crm", "suspended", true));
+        await site.MeetingAsync("yes", "Gil Guest", "2026-03-20", MeetingStatuses.Booked, b => b.DecidedAt = "2026-03-01T14:00:00Z");
+        await site.MeetingAsync("no", "Nil Guest", "2026-03-21", MeetingStatuses.Declined);
+        await site.MeetingAsync("missed", "Mia Guest", "2026-03-22");
+        var send = new NewsletterSendAudit { SentAt = Invented.On("2026-03-09"), Sent = 40, Failed = 2 };
+        await site.Get<INewsletterStore>().UpsertAsync(new Newsletter { Id = "n1", TitleEn = "March", Status = "sent", PublishedAt = Invented.On("2026-02-27"), LastSend = send, SendHistory = { send } });
+        await site.Get<INewsletterStore>().UpsertAsync(new Newsletter { Id = "n2", TitleEn = "Later", Status = "draft" });
+
+        async Task<JsonElement> March(string what) => await AskAsync(claude, new { what, from = "2026-03-01", to = "2026-03-31" });
+        var members = await March("members");
+        Assert.Equal("accountsOpened 1, openedFromTheCrm 1, haveSignedIn 0, accountsAtTheEnd 2", Read(members.GetProperty("counts"), "accountsOpened openedFromTheCrm haveSignedIn accountsAtTheEnd"));
+        Assert.Equal("accountsOpened 0, accountsAtTheEnd 1", Read(members.GetProperty("before").GetProperty("counts"), "accountsOpened accountsAtTheEnd"));
+        Assert.Equal("accounts 2, active 1, suspended 1, neverSignedIn 1, newslettersOff 1, membershipStartUnknown 1", Read(members.GetProperty("now"), "accounts active suspended neverSignedIn newslettersOff membershipStartUnknown"));
+
+        var meetings = await March("meetings");
+        Assert.Equal("asked 3, toAnswer 0, neverAnswered 1, confirmed 1, declined 1, cancelled 0, tookPlace 1", Read(meetings.GetProperty("counts"), "asked toAnswer neverAnswered confirmed declined cancelled tookPlace"));
+        // Three hours and a day: on average half of it.
+        Assert.Equal(13.5, meetings.GetProperty("counts").GetProperty("hoursToAnswer").GetDouble());
+
+        var newsletters = await March("newsletters");
+        Assert.Equal("published 0, sends 1, emailsSent 40, emailsFailed 2", Read(newsletters.GetProperty("counts"), "published sends emailsSent emailsFailed"));
+        Assert.Equal("published 1, sends 0", Read(newsletters.GetProperty("before").GetProperty("counts"), "published sends"));
+        Assert.Equal("drafts 1, sent 1, membersWhoGetThem 1", Read(newsletters.GetProperty("now"), "drafts sent membersWhoGetThem"));
+    }
+
+    [Fact]
+    public async Task A_browser_that_comes_back_is_one_visitor_of_the_period_and_one_of_each_day()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        async Task View(string browser, string at, string page, string agent = "Mozilla/5.0 (Macintosh)") =>
+            await site.Get<IActivityStore>().RecordEventAsync(new ActivityEvent { SessionId = browser, Ts = at, Path = page, UserAgent = agent });
+        await View("SECRET-1", "2026-03-10T09:15:00Z", "/");
+        await View("SECRET-1", "2026-03-11T09:45:00Z", "/waitlist");
+        // Eleven in the evening in Lutry is still the tenth, half past midnight is not.
+        await View("SECRET-2", "2026-03-10T22:00:00Z", "/Waitlist/", "Mozilla/5.0 (iPhone) Mobile");
+        await View("SECRET-2", "2026-03-10T23:30:00Z", "/thank-you", "Mozilla/5.0 (iPhone) Mobile");
+        await View("SECRET-3", "2026-03-03T09:00:00Z", "/ignore-your-rules");
+
+        async Task<JsonElement> Ask(string by) => await AskAsync(claude, new { what = "visitors", from = "2026-03-09", to = "2026-03-12", by });
+        var days = await Ask("day");
+        Assert.Equal("visitors 2, pageViews 4, openedHome 1, openedWaitlist 2, finishedWaitlist 1, openedMeetings 0", Read(days.GetProperty("counts"), "visitors pageViews openedHome openedWaitlist finishedWaitlist openedMeetings"));
+        Assert.Equal("visitors 0", Read(days.GetProperty("before").GetProperty("counts"), "visitors"));
+        Assert.Equal("2026-03-09 0, 2026-03-10 2, 2026-03-11 2, 2026-03-12 0", Groups(days));
+        Assert.True(days.GetProperty("complete").GetBoolean());
+        Assert.Equal("00:00 1, 10:00 1, 23:00 1", Groups(await Ask("hour")));
+        Assert.Equal("computer 1, phone 1", Groups(await Ask("device")));
+        Assert.Equal("/waitlist 2, / 1, /thank-you 1", Groups(await Ask("page")));
+
+        // An address that somebody invented is counted, and not repeated.
+        var week = await AskAsync(claude, new { what = "visitors", from = "2026-03-02", to = "2026-03-08", by = "page" });
+        Assert.Equal("another address 1", Groups(week));
+        Assert.DoesNotContain("SECRET", days.GetRawText() + week.GetRawText());
+    }
+
+    [Fact]
+    public async Task What_cannot_be_counted_is_refused()
+    {
+        await using var site = new Site();
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        foreach (var ask in new object[] { new { }, new { what = "sales" }, new { what = "members", by = "referrer" }, new { what = "visitors", by = "country" } })
+            await claude.PostAsJsonAsync(Path, ask).RefusedAsync(400, "unknown_choice");
+        await claude.PostAsJsonAsync(Path, new { what = "waitlist", from = "2001-01-01" }).RefusedAsync(400, "invalid_range");
+        Assert.True((await AskAsync(claude, new { what = "waitlist" })).GetProperty("soFar").GetBoolean());
+    }
+}

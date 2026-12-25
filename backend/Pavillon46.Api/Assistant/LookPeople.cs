@@ -66,13 +66,13 @@ public static class LookPeople
             _ => rows.OrderByDescending(row => row.CreatedAt, StringComparer.Ordinal),
         }).ThenBy(row => row.Id, StringComparer.Ordinal).ToList();
 
-        var (groups, moreGroups) = groupBy is null ? default : Look.Groups(sorted.Select(row => groupBy switch
+        var (groups, moreGroups) = groupBy is null ? default : Look.Groups(sorted, row => groupBy switch
         {
             "month" => (Look.Day(row.CreatedAt)?[..7] ?? "unknown", null),
             "status" => (row.Status, null),
             "language" => (row.Language, null),
-            _ => row.Referral is { } by ? (club.ReferrerName(by) ?? "", by.ReferrerMemberId) : ("not referred", (string?)null),
-        }), inOrder: groupBy == "month");
+            _ => row.Referral is { } by ? club.ReferrerKey(by) : Club.NotReferred,
+        }, inOrder: groupBy == "month");
 
         return new
         {

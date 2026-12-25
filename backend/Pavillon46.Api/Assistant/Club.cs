@@ -102,6 +102,10 @@ public sealed class Club
     /// <summary>Their name now: the entry keeps the one they had when it was made. Null when nobody referred them.</summary>
     public string? ReferrerName(Applicant a) => Look.Text(Referrer(a) is { } by ? $"{by.FirstName} {by.LastName}" : a.ReferrerName);
 
+    public static readonly (string Name, string? Id) NotReferred = ("not referred", null);
+
+    public (string Name, string? Id) ReferrerKey(Applicant a) => ReferrerName(a) is { } name ? (name, Look.Text(a.ReferrerMemberId)) : NotReferred;
+
     /// <summary>The waitlist entries this member brought, as their portal lists them.</summary>
     public IEnumerable<Applicant> ReferredBy(Member member) => _byReferrer[member.Id];
 
@@ -117,6 +121,8 @@ public sealed class Club
 
     /// <summary>Who of the team takes the meeting, by their name now; null while nobody does.</summary>
     public string? HostName(MeetingBooking b) => AdminName(b.HostId) ?? Look.Text(b.HostName);
+
+    public (string Name, string? Id) HostKey(MeetingBooking b) => HostName(b) is { } name ? (name, Look.Text(b.HostId)) : ("nobody", null);
 
     public string? AdminName(string? id) => Admins.FirstOrDefault(a => a.Id == id) is { } admin ? MeetingService.HostName(admin) : null;
 

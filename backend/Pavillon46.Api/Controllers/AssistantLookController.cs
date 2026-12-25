@@ -16,28 +16,35 @@ namespace Pavillon46.Api.Controllers;
 public class AssistantLookController : ControllerBase
 {
     private readonly ClubReader _reader;
+    private readonly LookNumbers _numbers;
 
-    public AssistantLookController(ClubReader reader) => _reader = reader;
+    public AssistantLookController(ClubReader reader, LookNumbers numbers)
+    {
+        _reader = reader;
+        _numbers = numbers;
+    }
 
     [HttpGet("record/{kind}/{id}")]
     public Task<IActionResult> Record(string kind, string id, CancellationToken ct) =>
-        AnswerAsync(club => LookRecord.Of(club, kind, id), ct);
+        AnswerAsync(async () => LookRecord.Of(await _reader.ReadAsync(ct), kind, id));
 
     [HttpPost("people")]
     public Task<IActionResult> People([FromBody] LookPeopleRequest ask, CancellationToken ct) =>
-        AnswerAsync(club => LookPeople.Of(club, ask), ct);
+        AnswerAsync(async () => LookPeople.Of(await _reader.ReadAsync(ct), ask));
 
     [HttpPost("meetings")]
     public Task<IActionResult> Meetings([FromBody] LookMeetingsRequest ask, CancellationToken ct) =>
-        AnswerAsync(club => LookMeetings.Of(club, ask, Me), ct);
+        AnswerAsync(async () => LookMeetings.Of(await _reader.ReadAsync(ct), ask, HttpContext.GetAdmin()!.MemberId));
 
-    private string Me => HttpContext.GetAdmin()!.MemberId;
+    [HttpPost("numbers")]
+    public Task<IActionResult> Numbers([FromBody] LookNumbersRequest ask, CancellationToken ct) =>
+        AnswerAsync(async () => await _numbers.OfAsync(ask, ct));
 
-    private async Task<IActionResult> AnswerAsync(Func<Club, object?> look, CancellationToken ct)
+    private async Task<IActionResult> AnswerAsync(Func<Task<object?>> look)
     {
         try
         {
-            return look(await _reader.ReadAsync(ct)) is { } answer
+            return await look() is { } answer
                 ? Ok(answer)
                 : NotFound(new { message = "There is no such record.", errorType = "not_found" });
         }

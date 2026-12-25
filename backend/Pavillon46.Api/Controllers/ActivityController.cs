@@ -23,6 +23,13 @@ public class ActivityController : ControllerBase
         "/dashboard", "/dashboard/referral", "/dashboard/referrals", "/dashboard/newsletters", "/dashboard/interests", "/dashboard/profile",
     };
 
+    /// <summary>The page that was opened, or null when it is none of the site's.</summary>
+    public static string? PageOf(ActivityEvent view)
+    {
+        var page = view.Path is { Length: > 1 } path ? path.TrimEnd('/').ToLowerInvariant() : view.Path;
+        return page is not null && Pages.Contains(page) ? page : null;
+    }
+
     private readonly IActivityStore _store;
     private readonly IDailyReportService _dailyReport;
     private readonly RateLimiter _rateLimiter;
@@ -191,24 +198,15 @@ public class ActivityController : ControllerBase
         if (!MeetingCalendar.TryParseDate(from, out var first) || !MeetingCalendar.TryParseDate(to, out var last))
             return BadRequest(new { message = "from and to must be yyyy-MM-dd.", errorType = "invalid_range" });
 
-        var start = MeetingCalendar.ResolveInstant(first, TimeOnly.MinValue).UtcDateTime.ToString("o");
-        var end = MeetingCalendar.ResolveInstant(last, TimeOnly.MaxValue).UtcDateTime.ToString("o");
-        var report = await _store.GetReportAsync(new ActivityReportFilters
-        {
-            From = start,
-            To = end,
-            Days = $"PartitionKey ge '{start[..10]}' and PartitionKey le '{end[..10]}'",
-            Type = "page_view",
-            Limit = int.MaxValue,
-        }, ct);
+        var report = await _store.PageViewsAsync(first, last, ct);
         return Ok(new
         {
             visitors = report.Summary.UniqueSessions,
             pageViews = report.Summary.PageViews,
             topPages = report.Events
-                .Select(e => e.Path is { Length: > 1 } path ? path.TrimEnd('/').ToLowerInvariant() : e.Path)
-                .Where(Pages.Contains)
-                .GroupBy(page => page)
+                .Select(PageOf)
+                .Where(page => page is not null)
+                .GroupBy(page => page!)
                 .Select(page => new RankedPath(page.Key, page.Count()))
                 .OrderByDescending(page => page.Count)
                 .Take(8),
