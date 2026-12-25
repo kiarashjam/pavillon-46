@@ -228,7 +228,7 @@ public sealed class LookNumbers
 
     /// <summary>
     /// The days that are over and had no visit, as "2026-12-07 to 2026-12-12": nobody came or nothing was counted, which
-    /// the site cannot tell apart. Of many gaps the longest ones. Null when there is none.
+    /// the site cannot tell apart. Of many gaps the longest ones, and how many days are in the others. Null when there is none.
     /// </summary>
     private static List<string>? Without(Span span, IEnumerable<DateOnly> visited)
     {
@@ -239,8 +239,11 @@ public sealed class LookNumbers
             if (gaps.Count > 0 && gaps[^1].To == day.AddDays(-1)) gaps[^1] = (gaps[^1].From, day);
             else gaps.Add((day, day));
         }
-        return gaps.Count == 0 ? null : gaps.OrderByDescending(gap => gap.To.DayNumber - gap.From.DayNumber).Take(MaxGaps).OrderBy(gap => gap.From)
-            .Select(gap => gap.From == gap.To ? MeetingCalendar.FormatDate(gap.From) : $"{MeetingCalendar.FormatDate(gap.From)} to {MeetingCalendar.FormatDate(gap.To)}").ToList();
+        static int Days((DateOnly From, DateOnly To) gap) => gap.To.DayNumber - gap.From.DayNumber + 1;
+        var longest = gaps.OrderByDescending(Days).Take(MaxGaps).ToHashSet();
+        return gaps.Count == 0 ? null : gaps.Where(longest.Contains)
+            .Select(gap => gap.From == gap.To ? MeetingCalendar.FormatDate(gap.From) : $"{MeetingCalendar.FormatDate(gap.From)} to {MeetingCalendar.FormatDate(gap.To)}")
+            .Concat(gaps.Count > longest.Count ? new[] { $"and {gaps.Where(gap => !longest.Contains(gap)).Sum(Days)} more" } : []).ToList();
     }
 
     private static object Answer<T>(Span span, string? by, IEnumerable<T> rows, Func<T, DateOnly?> dayOf, Func<IReadOnlyList<T>, Span, object> count,

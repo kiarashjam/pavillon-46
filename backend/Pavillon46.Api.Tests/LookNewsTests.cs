@@ -26,35 +26,36 @@ public class LookNewsTests
         var soon = DateTime.UtcNow.AddDays(9).ToString("yyyy-MM-dd");
         var nora = await site.MemberAsync("nora", "Nora Perrin", change: m => (m.CreatedAt, m.LastLoginAt) = (Ago(3), Ago(1)));
         await site.ApplicantAsync("ari", "Ari Applicant", change: a => a.CreatedAt = Ago(2));
-        await site.ApplicantAsync("bea", "Bea Brought", by: nora, change: a => (a.CreatedAt, a.Message) = (Ago(4), "She loves sailing."));
+        await site.ApplicantAsync("bea", "Bea Brought", by: nora, change: a => (a.CreatedAt, a.Message) = (Ago(4), Applicant.ReferredInTheCrm + " She loves sailing."));
         await site.ApplicantAsync("old", "Old Applicant", change: a => a.CreatedAt = Ago(60));
         await site.ApplicantAsync("yes", "Yes Applicant", change: a => (a.CreatedAt, a.Status, a.StatusChangedAt, a.StatusChangedBy) = (Ago(70), "accepted", Ago(9), marc.Id));
         await site.MeetingAsync("his", "Oli Open", soon, change: b => (b.CreatedAt, b.HostId) = (Ago(1), marc.Id));
         await site.MeetingAsync("hers", "Uma Urgent", soon, change: b => (b.CreatedAt, b.HostId, b.Message) = (Ago(20), anna.Id, new string('x', 400)));
+        await site.MeetingAsync("nobodys", "Noe Nobody", soon, change: b => b.CreatedAt = Ago(25));
         await site.MeetingAsync("missed", "Mimi Missed", Invented.Day(-1), change: b => b.CreatedAt = Ago(40));
         await site.MeetingAsync("answered", "Asa Answered", soon, MeetingStatuses.Booked, b => (b.CreatedAt, b.DecidedAt, b.DecidedBy) = (Ago(30), Ago(5), marc.Id));
         await site.MeetingAsync("gone", "Gil Gone", soon, MeetingStatuses.Cancelled, b => (b.CreatedAt, b.DecidedAt, b.CancelledAt, b.CancelledBy, b.HostId) = (Ago(60), Ago(59), Ago(6), marc.Id, anna.Id));
         await site.MeetingAsync("mine", "Mia Mine", soon, MeetingStatuses.Declined, b => (b.CreatedAt, b.DecidedAt, b.DecidedBy) = (Ago(8), Ago(7), anna.Id));
 
-        // Who waits for Anna and who waits for Marc, what Marc decided about her meeting and about others, the new people, and what is too late.
-        const string order = "meeting_request hers, meeting_request his, meeting_cancelled gone, meeting_confirmed answered, waitlist_accepted yes, waitlist ari, new_member nora, referral bea, meeting_request missed";
+        // Who waits for Anna or for anybody and who waits for Marc, what Marc decided about her meeting and about others, the new people, and what is too late.
+        const string order = "meeting_request hers, meeting_request nobodys, meeting_request his, meeting_cancelled gone, meeting_confirmed answered, waitlist_accepted yes, waitlist ari, new_member nora, referral bea, meeting_request missed";
         var news = await AskAsync(claude, new { since = Ago(48) });
         Assert.Equal(order, Items(news));
-        var (first, bea) = (news.GetProperty("items")[0], news.GetProperty("items")[7]);
+        var (first, bea) = (news.GetProperty("items")[0], news.GetProperty("items")[8]);
         Assert.Equal($"Asked for a meeting on {soon} 10:00, not answered yet, with Anna Example", first.GetProperty("detail").GetString());
         Assert.Equal((new string('x', 300) + "…", true), (first.GetProperty("text").GetString(), first.GetProperty("fromOutside").GetBoolean()));
         Assert.Equal(("She loves sailing.", "Nora Perrin"), (bea.GetProperty("text").GetString(), bea.GetProperty("who").GetString()));
-        Assert.Equal("Marc Example", news.GetProperty("items")[2].GetProperty("who").GetString());
+        Assert.Equal("Marc Example", news.GetProperty("items")[3].GetProperty("who").GetString());
         // What Anna did herself is counted, and is no news to her. Nora's sign-in is nobody's news.
-        Assert.Equal("""{"meeting_request":5,"meeting_cancelled":1,"meeting_declined":1,"meeting_confirmed":1,"waitlist_accepted":1,"new_member":1,"referral":1,"waitlist":1}""", news.GetProperty("counts").GetRawText());
+        Assert.Equal("""{"meeting_request":6,"meeting_cancelled":1,"meeting_declined":1,"meeting_confirmed":1,"waitlist_accepted":1,"new_member":1,"referral":1,"waitlist":1}""", news.GetProperty("counts").GetRawText());
         Assert.Equal("""{"meeting_declined":1}""", news.GetProperty("mine").GetRawText());
 
         var two = await AskAsync(claude, new { since = Ago(48), take = 2 });
-        Assert.Equal(("meeting_request hers, meeting_request his", 7), (Items(two), two.GetProperty("moreItems").GetInt32()));
+        Assert.Equal(("meeting_request hers, meeting_request nobodys", 8), (Items(two), two.GetProperty("moreItems").GetInt32()));
 
         // Another colleague's answer is news to Anna; to Marc his own is not, and it is he who did it.
         var marcs = await AskAsync(await site.SessionAsync(await site.KeyAsync(marc)), new { since = Ago(48) });
-        Assert.StartsWith("meeting_request his, meeting_request hers, meeting_declined mine", Items(marcs));
+        Assert.StartsWith("meeting_request his, meeting_request nobodys, meeting_request hers, meeting_declined mine", Items(marcs));
         Assert.DoesNotContain("answered", Items(marcs));
         Assert.Equal("""{"meeting_cancelled":1,"meeting_confirmed":1,"waitlist_accepted":1}""", marcs.GetProperty("mine").GetRawText());
     }
