@@ -102,7 +102,7 @@ public class HubFieldsTests
         await Sends("/api/assistant/look/meetings", new { status = "confirmed" }, "items.toDo");
         await Sends("/api/admin/meetings/bookings/b2/decline", new { }, "changed emailed");
         const string days = "changed days.date days.changes days.before.status days.before.free days.before.set days.before.hosts.id days.before.hosts.name days.before.hosts.mode "
-            + "days.after.set days.after.hosts.mode days.meetings.id days.meetings.name days.meetings.time days.meetings.status days.meetings.host hints.text hints.dates";
+            + "days.after.status days.after.free days.after.set days.after.hosts.mode days.meetings.id days.meetings.name days.meetings.time days.meetings.status days.meetings.host hints.text hints.dates";
         var away = new { from = date, status = "closed", hosts = new[] { new { id = anna.Id, mode = "away" } } };
         await Sends("/api/admin/meetings/days/preview", away, days);
         await Puts("/api/admin/meetings/days", away, days);
