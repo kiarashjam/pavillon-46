@@ -92,6 +92,21 @@ public sealed class MeetingChangesTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", false, "not in the CRM yet")]
+    [InlineData("2026-12-01T09:00:00Z", false, "in the CRM, but what changed since is not there yet")]
+    [InlineData("2026-12-01T09:00:00Z", true, "in the CRM, but what changed since was refused there, and is sent again only by hand or when somebody answers or cancels it")]
+    public async Task What_the_CRM_has_heard_of_before_is_not_called_missing_there(string sent, bool refused, string words)
+    {
+        await using var site = new Site();
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        await site.MeetingAsync("gil", "Gil Guest", Invented.Day(9), MeetingStatuses.Booked, b => (b.CrmSyncedAt, b.CrmSyncedStatus, b.CrmHalted) = (sent, sent == "" ? "" : MeetingStatuses.Requested, refused));
+        await site.MeetingAsync("ida", "Ida Guest", Invented.Day(9), change: b => (b.CrmSyncedAt, b.CrmSyncedStatus) = ("2026-12-01T09:00:00Z", b.Status));
+
+        async Task<string?> CrmAsync(string id) => (await (await claude.GetAsync($"/api/assistant/look/record/meeting/{id}")).JsonAsync()).GetProperty("facts").GetProperty("crm").GetString();
+        Assert.Equal((words, "in the CRM"), (await CrmAsync("gil"), await CrmAsync("ida")));
+    }
+
+    [Theory]
     [InlineData("", false)]
     [InlineData("an-invented-secret-of-more-than-32-letters", true)]
     public async Task The_settings_say_whether_the_CRM_is_told_of_an_answer(string secret, bool told)

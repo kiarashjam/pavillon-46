@@ -177,7 +177,9 @@ public sealed class Club
     {
         var crm = _crm.Describe(b);
         // Answering and cancelling start anew (MeetingService): whatever was refused before is then sent once more.
-        if (crm.Pending) return crm.Halted ? "not in the CRM: it was refused, and is sent again only by hand or when somebody answers or cancels it" : "not in the CRM yet";
+        const string Again = ", and is sent again only by hand or when somebody answers or cancels it";
+        if (crm.Pending && crm.SyncedAt is null) return crm.Halted ? "not in the CRM: it was refused" + Again : "not in the CRM yet";
+        if (crm.Pending) return "in the CRM, but what changed since " + (crm.Halted ? "was refused there" + Again : "is not there yet");
         if (crm.SyncedAt is null) return "not sent to the CRM";
         return crm.Channel == "leads-webhook" ? "in the CRM as a new lead, without the answer" : "in the CRM";
     }
