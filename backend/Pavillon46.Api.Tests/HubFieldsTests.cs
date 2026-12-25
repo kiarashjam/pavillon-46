@@ -38,8 +38,8 @@ public class HubFieldsTests
         };
         await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b1"));
         await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b3"));
-        // This guest has an account, and typed another number than the one in there.
-        await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b2", "Mia Member", "+41 79 000 00 99"));
+        // This guest typed the address of the account, but another number and another last name.
+        await site.Get<IMeetingStore>().SaveBookingAsync(Booking("b2", "Mia Guest", "+41 79 000 00 99"));
         await site.Get<INewsletterStore>().UpsertAsync(new Newsletter
         {
             Id = "n1", TitleFr = "Hiver", TitleEn = "Winter", BodyFr = "Bonjour", BodyEn = "Hello", Tag = "winter", Status = "published", CreatedAt = now, UpdatedAt = now, PublishedAt = now, CreatedByAdminId = anna.Id,
@@ -78,7 +78,7 @@ public class HubFieldsTests
         await Gets("/api/assistant/look/record/applicant/a2", "facts.", "isMember whyMember memberName");
         await Gets("/api/assistant/look/record/meeting/b1", "", $"{record} emails phones strangers.place strangers.message team.id team.name team.takesIt team.against");
         await Gets("/api/assistant/look/record/meeting/b1", "facts.", "date time minutes way host couldTake whyNot.name whyNot.against language asked cameFrom crm isMember");
-        await Gets("/api/assistant/look/record/meeting/b2", "facts.", "whyMember");
+        await Gets("/api/assistant/look/record/meeting/b2", "facts.", "whyMember memberName");
         await Gets("/api/assistant/look/record/newsletter/n1", "", "kind id title state text.en text.fr history.when version");
         await Gets("/api/assistant/look/record/newsletter/n1", "facts.", "titleEn titleFr tag madeBy published lastSent receivedBy failed hasCover wouldGoTo");
         await Gets($"/api/assistant/look/record/colleague/{anna.Id}", "", "kind id title state facts.meetingsToCome facts.requestsToAnswer");
@@ -90,7 +90,7 @@ public class HubFieldsTests
         await Sends("/api/assistant/look/people", new { groupBy = "referrer" }, "total groups.key groups.count groups.id");
         await Sends("/api/assistant/look/people", new { words = new[] { "Pully" } }, "townUnknown.count townUnknown.of");
         await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.couldTake items.whyNot.name items.whyNot.against items.language "
-            + "items.isMember items.whyMember items.onWaitlist items.asked items.crm items.strangers.place items.strangers.message");
+            + "items.isMember items.whyMember items.memberName items.onWaitlist items.asked items.crm items.strangers.place items.strangers.message");
         await Sends("/api/assistant/look/meetings", new { status = "planned" }, "total calledOff items.id");
         await Sends("/api/assistant/look/news", new { since = DateTime.UtcNow.AddDays(-1), until = DateTime.UtcNow.AddDays(1) },
             "since counts.meeting_request counts.new_member counts.referral items.when items.what items.kind items.id items.title items.detail items.text items.who items.fromOutside");
