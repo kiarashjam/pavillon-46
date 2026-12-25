@@ -16,11 +16,14 @@ public sealed class Mailbox : IEmailService
 
     public Action<IServiceCollection> Instead => services => services.AddSingleton<IEmailService>(this);
 
-    public bool IsConfigured => true;
+    public bool IsConfigured { get; set; } = true;
+    /// <summary>The mail service takes nothing.</summary>
+    public bool Fails { get; set; }
     public (string Name, string Email) DefaultSender => ("Pavillon 46", "club@example.com");
 
     private Task Take(string to, string subject, string text = "")
     {
+        if (Fails) throw new HttpRequestException("refused");
         lock (Mails) Mails.Add((to, subject, text));
         return Task.CompletedTask;
     }

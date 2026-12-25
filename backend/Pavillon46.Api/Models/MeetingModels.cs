@@ -330,6 +330,10 @@ public record MeetingHostRequest(
 
 public record MeetingAssignHostRequest(string? HostId);
 
+// Kind "member" or "applicant". No address: the link goes to the one on the record.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record SendBookingLinkRequest(string? Kind, string? Id);
+
 public record MeetingWeekdayRequest(int Day, bool Open, string? From, string? To);
 
 // PUT /api/admin/meetings/days/{date}: the date's status, and who of the team

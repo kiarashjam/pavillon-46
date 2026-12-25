@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Pavillon46.Api.Assistant;
 using Pavillon46.Api.Localization;
 using Pavillon46.Api.Models;
 
@@ -74,12 +75,21 @@ public interface IMeetingService
     Task SendBookingLinkAsync(string email, string language, CancellationToken ct = default);
 
     /// <summary>
+    /// The same, for a member or an entry of the waitlist that the team names, and answered with
+    /// what became of it. A second one within a day is refused: a repeated call is not a second email.
+    /// </summary>
+    Task<BookingLinkSent> SendBookingLinkToAsync(string kind, string id, CancellationToken ct = default);
+
+    /// <summary>
     /// The booking link for someone who has just joined the waitlist, while the
     /// meeting settings ask for the waitlist first; null otherwise, or when links
     /// cannot be signed.
     /// </summary>
     Task<(string Token, string Url)?> WaitlistBookingLinkAsync(string email, string firstName, string lastName, string language, CancellationToken ct = default);
 }
+
+/// <summary>A booking link that the team had sent. <see cref="ValidUntil"/> is a Swiss day; without <see cref="Sent"/> there is none.</summary>
+public sealed record BookingLinkSent(string Id, string Name, string To, string Language, bool Sent, string? ValidUntil);
 
 public sealed record MeetingBookingResult(
     MeetingBooking? Booking,
@@ -124,6 +134,9 @@ public class MeetingService : IMeetingService
     private readonly SiteOptions _site;
     private readonly ILogger<MeetingService> _logger;
     private readonly SemaphoreSlim _bookingGate = new(1, 1);
+
+    // When the team last had a booking link sent to an address.
+    private readonly Dictionary<string, DateTime> _linksSent = new(StringComparer.OrdinalIgnoreCase);
 
     public MeetingService(
         IMeetingStore store,
@@ -546,20 +559,62 @@ public class MeetingService : IMeetingService
                 return;
             }
 
-            lang = EmailTranslations.NormalizeLang(string.IsNullOrWhiteSpace(lang) ? language : lang);
-            var token = _links.Create(address.Trim(), first, last);
-            if (token is null)
-            {
-                _logger.LogWarning("meetings.link.unavailable {Kind}={Id}", kind, id);
-                return;
-            }
-            var sent = await _emails.SendBookingLinkAsync(address.Trim(), first, lang, LinkUrl(token, lang), ct);
-            _logger.LogInformation("meetings.link.issued {Kind}={Id} lang={Lang} emailed={Emailed}", kind, id, lang, sent);
+            await EmailLinkAsync(kind!, id, address.Trim(), first, last, EmailTranslations.NormalizeLang(string.IsNullOrWhiteSpace(lang) ? language : lang), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning("meetings.link.failed error={Error}", ex.GetType().Name);
         }
+    }
+
+    /// <summary>Whether it was sent.</summary>
+    private async Task<bool> EmailLinkAsync(string kind, string id, string email, string first, string last, string lang, CancellationToken ct)
+    {
+        if (_links.Create(email, first, last) is not { } token)
+        {
+            _logger.LogWarning("meetings.link.unavailable {Kind}={Id}", kind, id);
+            return false;
+        }
+        var sent = await _emails.SendBookingLinkAsync(email, first, lang, LinkUrl(token, lang), ct);
+        _logger.LogInformation("meetings.link.issued {Kind}={Id} lang={Lang} emailed={Emailed}", kind, id, lang, sent);
+        return sent;
+    }
+
+    public async Task<BookingLinkSent> SendBookingLinkToAsync(string kind, string id, CancellationToken ct = default)
+    {
+        static Refusal Not(string errorType, string message, int status = StatusCodes.Status409Conflict) => new(errorType, message, status);
+
+        // The same people as when they ask for it themselves on the booking page.
+        string first, last, email, lang;
+        if (kind == "member")
+        {
+            var member = await _members.GetByIdAsync(id, ct) ?? throw Not("not_found", "There is no such member.", StatusCodes.Status404NotFound);
+            (first, last, email, lang) = (member.FirstName, member.LastName, member.Email.Trim(), member.PreferredLanguage);
+            if (!string.Equals(member.Status, "active", StringComparison.OrdinalIgnoreCase)) throw Not("not_active", $"The account of {first} {last} is not active.");
+        }
+        else
+        {
+            var applicant = await _applicants.GetByIdAsync(id, ct) ?? throw Not("not_found", "There is no such entry on the waitlist.", StatusCodes.Status404NotFound);
+            (first, last, email, lang) = (applicant.FirstName, applicant.LastName, applicant.Email.Trim(), applicant.PreferredLanguage);
+            if (string.Equals(applicant.Status, "declined", StringComparison.OrdinalIgnoreCase)) throw Not("declined", $"{first} {last} was declined on the waitlist.");
+        }
+        if (!MeetingRules.IsEmail(email)) throw Not("no_email", $"There is no email address for {first} {last}.");
+        if (!_links.IsAvailable) throw Not("links_unavailable", "This site cannot make booking links at the moment.");
+        if (!_emails.IsConfigured) throw Not("email_not_configured", "This site cannot send emails at the moment.");
+
+        var now = DateTime.UtcNow;
+        lock (_linksSent)
+        {
+            if (_linksSent.TryGetValue(email, out var before) && now - before < TimeSpan.FromDays(1))
+                throw Not("sent_already", $"{first} {last} was sent a booking link less than a day ago. It still works.");
+            _linksSent[email] = now;
+        }
+
+        // From here on it is sent, also when the caller hangs up.
+        lang = EmailTranslations.NormalizeLang(lang);
+        var sent = await EmailLinkAsync(kind, id, email, first, last, lang, CancellationToken.None);
+        if (!sent) lock (_linksSent) _linksSent.Remove(email);
+        return new BookingLinkSent(id, $"{first} {last}".Trim(), email, lang, sent, sent ? MeetingCalendar.FormatDate(MeetingCalendar.TodayInZurich(now + MeetingLinkTokenService.Lifetime)) : null);
     }
 
     public async Task<(string Token, string Url)?> WaitlistBookingLinkAsync(string email, string firstName, string lastName, string language, CancellationToken ct = default)

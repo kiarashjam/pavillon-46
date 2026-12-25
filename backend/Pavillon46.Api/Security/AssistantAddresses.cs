@@ -38,6 +38,8 @@ public static class AssistantAddresses
         "POST /api/admin/meetings/bookings/{id}/cancel",
         // Nobody is told, not even the colleague who gets it.
         "POST /api/admin/meetings/bookings/{id}/host",
+        // One mail, to the address on the record of a member or of somebody on the waitlist.
+        "POST /api/admin/meetings/booking-links",
         // Nobody is written to. Who referred the person gets their free month once, and sees every answer in the portal.
         "PUT /api/admin/applicants/{id}/status",
         // How somebody is reached. Not a member's email, which is their sign-in, and nothing that is for the team only.

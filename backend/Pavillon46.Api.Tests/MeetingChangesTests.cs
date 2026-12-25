@@ -56,6 +56,58 @@ public sealed class MeetingChangesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_booking_link_goes_once_to_the_address_on_the_record_and_books_in_that_name()
+    {
+        var mailbox = new Mailbox();
+        await using var site = new Site { Replace = mailbox.Instead };
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        await site.MemberAsync("mia", "Mia Example");
+        await site.ApplicantAsync("ada", "Ada Example", change: a => a.PreferredLanguage = "en");
+        Task<HttpResponseMessage> SendAsync(string kind, string id) => claude.PostAsJsonAsync("/api/admin/meetings/booking-links", new { kind, id });
+
+        mailbox.Fails = true;
+        Assert.False((await (await SendAsync("member", "mia")).JsonAsync()).GetProperty("sent").GetBoolean());
+        mailbox.Fails = false;
+        // The same twice, or two colleagues, at the same moment. What failed before does not count.
+        var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => SendAsync("member", "mia")));
+        var done = await Assert.Single(answers, a => a.StatusCode == HttpStatusCode.OK).JsonAsync();
+        Assert.Equal((true, "fr", Invented.Day(30)), (done.GetProperty("sent").GetBoolean(), done.GetProperty("language").GetString(), done.GetProperty("validUntil").GetString()));
+        await SendAsync("member", "mia").RefusedAsync(409, "sent_already");
+        await (await SendAsync("applicant", "ada")).JsonAsync();
+
+        Assert.Equal(new[] { "mia@example.com", "ada@example.com" }, mailbox.Mails.Select(mail => mail.To));
+        Assert.Contains("/rendez-vous?link=", mailbox.Mails[0].Text);
+        var token = System.Text.RegularExpressions.Regex.Match(mailbox.Mails[1].Text, @"/en/meeting\?link=(\S+)").Groups[1].Value;
+        var link = await (await site.CreateClient().GetAsync($"/api/meetings/booking-link?token={token}")).JsonAsync();
+        Assert.Equal((true, "Ada", "ada@example.com"), (link.GetProperty("valid").GetBoolean(), link.GetProperty("firstName").GetString(), link.GetProperty("email").GetString()));
+    }
+
+    [Fact]
+    public async Task Who_was_turned_down_or_has_no_address_gets_no_booking_link()
+    {
+        var mailbox = new Mailbox();
+        await using var site = new Site { Replace = mailbox.Instead };
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        await site.MemberAsync("mia", "Mia Example");
+        await site.MemberAsync("closed", "Cleo Example", change: m => m.Status = "suspended");
+        await site.ApplicantAsync("ada", "Ada Example", change: a => a.Status = "declined");
+        await site.ApplicantAsync("tom", "Tom Example", change: a => a.Email = "");
+        Task<HttpResponseMessage> SendAsync(object body) => claude.PostAsJsonAsync("/api/admin/meetings/booking-links", body);
+
+        await SendAsync(new { kind = "member", id = "closed" }).RefusedAsync(409, "not_active");
+        await SendAsync(new { kind = "applicant", id = "ada" }).RefusedAsync(409, "declined");
+        await SendAsync(new { kind = "applicant", id = "tom" }).RefusedAsync(409, "no_email");
+        await SendAsync(new { kind = "applicant", id = "mia" }).RefusedAsync(404, "not_found");
+        await SendAsync(new { kind = "member" }).RefusedAsync(404, "not_found");
+        await SendAsync(new { kind = "guest", id = "mia" }).RefusedAsync(400, "unknown_choice");
+        await SendAsync(new { id = "mia" }).RefusedAsync(400, "unknown_choice");
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(new { kind = "member", id = "mia", email = "other@example.com" })).StatusCode);
+        mailbox.IsConfigured = false;
+        await SendAsync(new { kind = "member", id = "mia" }).RefusedAsync(409, "email_not_configured");
+        Assert.Empty(mailbox.Mails);
+    }
+
+    [Fact]
     public async Task The_record_says_who_could_take_a_meeting_and_nobody_is_told_who_does()
     {
         var mailbox = new Mailbox();

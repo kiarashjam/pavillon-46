@@ -579,6 +579,15 @@ public class AdminMeetingsController : ControllerBase
     }
 
     /// <summary>
+    /// Emails a member or somebody on the waitlist their personal booking link, as the booking page
+    /// does when they ask for it there. That page says nothing about who is known; this answers.
+    /// </summary>
+    [HttpPost("booking-links")]
+    [AnswersRefusals]
+    public async Task<object> SendBookingLink([FromBody] SendBookingLinkRequest body, CancellationToken ct) =>
+        await _meetings.SendBookingLinkToAsync(Look.Choice("kind", body.Kind ?? "", "member", "applicant") ?? throw new Refusal("unknown_choice", "Say which kind: member or applicant."), body.Id ?? "", ct);
+
+    /// <summary>
     /// "Send again": one attempt now to bring CadenceE up to date with this
     /// booking, even after the CRM refused it (once the cause is fixed).
     /// </summary>
