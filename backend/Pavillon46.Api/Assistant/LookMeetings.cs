@@ -33,7 +33,7 @@ public static class LookMeetings
             "status" => (Club.StateOf(b), null),
             "way" => (Club.WayOf(b), null),
             _ => club.HostKey(b),
-        }, inOrder: groupBy == "month");
+        }, inOrder: groupBy == "month", page: page.OfGroups);
 
         return new { total = sorted.Count, page = page.Number, items = page.Items(sorted, b => Show(club, b)), groups, moreGroups };
     }

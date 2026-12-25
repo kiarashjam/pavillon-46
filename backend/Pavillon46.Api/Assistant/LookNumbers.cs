@@ -13,6 +13,7 @@ public sealed class LookNumbers
 {
     // A series in time may be longer than other groups: a year of weeks, a quarter of days.
     private const int MaxInTime = 100;
+    private const int MaxGaps = 10;
 
     private readonly ClubReader _reader;
     private readonly IActivityStore _activity;
@@ -169,35 +170,67 @@ public sealed class LookNumbers
             });
     }
 
-    /// <summary>Counts only: neither the browsers themselves nor anything kept about one leaves the site.</summary>
+    /// <summary>
+    /// Counts only: neither the browsers themselves nor anything kept about one leaves the site. Who joined and who asked
+    /// for a meeting are counted in the lists: a browser that was seen on the last page of a form is not a person who came.
+    /// </summary>
     private async Task<object> VisitorsAsync(Span span, string? by, CancellationToken ct)
     {
         var report = await _activity.PageViewsAsync(span.Before().From, span.To, ct);
+        // Not when there were more events than one report reads: then the counts are too low, and the oldest days look empty.
+        var complete = !report.Meta.Truncated && report.Events.Count < _options.MaxReportLimit;
+        var club = await _reader.ReadAsync(ct);
         var views = report.Events.Where(e => Look.At(e.Ts) is not null)
-            .Select(e => (At: TimeZoneInfo.ConvertTime(Look.At(e.Ts)!.Value, MeetingCalendar.Zurich), Page: ActivityController.PageOf(e), Browser: e.SessionId, e.UserAgent)).ToList();
-        int Browsers(IEnumerable<(DateTimeOffset At, string? Page, string Browser, string UserAgent)> some, params string[] pages) =>
-            some.Where(v => v.Browser.Length > 0 && (pages.Length == 0 || pages.Contains(v.Page))).Select(v => v.Browser).Distinct().Count();
+            .Select(e => new View(TimeZoneInfo.ConvertTime(Look.At(e.Ts)!.Value, MeetingCalendar.Zurich), ActivityController.PageOf(e), e.SessionId, e.UserAgent)).ToList();
 
-        return Answer(span, by, views, v => DateOnly.FromDateTime(v.At.DateTime),
-            (rows, _) => new
+        return Answer(span, by, views, v => v.Day,
+            (rows, days) => new
             {
                 visitors = Browsers(rows),
                 pageViews = rows.Count,
-                // The way to the waitlist and to a meeting: how many of them opened each of these pages.
+                daysWithoutVisits = complete ? Without(days, rows.Select(v => v.Day)) : null,
+                // The way to the waitlist and to a meeting: how many opened each of these pages, and how many people came of it.
                 openedHome = Browsers(rows, "/"),
                 openedWaitlist = Browsers(rows, "/waitlist"),
-                finishedWaitlist = Browsers(rows, "/thank-you"),
+                joinedWaitlist = club.Applicants.Count(a => days.Has(Look.DayOf(a.CreatedAt))),
                 openedMeetings = Browsers(rows, "/rendez-vous", "/en/meeting"),
+                askedForMeeting = club.Meetings.Count(b => days.Has(Look.DayOf(b.CreatedAt))),
             },
             key: v => by switch
             {
                 "hour" => ($"{v.At:HH}:00", null),
-                "page" => (v.Page ?? "another address", null),
-                _ => (v.UserAgent.Contains("Mobi", StringComparison.OrdinalIgnoreCase) || v.UserAgent.Contains("Android", StringComparison.OrdinalIgnoreCase) ? "phone" : "computer", null),
+                "page" => (v.Page is null ? "another address" : ActivityController.Pages[v.Page], null),
+                _ => (v.Agent.Contains("Mobi", StringComparison.OrdinalIgnoreCase) || v.Agent.Contains("Android", StringComparison.OrdinalIgnoreCase) ? "phone" : "computer", null),
             },
             size: rows => Browsers(rows),
-            // Not when there were more events than one report reads: then the counts are too low.
-            complete: !report.Meta.Truncated && report.Events.Count < _options.MaxReportLimit);
+            complete: complete);
+    }
+
+    /// <summary>A page that was opened, on the Swiss clock.</summary>
+    private sealed record View(DateTimeOffset At, string? Page, string Browser, string Agent)
+    {
+        public DateOnly Day => DateOnly.FromDateTime(At.DateTime);
+    }
+
+    /// <summary>How many browsers opened one of these pages, or any.</summary>
+    private static int Browsers(IEnumerable<View> views, params string[] pages) =>
+        views.Where(v => v.Browser.Length > 0 && (pages.Length == 0 || pages.Contains(v.Page))).Select(v => v.Browser).Distinct().Count();
+
+    /// <summary>
+    /// The days that are over and had no visit, as "2026-12-07 to 2026-12-12": nobody came or nothing was counted, which
+    /// the site cannot tell apart. Of many gaps the longest ones. Null when there is none.
+    /// </summary>
+    private static List<string>? Without(Span span, IEnumerable<DateOnly> visited)
+    {
+        var (days, gaps) = (visited.ToHashSet(), new List<(DateOnly From, DateOnly To)>());
+        for (var day = span.From; day <= span.To && day < span.Today; day = day.AddDays(1))
+        {
+            if (days.Contains(day)) continue;
+            if (gaps.Count > 0 && gaps[^1].To == day.AddDays(-1)) gaps[^1] = (gaps[^1].From, day);
+            else gaps.Add((day, day));
+        }
+        return gaps.Count == 0 ? null : gaps.OrderByDescending(gap => gap.To.DayNumber - gap.From.DayNumber).Take(MaxGaps).OrderBy(gap => gap.From)
+            .Select(gap => gap.From == gap.To ? MeetingCalendar.FormatDate(gap.From) : $"{MeetingCalendar.FormatDate(gap.From)} to {MeetingCalendar.FormatDate(gap.To)}").ToList();
     }
 
     private static object Answer<T>(Span span, string? by, IEnumerable<T> rows, Func<T, DateOnly?> dayOf, Func<IReadOnlyList<T>, Span, object> count,
@@ -238,7 +271,7 @@ public sealed class LookNumbers
         var found = rows.ToLookup(row => Key(dayOf(row)));
         var last = span.To < span.Today ? span.To : span.Today;
         var keys = Enumerable.Range(0, Math.Max(0, last.DayNumber - span.From.DayNumber + 1)).Select(i => Key(span.From.AddDays(i))).Distinct().ToList();
-        return (keys.TakeLast(MaxInTime).Select(k => new Look.Group(k, size?.Invoke(found[k]) ?? found[k].Count())).ToList(), keys.Count > MaxInTime ? keys.Count - MaxInTime : null);
+        return (keys.TakeLast(MaxInTime).Select(k => Look.Group.Of((k, null), found[k], size)).ToList(), keys.Count > MaxInTime ? keys.Count - MaxInTime : null);
     }
 
     private static double? Average(IEnumerable<double?> hours) => hours.Average() is { } average ? Math.Round(average, 1) : null;

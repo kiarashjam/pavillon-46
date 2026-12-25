@@ -88,10 +88,10 @@ public class HubFieldsTests
             ("members", "accountsOpened openedFromTheCrm haveSignedIn accountsAtTheEnd", "accounts active inactive suspended neverSignedIn newslettersOff membershipStartUnknown"),
             ("meetings", "asked toAnswer neverAnswered confirmed declined cancelled tookPlace", "toAnswer confirmedToCome notInCrm"),
             ("newsletters", "published sends emailsSent emailsFailed", "drafts published sent membersWhoGetThem"),
-            ("visitors", "visitors pageViews openedHome openedWaitlist finishedWaitlist openedMeetings", ""),
+            ("visitors", "visitors pageViews daysWithoutVisits openedHome openedWaitlist joinedWaitlist openedMeetings askedForMeeting", ""),
         })
         {
-            await Sends("/api/assistant/look/numbers", new { what, by = "day" }, $"from to soFar before.from before.to groups.key groups.count{(what == "visitors" ? " complete" : "")}");
+            await Sends("/api/assistant/look/numbers", new { what, by = "day" }, $"from to soFar before.from before.to groups.key groups.count{(what == "visitors" ? " groups.rows complete" : "")}");
             foreach (var within in new[] { "counts.", "before.counts." }) await Sends("/api/assistant/look/numbers", new { what }, $"{within}{counts.Replace(" ", $" {within}")}");
             if (state.Length > 0) await Sends("/api/assistant/look/numbers", new { what }, $"now.{state.Replace(" ", " now.")}");
         }
