@@ -16,6 +16,10 @@ public static class AssistantAddresses
         "GET /api/admin/meetings/bookings",
         "GET /api/admin/newsletters",
         "GET /api/activity/summary",
+        "GET /api/meetings/availability",
+        "GET /api/admin/meetings/days",
+        "GET /api/admin/meetings/hosts",
+        "GET /api/admin/meetings/settings",
         // Made for Claude: narrow answers of their own (AssistantLookController).
         "GET /api/assistant/look/record/{kind}/{id}",
         "POST /api/assistant/look/people",

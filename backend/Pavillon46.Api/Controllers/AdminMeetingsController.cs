@@ -47,7 +47,8 @@ public class AdminMeetingsController : ControllerBase
         weekdays = s.Weekdays.Select(w => new { day = w.Day, open = w.Open, from = w.From, to = w.To }),
         minNoticeHours = s.MinNoticeHours,
         horizonDays = s.HorizonDays,
-        notifyEmails = s.NotifyEmails,
+        // The team's own addresses are nothing for Claude.
+        notifyEmails = HttpContext.GetAssistant() is null ? s.NotifyEmails : null,
         waitlistRequired = s.WaitlistRequired,
         meetingTypes = s.MeetingTypes,
         // One per way to meet, in the page's order.

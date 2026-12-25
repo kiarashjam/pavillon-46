@@ -17,11 +17,14 @@ public class LookSecretsTests
         var nora = await site.MemberAsync("nora", "Nora Perrin");
         await site.ApplicantAsync("ari", "Ari Applicant", by: nora);
         await site.MeetingAsync("gil", "Gil Guest", soon, MeetingStatuses.Booked, b => (b.HostId, b.HostName) = (anna.Id, "Anna Example"));
+        await site.Get<IMeetingStore>().SaveSettingsAsync(new MeetingSettings { NotifyEmails = { "SECRET@example.com" } });
         await site.Get<INewsletterStore>().UpsertAsync(new Newsletter { Id = "winter", TitleEn = "Winter", CreatedByAdminId = anna.Id, SourceBrief = "SECRET", CreatedAt = Invented.On("2026-03-01") });
 
         var answers = new List<string>();
         foreach (var record in new[] { "member/nora", "applicant/ari", "meeting/gil", "newsletter/winter", $"colleague/{anna.Id}" })
             answers.Add(await claude.GetStringAsync($"/api/assistant/look/record/{record}"));
+        foreach (var calendar in new[] { $"meetings/availability?from={soon}&to={soon}", $"admin/meetings/days?from={soon}&to={soon}", "admin/meetings/hosts", "admin/meetings/settings" })
+            answers.Add(await claude.GetStringAsync($"/api/{calendar}"));
         foreach (var (list, ask) in new (string, object)[] { ("people", new { }), ("meetings", new { }), ("news", new { since = DateTime.UtcNow.AddDays(-20) }) })
             answers.Add(await (await claude.PostAsJsonAsync($"/api/assistant/look/{list}", ask)).Content.ReadAsStringAsync());
 
@@ -32,5 +35,7 @@ public class LookSecretsTests
             Assert.DoesNotContain("SECRET", answer, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(anna.Email, answer, StringComparison.OrdinalIgnoreCase);
         }
+        // The console still shows its people whom the site writes to.
+        Assert.Contains("SECRET@example.com", await (await site.SignInAsync(anna)).GetStringAsync("/api/admin/meetings/settings"));
     }
 }
