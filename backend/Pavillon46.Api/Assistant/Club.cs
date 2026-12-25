@@ -102,6 +102,9 @@ public sealed class Club
     /// <summary>Their name now: the entry keeps the one they had when it was made. Null when nobody referred them.</summary>
     public string? ReferrerName(Applicant a) => Look.Text(Referrer(a) is { } by ? $"{by.FirstName} {by.LastName}" : a.ReferrerName);
 
+    /// <summary>Whether they came to the waitlist by themselves. Somebody may have referred them later.</summary>
+    public static bool JoinedThemselves(Applicant a) => string.IsNullOrEmpty(a.ReferrerMemberId) || a.AsReferred is not null;
+
     public static readonly (string Name, string? Id) NotReferred = ("not referred", null);
 
     public (string Name, string? Id) ReferrerKey(Applicant a) => ReferrerName(a) is { } name ? (name, Look.Text(a.ReferrerMemberId)) : NotReferred;
@@ -216,7 +219,7 @@ public sealed class Club
             case Applicant a:
                 var referred = !string.IsNullOrEmpty(a.ReferrerMemberId);
                 // A referral can come to an entry that was there already: then the moments of both are known.
-                if (!referred || a.AsReferred is not null) Add(a.CreatedAt, "waitlist", "Joined the waitlist");
+                if (JoinedThemselves(a)) Add(a.CreatedAt, "waitlist", "Joined the waitlist");
                 if (referred) Add(a.AsReferred?.ReferredAt ?? a.CreatedAt, "referral", $"Referred by {ReferrerName(a)}", ReferrerName(a));
                 var (answer, words) = a.Status switch
                 {

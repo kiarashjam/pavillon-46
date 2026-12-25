@@ -91,7 +91,7 @@ public class HubFieldsTests
             ("members", "accountsOpened openedFromTheCrm haveSignedIn accountsAtTheEnd", "accounts active inactive suspended neverSignedIn newslettersOff membershipStartUnknown"),
             ("meetings", "asked toAnswer neverAnswered confirmed declined cancelled tookPlace", "toAnswer confirmedToCome notInCrm"),
             ("newsletters", "published sends emailsSent emailsFailed", "drafts published sent membersWhoGetThem"),
-            ("visitors", "visitors pageViews daysWithoutVisits openedHome openedWaitlist joinedWaitlist openedMeetings askedForMeeting", ""),
+            ("visitors", "visitors pageViews daysWithoutVisits onDaysWithoutVisits.joinedWaitlist onDaysWithoutVisits.askedForMeeting openedHome openedWaitlist joinedWaitlist openedMeetings askedForMeeting", ""),
         })
         {
             await Sends("/api/assistant/look/numbers", new { what, by = "day" }, $"from to soFar before.from before.to groups.key groups.count{(what == "visitors" ? " groups.rows complete top.pages.key top.pages.count top.pages.rows top.sources.key top.sources.count" : "")}");
