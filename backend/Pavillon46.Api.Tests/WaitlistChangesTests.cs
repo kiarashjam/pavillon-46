@@ -142,7 +142,8 @@ public sealed class WaitlistChangesTests : IDisposable
         Task<HttpResponseMessage> ReferAsync(object body) => claude.PostAsJsonAsync("/api/admin/referrals", body);
 
         await ReferAsync(new { memberId = "mia", firstName = "Tom", phone = "+41 79 555 01 02" }).RefusedAsync(400, "invalid_contact");
-        await ReferAsync(new { memberId = "mia" }).RefusedAsync(400, "invalid_contact");
+        // A phone number would not help: so it does not ask for one.
+        Assert.Contains("An email address is needed", await (await ReferAsync(new { memberId = "mia", firstName = "Tom" })).Content.ReadAsStringAsync());
         await ReferAsync(new { memberId = "mia", email = "tom@example.com" }).RefusedAsync(400, "invalid_contact");
         await ReferAsync(new { memberId = "mia", firstName = "Tom", email = "tom at example" }).RefusedAsync(400, "invalid_contact");
         await ReferAsync(new { memberId = "mia", firstName = "Tom", email = "tom@example.com", language = "de" }).RefusedAsync(400, "unknown_choice");

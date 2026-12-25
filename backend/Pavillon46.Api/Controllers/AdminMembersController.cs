@@ -464,25 +464,26 @@ public class AdminMembersController : ControllerBase
     public async Task<object> RecordReferral([FromBody] RecordReferralRequest body, CancellationToken ct)
     {
         var language = Look.Choice("language", body.Language, "fr", "en") ?? "fr";
-        var person = Contact.Of(new Applicant()).With(new ChangeApplicantContactRequest { FirstName = body.FirstName, LastName = body.LastName, Email = body.Email, Phone = body.Phone }, "");
-        if (person is not { Email.Length: > 0 }) throw new Refusal("invalid_contact", "An email address is needed: a referral is credited by it.");
+        if (MeetingRules.OneLine(body.Email).Length == 0) throw new Refusal("invalid_contact", "An email address is needed: a referral is credited by it.");
+        var person = Contact.Of(new Applicant()).With(new ChangeApplicantContactRequest { FirstName = body.FirstName, LastName = body.LastName, Email = body.Email, Phone = body.Phone }, "")!;
+        var (name, email) = ($"{person.FirstName} {person.LastName}".Trim(), person.Email!);
         var by = await _members.GetByIdAsync(body.MemberId ?? "", ct) ?? throw new Refusal("not_found", "There is no such member.", StatusCodes.Status404NotFound);
-        var recorded = await _members.GetByEmailAsync(person.Email, ct) is null
-            ? await _referrals.RecordPendingAsync(by, person.FirstName, person.LastName, person.Email, person.Phone, language, ct)
+        var recorded = await _members.GetByEmailAsync(email, ct) is null
+            ? await _referrals.RecordPendingAsync(by, person.FirstName, person.LastName, email, person.Phone, language, ct)
             : null;
         if (recorded is null) throw new Refusal("already_member", "A member has this address already. Who referred them is set in the CRM.", StatusCodes.Status409Conflict);
 
         var crmTold = false;
         try
         {
-            if (recorded.Changed) crmTold = (await _webhook.PostLeadAsync(LeadPayload.Referred($"{person.FirstName} {person.LastName}".Trim(), person.Email, person.Phone, by, language), CancellationToken.None)).Ok;
+            if (recorded.Changed) crmTold = (await _webhook.PostLeadAsync(LeadPayload.Referred(name, email, person.Phone, by, language), CancellationToken.None)).Ok;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Referral lead webhook failed for applicant {Id}", recorded.Entry.Id);
         }
 
-        var others = (await _applicants.ListByEmailAsync(person.Email, ct)).Where(a => a.ReferrerMemberId.Length > 0 && a.ReferrerMemberId != by.Id).Select(a => a.ReferrerName).Distinct().ToList();
+        var others = (await _applicants.ListByEmailAsync(email, ct)).Where(a => a.ReferrerMemberId.Length > 0 && a.ReferrerMemberId != by.Id).Select(a => a.ReferrerName).Distinct().ToList();
         return new
         {
             id = recorded.Entry.Id,
