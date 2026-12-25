@@ -229,7 +229,8 @@ public sealed class ReferralLedger : IReferralLedger
             var now = DateTime.UtcNow.ToString("o");
 
             // Credited already (an earlier delivery, or an admin): that stands, and nobody is rewarded twice.
-            var credited = mine.FirstOrDefault(a => a.BonusAwarded && !string.IsNullOrEmpty(a.ReferrerMemberId));
+            // An answer that was taken back credits nobody until it is given again.
+            var credited = mine.FirstOrDefault(a => a.BonusAwarded && a.Status == "accepted" && !string.IsNullOrEmpty(a.ReferrerMemberId));
             if (credited != null)
             {
                 if (by != null && credited.ReferrerMemberId != by.Id)
@@ -246,12 +247,12 @@ public sealed class ReferralLedger : IReferralLedger
                 applicant = mine.FirstOrDefault(a => string.IsNullOrEmpty(a.ReferrerMemberId));
                 if (applicant != null)
                 {
-                    Attach(applicant, by, typed: null, now);
+                    Attach(applicant, by, new ReferralAsTyped { FirstName = member.FirstName, LastName = member.LastName, Email = member.Email, Phone = member.Phone, Message = Applicant.ReferredInTheCrm, ReferredAt = now }, now);
                 }
                 else
                 {
                     applicant = New(by, member.FirstName, member.LastName, member.Email, member.Phone, member.PreferredLanguage, now);
-                    applicant.Message = "Referred in CadenceE.";
+                    applicant.Message = Applicant.ReferredInTheCrm;
                     mine.Add(applicant);
                 }
                 await CountAsync(by.Id, referrals: 1, accepted: 0, now, ct);
@@ -361,7 +362,7 @@ public sealed class ReferralLedger : IReferralLedger
             .OrderBy(a => a.CreatedAt, StringComparer.Ordinal)
             .FirstOrDefault();
 
-    private static void Attach(Applicant applicant, Member referrer, ReferralAsTyped? typed, string now)
+    private static void Attach(Applicant applicant, Member referrer, ReferralAsTyped typed, string now)
     {
         applicant.ReferrerMemberId = referrer.Id;
         applicant.ReferrerName = $"{referrer.FirstName} {referrer.LastName}".Trim();

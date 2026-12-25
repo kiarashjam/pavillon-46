@@ -51,6 +51,50 @@ public sealed class WaitlistChangesTests : IDisposable
         Assert.Empty(mailbox.Mails);
     }
 
+    /// <summary>The club decides who is credited when somebody joins. An answer that was taken back before is no reason to credit the one it had named.</summary>
+    [Fact]
+    public async Task An_answer_that_was_taken_back_credits_nobody_when_they_join()
+    {
+        await using var site = new Site();
+        var claude = await ClaudeAsync(site, await site.AddAdminAsync("Anna"));
+        var (mia, ben) = (await site.MemberAsync("mia", "Mia Example"), await site.MemberAsync("ben", "Ben Example"));
+        await site.ApplicantAsync("ada", "Ada Example", by: mia);
+        await site.ApplicantAsync("ada2", "Ada Example", by: ben, change: a => a.Email = "ada@example.com");
+        await site.ApplicantAsync("tom", "Tom Example", by: mia);
+        foreach (var id in new[] { "ada", "tom" })
+        {
+            await (await AnswerAsync(claude, id, "pending", "accepted")).JsonAsync();
+            await (await AnswerAsync(claude, id, "accepted", "pending")).JsonAsync();
+        }
+
+        Assert.True(await site.Get<IReferralLedger>().CreditJoinAsync(new Member { Id = "new", Email = "ada@example.com" }, new CadenceReferrer { Email = ben.Email }));
+        Assert.True(await site.Get<IReferralLedger>().CreditJoinAsync(new Member { Id = "new2", Email = "tom@example.com" }, null));
+
+        var states = (await site.Get<IApplicantStore>().ListAsync()).ToDictionary(a => a.Id, a => a.Status);
+        Assert.Equal(("declined", "accepted", "accepted"), (states["ada"], states["ada2"], states["tom"]));
+        Assert.Equal((1, 100, 1), await HasAsync(site, claude, "ben"));
+        // Counted when they were accepted the first time, and not once more.
+        Assert.Equal((2, 200, 1), await HasAsync(site, claude, "mia"));
+    }
+
+    /// <summary>What a member typed is all that their portal shows of somebody who was on the waitlist before. The club's own note takes its place when the club did it.</summary>
+    [Fact]
+    public async Task A_referral_from_the_crm_shows_the_member_nothing_that_the_person_wrote()
+    {
+        await using var site = new Site();
+        var mia = await site.MemberAsync("mia", "Mia Example");
+        await site.ApplicantAsync("ada", "Ada Example", "2026-01-02", change: a => (a.City, a.Message) = ("Lutry", "Only for the club"));
+
+        Assert.True(await site.Get<IReferralLedger>().CreditJoinAsync(new Member { Id = "new", FirstName = "Ada", LastName = "Example", Email = "ada@example.com" }, new CadenceReferrer { Email = mia.Email }));
+
+        var row = (await site.Get<IApplicantStore>().ListAsync()).Single();
+        Assert.Equal(("accepted", "Only for the club"), (row.Status, row.Message));
+        var shown = JsonSerializer.Serialize(ApplicantDto.ForReferrer(row));
+        Assert.Contains(Applicant.ReferredInTheCrm, shown);
+        Assert.DoesNotContain("Only for the club", shown);
+        Assert.DoesNotContain("Lutry", shown);
+    }
+
     [Fact]
     public async Task An_answer_that_a_colleague_gave_meanwhile_stays()
     {

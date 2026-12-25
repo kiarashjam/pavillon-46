@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Pavillon46.Api.Security;
 
 /// <summary>
@@ -14,7 +16,7 @@ namespace Pavillon46.Api.Security;
 /// check of a new code compare codes by <see cref="Same"/>, which ignores the prefix, so a new
 /// P46- code can never take the characters of an old PAV- one.
 /// </remarks>
-public static class ReferralCodes
+public static partial class ReferralCodes
 {
     public const string Prefix = "P46-";
     public const string LegacyPrefix = "PAV-";
@@ -32,6 +34,12 @@ public static class ReferralCodes
             return Prefix + c[LegacyPrefix.Length..].ToUpperInvariant();
         return c;
     }
+
+    [GeneratedRegex(@"\bPAV-([A-Z0-9]{3,8})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Legacy();
+
+    /// <summary>A text with its old codes as they are written now ("who has pav-7kq" → "who has P46-7kq").</summary>
+    public static string InText(string text) => Legacy().Replace(text, Prefix + "$1");
 
     /// <summary>
     /// Whether two codes are the same code: the same characters after "P46-" or "PAV-", in any

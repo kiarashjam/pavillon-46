@@ -101,6 +101,9 @@ public class PasswordResetToken
 
 public class Applicant
 {
+    // What the site itself writes as the message of somebody who wrote none.
+    public const string JoinedOnTheSite = "Joined the waitlist on pavillon46.ch.", ReferredInTheCrm = "Referred in CadenceE.";
+
     public string Id { get; set; } = "";
     public string FirstName { get; set; } = "";
     public string LastName { get; set; } = "";

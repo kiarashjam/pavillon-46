@@ -81,20 +81,19 @@ public class MembersController : ControllerBase
         var member = await CurrentMemberAsync(ct);
         if (member is null) return Unauthorized(new { message = "Member not found." });
 
-        if (body.FirstName is not null) member.FirstName = body.FirstName.Trim();
-        if (body.LastName is not null) member.LastName = body.LastName.Trim();
-        if (body.Phone is not null) member.Phone = body.Phone.Trim();
-        if (body.City is not null) member.City = body.City.Trim();
-        if (body.Country is not null) member.Country = body.Country.Trim();
-        if (body.PreferredLanguage is not null)
+        // On the account as it is now: the team can correct it at the same moment.
+        var saved = await _members.UpdateAsync(member.Id, now =>
         {
-            var lang = body.PreferredLanguage.Trim().ToLowerInvariant();
-            member.PreferredLanguage = lang == "en" ? "en" : "fr";
-        }
-        member.UpdatedAt = DateTime.UtcNow.ToString("o");
-
-        await _members.UpsertAsync(member, ct);
-        return Ok(MemberDto.From(member));
+            if (body.FirstName is not null) now.FirstName = MeetingRules.OneLine(body.FirstName, MeetingRules.MaxNameLength);
+            if (body.LastName is not null) now.LastName = MeetingRules.OneLine(body.LastName, MeetingRules.MaxNameLength);
+            if (body.Phone is not null) now.Phone = MeetingRules.OneLine(body.Phone, MeetingRules.MaxPhoneTextLength);
+            if (body.City is not null) now.City = MeetingRules.OneLine(body.City, MeetingRules.MaxCityLength);
+            if (body.Country is not null) now.Country = MeetingRules.OneLine(body.Country, MeetingRules.MaxCityLength);
+            if (body.PreferredLanguage is not null) now.PreferredLanguage = body.PreferredLanguage.Trim().ToLowerInvariant() == "en" ? "en" : "fr";
+            now.UpdatedAt = DateTime.UtcNow.ToString("o");
+            return true;
+        }, ct);
+        return saved is null ? Unauthorized(new { message = "Member not found." }) : Ok(MemberDto.From(saved));
     }
 
     [HttpPost("me/change-password")]
@@ -195,11 +194,11 @@ public class MembersController : ControllerBase
         var member = await CurrentMemberAsync(ct);
         if (member is null) return Unauthorized(new { message = "Member not found." });
 
-        var firstName = Clip(MeetingRules.OneLine(body.FirstName), MeetingRules.MaxNameLength);
-        var lastName = Clip(MeetingRules.OneLine(body.LastName), MeetingRules.MaxNameLength);
+        var firstName = MeetingRules.OneLine(body.FirstName, MeetingRules.MaxNameLength);
+        var lastName = MeetingRules.OneLine(body.LastName, MeetingRules.MaxNameLength);
         var email = MeetingRules.OneLine(body.Email);
-        var phone = Clip(MeetingRules.OneLine(body.Phone), 64);
-        var city = Clip(MeetingRules.OneLine(body.City), 100);
+        var phone = MeetingRules.OneLine(body.Phone, MeetingRules.MaxPhoneTextLength);
+        var city = MeetingRules.OneLine(body.City, MeetingRules.MaxCityLength);
         var message = Clip(MeetingRules.Paragraphs(body.Message), MeetingRules.MaxMessageLength);
         var language = string.Equals(body.Language?.Trim(), "en", StringComparison.OrdinalIgnoreCase) ? "en" : "fr";
 

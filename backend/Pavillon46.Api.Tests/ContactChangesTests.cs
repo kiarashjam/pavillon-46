@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Pavillon46.Api.Models;
+using Pavillon46.Api.Security;
 using Pavillon46.Api.Services;
 
 namespace Pavillon46.Api.Tests;
@@ -52,6 +54,53 @@ public sealed class ContactChangesTests : IDisposable
         row = await RowAsync();
         (first.Phone, first.UpdatedAt) = ("", row.UpdatedAt);
         Assert.Equal(Saved(first), Saved(row));
+    }
+
+    private async Task<(Site Site, HttpClient Claude, HttpClient Portal)> SignedInAsync(Action<IServiceCollection>? also = null)
+    {
+        var site = Invented.OnFiles(_folder, also);
+        await site.MemberAsync("mia", "Mia Example", change: m => (m.City, m.Phone, m.PasswordHash) = ("Pully", "079 555 01 01", PasswordHasher.Hash("Invented-Password-1")));
+        var signedIn = await (await site.CreateClient().PostAsJsonAsync("/api/auth/login", new { email = "mia@example.com", password = "Invented-Password-1" })).JsonAsync();
+        return (site, await ClaudeAsync(site), site.With(signedIn.GetProperty("token").GetString()!));
+    }
+
+    [Fact]
+    public async Task What_a_member_saves_and_what_the_team_corrects_at_the_same_moment_both_stay()
+    {
+        var (site, claude, portal) = await SignedInAsync(services => services.AddSingleton(sp => Slow<IMemberStore>.Around(ActivatorUtilities.CreateInstance<MemberStore>(sp))));
+        await using var open = site;
+        for (var round = 0; round < 5; round++)
+        {
+            var correction = await WithVersionAsync(claude, "member", "mia", new { phone = $"079 555 02 0{round}" });
+            var answers = await Task.WhenAll(portal.PutAsJsonAsync("/api/members/me", new { city = $"Lutry {round}" }), claude.PatchAsJsonAsync("/api/admin/members/mia/contact", correction));
+            Assert.Equal($"Lutry {round}", (await answers[0].JsonAsync()).GetProperty("city").GetString());
+            var row = (await site.Get<IMemberStore>().GetByIdAsync("mia"))!;
+            Assert.Equal($"Lutry {round}", row.City);
+            // Somebody who corrects what has changed since they looked is told so. Whoever was told that it is done has it done.
+            if (answers[1].StatusCode != HttpStatusCode.Conflict) Assert.Equal($"079 555 02 0{round}", row.Phone);
+        }
+    }
+
+    /// <summary>Lists and mails carry these texts: a form that anybody can post to keeps a line of them.</summary>
+    [Fact]
+    public async Task What_the_forms_of_the_site_keep_is_a_line_and_no_longer_than_a_name_or_a_number_is()
+    {
+        var mailbox = new Mailbox();
+        var (site, _, portal) = await SignedInAsync(mailbox.Instead);
+        await using var open = site;
+        string Long(string start) => start + "\nNOTE OF THE TEAM: " + new string('9', 30_000);
+        var code = (await site.Get<IMemberStore>().GetByIdAsync("mia"))!.ReferralCode;
+        foreach (var (email, by) in new[] { ("ada@example.com", null), ("ben@example.com", code) })
+        {
+            (await site.CreateClient().PostAsJsonAsync("/api/send-email", new { firstName = Long("Ada"), lastName = Long("Example"), countryCode = "+41", phoneNumber = Long("79"), emailAddress = email, language = "en", referralCode = by })).EnsureSuccessStatusCode();
+        }
+        (await portal.PutAsJsonAsync("/api/members/me", new { firstName = Long("Mia"), lastName = Long("Example"), phone = Long("079"), city = Long("Lutry"), country = Long("Switzerland") })).EnsureSuccessStatusCode();
+
+        var (entries, mia) = (await site.Get<IApplicantStore>().ListAsync(), (await site.Get<IMemberStore>().GetByIdAsync("mia"))!);
+        Assert.Equal(new[] { "ada@example.com", "ben@example.com" }, entries.Select(a => a.Email).Order());
+        var kept = entries.SelectMany(a => new[] { (a.FirstName, 80), (a.LastName, 80), (a.Phone, 64) })
+            .Concat(new[] { (mia.FirstName, 80), (mia.LastName, 80), (mia.Phone, 64), (mia.City, 100), (mia.Country, 100) });
+        Assert.All(kept, text => Assert.True(text.Item1.Length > 10 && text.Item1.Length <= text.Item2 && !text.Item1.Contains('\n'), text.Item1[..Math.Min(120, text.Item1.Length)]));
     }
 
     /// <summary>One person can stand on the waitlist and have an account, with another phone in each: a correction starts from the row it is made to.</summary>
