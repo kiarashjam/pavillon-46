@@ -80,7 +80,8 @@ public class HubFieldsTests
         await Sends("/api/assistant/look/people", new { groupBy = "referrer" }, "total groups.key groups.count groups.id");
         await Sends("/api/assistant/look/meetings", new { }, "total page items.kind items.id items.name items.email items.phone items.date items.time items.minutes items.status items.way items.host items.couldTake items.language "
             + "items.isMember items.onWaitlist items.asked items.crm items.strangers.place items.strangers.message");
-        await Sends("/api/assistant/look/news", new { since = DateTime.UtcNow.AddDays(-1) }, "since counts.meeting_request counts.new_member counts.referral items.when items.what items.kind items.id items.title items.detail items.who");
+        await Sends("/api/assistant/look/news", new { since = DateTime.UtcNow.AddDays(-1), until = DateTime.UtcNow.AddDays(1) },
+            "since counts.meeting_request counts.new_member counts.referral items.when items.what items.kind items.id items.title items.detail items.text items.who items.fromOutside");
         foreach (var (what, counts, state) in new[]
         {
             ("waitlist", "joined differentPeople referred stillWaiting accepted declined", "entries waiting longestWaitingDays"),
@@ -105,6 +106,7 @@ public class HubFieldsTests
         await Puts("/api/admin/meetings/days", away, days);
         await Sends("/api/admin/meetings/bookings/b1/host", new { hostId = anna.Id }, "booking.id booking.hostId booking.hostName");
         await Sends("/api/admin/meetings/bookings/b1/cancel", new { }, "booking.id booking.status emailed");
+        await Sends("/api/assistant/look/news", new { since = DateTime.UtcNow.AddDays(-1) }, "mine.meeting_cancelled mine.meeting_confirmed");
         await Sends("/api/admin/meetings/bookings/b2/resend", new { }, "booking.id synced");
         await Sends("/api/admin/meetings/booking-links", new { kind = "member", id = "m1" }, "id name to language sent validUntil");
         await Puts("/api/admin/newsletters/n2/draft", new { version = now, titleEn = "Easter" }, "id status changed version before.titleFr before.titleEn before.bodyFr before.bodyEn before.tag");

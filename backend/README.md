@@ -516,9 +516,9 @@ company's other systems: change them only together.
 | `POST` | `/api/assistant/session` | key | `{ key, access }` → `{ token, expiresAt }`. `401 connection_ended` whatever ended it, `403 account_not_ready`, `403 changes_off` |
 | `GET` | `/api/assistant/look/record/{kind}/{id}` | admin | One `member`, `applicant`, `meeting`, `newsletter` or `colleague` with everything that belongs to it: the same person's other rows, who referred whom, and what happened |
 | `POST` | `/api/assistant/look/search` | admin | `{ words, kinds?, take? }`: finds records by what somebody said, also when a name is spelt as it was heard. Each hit says how well it fits (`exact`, `close`, `weak`) |
-| `POST` | `/api/assistant/look/people`, `/meetings` | admin | Members and the waitlist, or meetings: filtered, counted, in groups, page by page |
+| `POST` | `/api/assistant/look/people`, `/meetings` | admin | Members and the waitlist, or meetings: filtered, counted, in groups, page by page. A meeting to come says who else could take it |
 | `POST` | `/api/assistant/look/numbers` | admin | `{ what, from?, to?, by? }`: waitlist, referrals, members, meetings, newsletters or visitors in a period, beside the period before |
-| `POST` | `/api/assistant/look/news` | admin | `{ since, take? }`: what happened since then |
+| `POST` | `/api/assistant/look/news` | admin | `{ since, until?, take? }`: what happened between the two, `until` not included. What the administrator did is counted (`mine`) and not listed; what matters to them most comes first |
 
 `connect` and `session` allow 60 calls a minute per IP together (`429 rate_limited`).
 
