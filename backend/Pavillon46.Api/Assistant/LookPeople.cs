@@ -110,6 +110,8 @@ public static class LookPeople
             referredBy = row.Referral is { } by ? club.ReferrerName(by) : null,
             waitlistEntries = row.Person.Entries.Count,
             isMember = row.Entry is null ? (bool?)null : row.Person.Accounts.Count > 0,
+            whyMember = row.Person.WhyAMember(row.Of),
+            memberName = row.Person.MemberName(row.Of),
             peopleReferred = row.Member is { } m ? club.ReferredBy(m).Count() : (int?)null,
             freeMonths = row.Member is { } earned ? club.FreeMonths(earned) : (int?)null,
             newsletters = row.Member is null ? null : row.Member.NewsletterOptOut ? "off" : "on",

@@ -41,26 +41,57 @@ public class LookNumbersTests
         Assert.False(answer.TryGetProperty("soFar", out _));
     }
 
+    /// <summary>What a day is compared with, on the next day of the calendar that is like this.</summary>
+    private static async Task<(DateOnly Today, Func<DateOnly, DateOnly, Task<(string?, string?)>> BesideAsync)> OnAsync(Site site, Func<DateOnly, bool> isDay)
+    {
+        DateOnly Today() => MeetingCalendar.TodayInZurich(site.Clock.GetUtcNow().UtcDateTime);
+        while (!isDay(Today())) site.Clock.Pass(TimeSpan.FromDays(1));
+        var claude = await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna")));
+        return (Today(), async (from, to) =>
+        {
+            var before = (await AskAsync(claude, new { what = "waitlist", from = $"{from:yyyy-MM-dd}", to = $"{to:yyyy-MM-dd}" })).GetProperty("before");
+            return (before.GetProperty("from").GetString(), before.GetProperty("to").GetString());
+        });
+    }
+
+    private static (string?, string?) Days(DateOnly from, DateOnly to) => ($"{from:yyyy-MM-dd}", $"{to:yyyy-MM-dd}");
+
     [Fact]
     public async Task What_is_not_over_stands_beside_as_many_days_of_the_time_before()
     {
         await using var site = new Site();
-        DateOnly Today() => MeetingCalendar.TodayInZurich(site.Clock.GetUtcNow().UtcDateTime);
-        while (Today().Day != 12) site.Clock.Pass(TimeSpan.FromDays(1));
-        var (claude, today, first) = (await site.SessionAsync(await site.KeyAsync(await site.AddAdminAsync("Anna"))), Today(), Today().AddDays(-11));
-        async Task<(string?, string?)> BesideAsync(DateOnly from, DateOnly to)
-        {
-            var answer = await AskAsync(claude, new { what = "waitlist", from = $"{from:yyyy-MM-dd}", to = $"{to:yyyy-MM-dd}" });
-            var before = answer.GetProperty("before");
-            return (before.GetProperty("from").GetString(), before.GetProperty("to").GetString());
-        }
-        static (string?, string?) Days(DateOnly from, DateOnly to) => ($"{from:yyyy-MM-dd}", $"{to:yyyy-MM-dd}");
+        var (today, besideAsync) = await OnAsync(site, day => day is { Day: 12, DayOfWeek: not DayOfWeek.Wednesday });
+        var first = today.AddDays(-11);
 
-        Assert.Equal(Days(first.AddMonths(-1), today.AddMonths(-1)), await BesideAsync(first, first.AddMonths(1).AddDays(-1)));
-        // A week of which three days are over, today with them.
-        Assert.Equal(Days(today.AddDays(-5), today.AddDays(-3)), await BesideAsync(today.AddDays(-2), today.AddDays(4)));
+        Assert.Equal(Days(first.AddMonths(-1), today.AddMonths(-1)), await besideAsync(first, first.AddMonths(1).AddDays(-1)));
+        // Seven days of which three are over, today with them.
+        Assert.Equal(Days(today.AddDays(-5), today.AddDays(-3)), await besideAsync(today.AddDays(-2), today.AddDays(4)));
         // Nothing of the next month is over yet: the whole of it beside the whole of this one.
-        Assert.Equal(Days(first, first.AddMonths(1).AddDays(-1)), await BesideAsync(first.AddMonths(1), first.AddMonths(2).AddDays(-1)));
+        Assert.Equal(Days(first, first.AddMonths(1).AddDays(-1)), await besideAsync(first.AddMonths(1), first.AddMonths(2).AddDays(-1)));
+    }
+
+    [Fact]
+    public async Task This_week_until_today_stands_beside_the_same_weekdays_of_the_week_before()
+    {
+        await using var site = new Site();
+        var (friday, besideAsync) = await OnAsync(site, day => day is { DayOfWeek: DayOfWeek.Friday, Day: > 12 and < 20 });
+        var monday = friday.AddDays(-4);
+
+        foreach (var to in new[] { friday, monday.AddDays(6), monday.AddDays(10) }) Assert.Equal(Days(monday.AddDays(-7), friday.AddDays(-7)), await besideAsync(monday, to));
+        // From another day on, and for a longer time, it is as many days directly before.
+        Assert.Equal(Days(monday.AddDays(-3), monday), await besideAsync(monday.AddDays(1), friday));
+        Assert.Equal(Days(monday.AddDays(-19), monday.AddDays(-8)), await besideAsync(monday.AddDays(-7), friday));
+    }
+
+    [Fact]
+    public async Task A_month_that_begins_on_a_monday_is_a_month_and_its_first_week_a_week()
+    {
+        await using var site = new Site();
+        var (today, besideAsync) = await OnAsync(site, day => day is { DayOfWeek: DayOfWeek.Wednesday, Day: 3 });
+        var first = today.AddDays(-2);
+
+        Assert.Equal(Days(first.AddMonths(-1), first.AddMonths(-1).AddDays(2)), await besideAsync(first, first.AddMonths(1).AddDays(-1)));
+        Assert.Equal(Days(first.AddDays(-7), today.AddDays(-7)), await besideAsync(first, first.AddDays(6)));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Pavillon46.Api.Models;
 
 namespace Pavillon46.Api.Assistant;
@@ -61,20 +62,37 @@ public sealed class Person
     /// </summary>
     public string? WhyAMember(object row)
     {
-        if (Accounts.Count == 0 || row is Member) return null;
-        var one = Read(row);
-        var (same, other) = Accounts.Select(m => AsIn(one, Read(m))).MaxBy(said => said.Same.Count);
+        if (Nearest(row) is not var (_, same, other)) return null;
         if (same.Count == 0) return "only another entry of theirs has an account's e-mail address or phone number";
         return $"same {Look.Joined(same)}{(other.Count == 0 ? "" : $", but another {Look.Joined(other)}")}";
     }
 
-    private static (List<string> Same, List<string> Other) AsIn(Row row, Row account)
+    /// <summary>Whose account that is, when it has another name than the row: two people can share an address.</summary>
+    public string? MemberName(object row) =>
+        Nearest(row) is var (account, _, other) && other.Contains("name") ? Look.Text($"{account.FirstName} {account.LastName}") : null;
+
+    /// <summary>The account that a row has the most in common with.</summary>
+    private (Member Account, List<string> Same, List<string> Other)? Nearest(object row)
     {
-        var (same, other) = (new List<string>(), new List<string>());
-        foreach (var (what, here, there) in new[] { ("e-mail address", row.Email, account.Email), ("phone number", row.Phone, account.Phone), ("name", row.Name, account.Name) })
+        if (Accounts.Count == 0 || row is Member) return null;
+        var one = Read(row);
+        return Accounts.Select(m => AsIn(one, m)).MaxBy(said => said.Same.Count);
+    }
+
+    private static (Member Account, List<string> Same, List<string> Other) AsIn(Row row, Member member)
+    {
+        var (account, same, other) = (Read(member), new List<string>(), new List<string>());
+        foreach (var (what, here, there) in new[] { ("e-mail address", row.Email, account.Email), ("phone number", row.Phone, account.Phone), ("name", Spelt(row.Name), Spelt(account.Name)) })
             if (here.Length > 0 && there.Length > 0) (here == there ? same : other).Add(what);
         // A name alone proves nothing: many people have the same.
-        return same is ["name"] ? (new(), other) : (same, other);
+        return same is ["name"] ? (member, new(), other) : (member, same, other);
+    }
+
+    /// <summary>A name as it is compared, however somebody types it: "O’Brien" as "O'Brien", "Jean-Pierre" as "Jean Pierre", "Jürg" as "Juerg", and the last name first or not.</summary>
+    private static string Spelt(string name)
+    {
+        var letters = Regex.Replace(name, "['’‘ʼ´`]", "").Replace("ß", "ss").Replace("ae", "a").Replace("oe", "o").Replace("ue", "u");
+        return string.Join(' ', Regex.Matches(letters, @"[\p{L}\p{N}]+").Select(word => word.Value).Order(StringComparer.Ordinal));
     }
 
     /// <summary>What was typed with another entry of the same person, and stands neither in this row nor in an account.</summary>
