@@ -36,6 +36,8 @@ public static class AssistantAddresses
         "POST /api/admin/meetings/bookings/{id}/approve",
         "POST /api/admin/meetings/bookings/{id}/decline",
         "POST /api/admin/meetings/bookings/{id}/cancel",
+        // Nobody is told, not even the colleague who gets it.
+        "POST /api/admin/meetings/bookings/{id}/host",
         // The booking page shows it at once. Nobody is written to, and what is booked stays.
         "PUT /api/admin/meetings/days",
         // Always a draft. Publishing and sending are addresses of their own, and not here.

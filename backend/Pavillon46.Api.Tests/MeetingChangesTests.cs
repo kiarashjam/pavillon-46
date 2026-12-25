@@ -54,4 +54,44 @@ public sealed class MeetingChangesTests : IDisposable
         Assert.Empty(mailbox.Mails);
         Assert.True((await site.Get<IMeetingStore>().GetBookingAsync("past"))!.IsBooked());
     }
+
+    [Fact]
+    public async Task The_record_says_who_could_take_a_meeting_and_nobody_is_told_who_does()
+    {
+        var mailbox = new Mailbox();
+        await using var site = new Site { Replace = mailbox.Instead };
+        var (anna, marc) = (await site.AddAdminAsync("Anna"), await site.AddAdminAsync("Marc"));
+        var claude = await ClaudeAsync(site, anna);
+        var day = Invented.Day(9);
+        var always = Enumerable.Range(1, 7).Select(d => new MeetingWeekday { Day = d, Open = true, From = "09:00", To = "17:00" }).ToList();
+        async Task<string> HostAsync(string name, Action<MeetingHost>? change = null)
+        {
+            var host = new MeetingHost { Id = (await site.AddAdminAsync(name)).Id, Weekdays = always };
+            change?.Invoke(host);
+            await site.Get<IMeetingStore>().SaveHostAsync(host);
+            return host.Id;
+        }
+        await site.Get<IMeetingStore>().SaveHostAsync(new MeetingHost { Id = marc.Id, Weekdays = always });
+        var busy = await HostAsync("Busy");
+        await HostAsync("Away", h => h.Days.Add(new MeetingHostDay { Date = day }));
+        await HostAsync("Early", h => h.Days.Add(new MeetingHostDay { Date = day, Available = true, From = "07:00", To = "10:30" }));
+        await HostAsync("Phone", h => h.MeetingTypes = new() { MeetingKinds.Phone });
+        await HostAsync("Off", h => h.Active = false);
+        await site.MeetingAsync("gil", "Gil Guest", day, MeetingStatuses.Booked, b => b.HostId = busy);
+        await site.MeetingAsync("other", "Oli Other", day, change: b => (b.HostId, b.Time) = (busy, "10:50"));
+
+        var team = (await (await claude.GetAsync("/api/assistant/look/record/meeting/gil")).JsonAsync()).GetProperty("team").EnumerateArray()
+            .Select(who => $"{who.GetProperty("name").GetString()}: {(who.TryGetProperty("against", out var against) ? against.GetString() : "free")}{(who.TryGetProperty("takesIt", out _) ? ", takes it" : "")}").OrderBy(who => who);
+        Assert.Equal(new[]
+        {
+            "Away Example: is away that day", "Busy Example: has another meeting too close to it, takes it", "Early Example: is there only from 07:00 to 10:30", "Marc Example: free", "Phone Example: does not meet this way",
+        }, team);
+
+        for (var twice = 0; twice < 2; twice++)
+            Assert.Equal("Marc Example", (await (await claude.PostAsJsonAsync(At("gil", "host"), new { hostId = marc.Id })).JsonAsync()).GetProperty("booking").GetProperty("hostName").GetString());
+        await claude.PostAsJsonAsync(At("gil", "host"), new { hostId = busy }).RefusedAsync(409, "host_busy");
+        await claude.PostAsJsonAsync(At("gil", "host"), new { hostId = anna.Id }).RefusedAsync(400, "unknown_host");
+        Assert.Equal(marc.Id, (await site.Get<IMeetingStore>().GetBookingAsync("gil"))!.HostId);
+        Assert.Empty(mailbox.Mails);
+    }
 }

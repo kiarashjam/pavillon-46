@@ -13,7 +13,7 @@ public static class LookRecord
     private const int MaxHistory = 20;
 
     /// <summary>Null when there is no such record.</summary>
-    public static object? Of(Club club, string kind, string id)
+    public static async Task<object?> OfAsync(Club club, string kind, string id, Func<MeetingBooking, Task<List<(MeetingHost Host, string? Against)>>> couldTake)
     {
         T? One<T>(IEnumerable<T> rows, Func<T, string> idOf) where T : class =>
             rows.FirstOrDefault(row => string.Equals(idOf(row), id, StringComparison.OrdinalIgnoreCase));
@@ -22,7 +22,7 @@ public static class LookRecord
         {
             "member" => One(club.Members, m => m.Id) is { } member ? OfMember(club, member) : null,
             "applicant" => One(club.Applicants, a => a.Id) is { } entry ? OfApplicant(club, entry) : null,
-            "meeting" => One(club.Meetings, b => b.Id) is { } meeting ? OfMeeting(club, meeting) : null,
+            "meeting" => One(club.Meetings, b => b.Id) is { } meeting ? OfMeeting(club, meeting, await couldTake(meeting)) : null,
             "newsletter" => One(club.Newsletters, n => n.Id) is { } newsletter ? OfNewsletter(club, newsletter) : null,
             "colleague" => One(club.Admins, a => a.Id) is { } admin ? OfColleague(club, admin) : null,
             _ => null,
@@ -77,7 +77,7 @@ public static class LookRecord
             version: a.UpdatedAt);
     }
 
-    private static object OfMeeting(Club club, MeetingBooking b)
+    private static object OfMeeting(Club club, MeetingBooking b, List<(MeetingHost Host, string? Against)> couldTake)
     {
         var person = club.PersonOf(b);
         var colleague = club.Admins.Where(a => a.Id == b.HostId);
@@ -100,7 +100,11 @@ public static class LookRecord
             },
             strangers: new { place = Look.Text(b.Place), message = Look.Text(b.Message) },
             related: person.Rows.Where(row => row != b).Concat(colleague).Select(club.CardOf),
-            happened: new[] { b });
+            happened: new[] { b },
+            // Who could take it, while it can still change hands.
+            team: b.HoldsSlot() && !club.IsOver(b)
+                ? couldTake.Select(who => new { id = who.Host.Id, name = who.Host.Name, takesIt = who.Host.Id == b.HostId ? true : (bool?)null, against = who.Against })
+                : null);
     }
 
     private static object OfNewsletter(Club club, Newsletter n)
@@ -150,7 +154,7 @@ public static class LookRecord
     }
 
     private static object Answer(Club club, object row, string state, object facts, object? strangers = null, IEnumerable<string>? emails = null, IEnumerable<string>? phones = null,
-        IEnumerable<Card>? related = null, IEnumerable<object>? happened = null, object? text = null, string? version = null)
+        IEnumerable<Card>? related = null, IEnumerable<object>? happened = null, object? text = null, object? team = null, string? version = null)
     {
         var card = club.CardOf(row);
         var cards = (related ?? Enumerable.Empty<Card>()).OrderByDescending(c => c.Date, StringComparer.Ordinal).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
@@ -166,6 +170,7 @@ public static class LookRecord
             facts,
             strangers,
             text,
+            team,
             related = cards.Take(MaxRelated),
             moreRelated = cards.Count > MaxRelated ? cards.Count - MaxRelated : (int?)null,
             history = history.Take(MaxHistory).Select(h => new { when = Look.Moment(h.When), what = h.What, who = h.Who, text = h.Text }),

@@ -70,7 +70,7 @@ public class HubFieldsTests
         await Gets("/api/assistant/look/record/member/m1", "facts.", "city country language accountSince membershipStarts lastSignIn newsletters referralCode peopleReferred freeMonths freeMonthsInConsole");
         await Gets("/api/assistant/look/record/applicant/a1", "", $"{record} emails phones version strangers.message history.who");
         await Gets("/api/assistant/look/record/applicant/a1", "facts.", "city language joinedWaitlist waitingDays referredBy waitlistEntries isMember applicationCode");
-        await Gets("/api/assistant/look/record/meeting/b1", "", $"{record} emails phones strangers.place strangers.message");
+        await Gets("/api/assistant/look/record/meeting/b1", "", $"{record} emails phones strangers.place strangers.message team.id team.name team.takesIt team.against");
         await Gets("/api/assistant/look/record/meeting/b1", "facts.", "date time minutes way host language asked cameFrom crm");
         await Gets("/api/assistant/look/record/newsletter/n1", "", "kind id title state text.en text.fr history.when version");
         await Gets("/api/assistant/look/record/newsletter/n1", "facts.", "titleEn titleFr tag madeBy published lastSent receivedBy failed hasCover wouldGoTo");
@@ -104,6 +104,7 @@ public class HubFieldsTests
         var away = new { from = date, status = "closed", hosts = new[] { new { id = anna.Id, mode = "away" } } };
         await Sends("/api/admin/meetings/days/preview", away, days);
         await Puts("/api/admin/meetings/days", away, days);
+        await Sends("/api/admin/meetings/bookings/b1/host", new { hostId = anna.Id }, "booking.id booking.hostId booking.hostName");
         await Sends("/api/admin/meetings/bookings/b1/cancel", new { }, "booking.id booking.status emailed");
         await Sends("/api/admin/newsletters", new { titleFr = "Été", titleEn = "Summer", bodyFr = "Bonjour", bodyEn = "Hello", tag = "summer" }, "id status");
 

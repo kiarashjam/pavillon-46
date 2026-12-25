@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Pavillon46.Api.Assistant;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Security;
+using Pavillon46.Api.Services;
 
 namespace Pavillon46.Api.Controllers;
 
@@ -17,16 +18,18 @@ public class AssistantLookController : ControllerBase
 {
     private readonly ClubReader _reader;
     private readonly LookNumbers _numbers;
+    private readonly IMeetingService _meetings;
 
-    public AssistantLookController(ClubReader reader, LookNumbers numbers)
+    public AssistantLookController(ClubReader reader, LookNumbers numbers, IMeetingService meetings)
     {
         _reader = reader;
         _numbers = numbers;
+        _meetings = meetings;
     }
 
     [HttpGet("record/{kind}/{id}")]
     public Task<IActionResult> Record(string kind, string id, CancellationToken ct) =>
-        AnswerAsync(async () => LookRecord.Of(await _reader.ReadAsync(ct), kind, id));
+        AnswerAsync(async () => await LookRecord.OfAsync(await _reader.ReadAsync(ct), kind, id, meeting => _meetings.CouldTakeAsync(meeting, ct)));
 
     [HttpPost("people")]
     public Task<IActionResult> People([FromBody] LookPeopleRequest ask, CancellationToken ct) =>
