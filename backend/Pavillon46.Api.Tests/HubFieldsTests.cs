@@ -55,7 +55,7 @@ public class HubFieldsTests
 
         await Gets("/api/admin/newsletters", "newsletters.", "id titleFr titleEn bodyFr bodyEn tag status createdAt publishedAt lastSend.sentAt lastSend.sent lastSend.failed lastSend.testMode lastSend.kind audienceCount");
         await Gets($"/api/meetings/availability?from={date}&to={date}", "", "today lastDate slotMinutes waitlistRequired meetingTypes days.date days.status days.slots days.slotTypes");
-        await Gets($"/api/admin/meetings/days?from={date}&to={date}", "", "today lastDate");
+        await Gets($"/api/admin/meetings/days?from={date}&to={date}&takers=true", "", "today lastDate days.takers");
         await Gets($"/api/admin/meetings/days?from={date}&to={date}", "days.", "date status configured source weekdayOpen from to slots free bookings people "
             + "hosts.id hosts.name hosts.there hosts.from hosts.to hosts.apart hosts.usualThere hosts.usualFrom hosts.usualTo hosts.meetingTypes hosts.covers");
         await Gets("/api/admin/meetings/hosts", "", "me meetingTypes hosts.id hosts.name hosts.saved hosts.active hosts.meetingTypes hosts.weekdays.day hosts.weekdays.open hosts.weekdays.from hosts.weekdays.to hosts.days");

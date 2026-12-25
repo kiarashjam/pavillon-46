@@ -76,6 +76,26 @@ public sealed class CalendarChangeTests : IDisposable
     }
 
     [Fact]
+    public async Task It_can_say_who_could_take_each_free_time()
+    {
+        await using var site = new Site();
+        var (claude, anna, marc) = await TeamAsync(site);
+        await site.MeetingAsync("gil", "Gil Guest", On(0), MeetingStatuses.Booked, b => (b.Time, b.DurationMinutes, b.HostId) = ("10:00", 45, marc.Id));
+        var day = $"from={On(0)}&to={On(0)}";
+        async Task<JsonElement> Day(HttpClient who, string path) => (await (await who.GetAsync(path)).JsonAsync()).GetProperty("days")[0];
+
+        var takers = (await Day(claude, $"{Path}?{day}&takers=true")).GetProperty("takers");
+        IEnumerable<string?> Who(string slot) => takers.GetProperty(slot).GetProperty(MeetingKinds.Video).EnumerateArray().Select(id => id.GetString()).Order();
+        Assert.Equal(new[] { anna.Id }, Who("10:00"));
+        Assert.Equal(new[] { anna.Id, marc.Id }.Order(), Who("13:00"));
+
+        // The same times and ways as on the page for guests, which never says who. The console did not ask, and gets no more than before.
+        var free = (await Day(site.CreateClient(), $"/api/meetings/availability?{day}")).GetProperty("slotTypes").EnumerateObject();
+        Assert.Equal(free.Select(slot => $"{slot.Name} {string.Join(" ", slot.Value.EnumerateArray())}"), takers.EnumerateObject().Select(slot => $"{slot.Name} {string.Join(" ", slot.Value.EnumerateObject().Select(way => way.Name))}"));
+        Assert.False((await Day(claude, $"{Path}?{day}")).TryGetProperty("takers", out _));
+    }
+
+    [Fact]
     public async Task What_is_booked_stays_and_is_named()
     {
         await using var site = new Site();

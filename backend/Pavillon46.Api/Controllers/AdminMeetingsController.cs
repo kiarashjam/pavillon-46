@@ -67,7 +67,7 @@ public class AdminMeetingsController : ControllerBase
         updatedAt = string.IsNullOrEmpty(s.UpdatedAt) ? null : s.UpdatedAt,
     };
 
-    private static object DayDto(MeetingCalendar.DayPlan d) => new
+    private static object DayDto(MeetingCalendar.DayPlan d, bool takers = false) => new
     {
         date = MeetingCalendar.FormatDate(d.Date),
         status = d.Status,
@@ -100,6 +100,9 @@ public class AdminMeetingsController : ControllerBase
             meetingTypes = p.Kinds,
             covers = p.Covers,
         }),
+        // For each free time and each way to meet, the ids of those who could
+        // take it. Only for who asks: for three months it is long.
+        takers = takers ? d.Takers : null,
     };
 
     private static object HostDto(Admin admin, MeetingHost? host, IReadOnlyList<string> offered) => new
@@ -315,7 +318,7 @@ public class AdminMeetingsController : ControllerBase
     }
 
     [HttpGet("days")]
-    public async Task<IActionResult> ListDays([FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
+    public async Task<IActionResult> ListDays([FromQuery] string? from, [FromQuery] string? to, [FromQuery] bool takers, CancellationToken ct)
     {
         if (!MeetingsController.TryRange(from, to, out var start, out var end))
             return BadRequest(Error($"Give from and to as yyyy-MM-dd, at most {MeetingsController.MaxRangeDays} days apart.", "invalid_range"));
@@ -327,7 +330,7 @@ public class AdminMeetingsController : ControllerBase
             timeZone = MeetingCalendar.TimeZoneId,
             today = MeetingCalendar.FormatDate(today),
             lastDate = MeetingCalendar.FormatDate(today.AddDays(settings.HorizonDays)),
-            days = days.Select(DayDto),
+            days = days.Select(d => DayDto(d, takers)),
         });
     }
 
