@@ -146,10 +146,11 @@ export default function AdminConnectClaude() {
       <div>
         <p>Claude will be able to see:</p>
         <ul>
-          <li>members and people on the waitlist, with their contact details</li>
-          <li>meeting requests and meetings</li>
+          <li>members and people on the waitlist, with their contact details and what they wrote</li>
+          <li>meetings and requests, the calendar, and who of the team is there</li>
           <li>newsletters, and how many people visit the site</li>
         </ul>
+        <p>It never sees passwords, contracts, or the notes about a member.</p>
       </div>
       {status.changes ? (
         <fieldset>
@@ -162,7 +163,12 @@ export default function AdminConnectClaude() {
             <input type="radio" name="access" checked={access === 'change'} onChange={() => setAccess('change')} />
             <span>
               Also make changes. I confirm each one.
-              <small>Answer meeting requests (the guest gets an email) and save newsletter drafts.</small>
+              <small>
+                Answer, cancel or hand over a meeting, and open or close days. Answer the waitlist, note
+                who was recommended, correct contact details, send a booking link. Write newsletter drafts.
+                It tells you before when somebody gets an email. It never sends or publishes a newsletter,
+                and never deletes anything.
+              </small>
             </span>
           </label>
         </fieldset>

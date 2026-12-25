@@ -77,6 +77,10 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 | `POST` | `/api/admin/applicants` | admin | Add a submitter by hand |
 | `PATCH` | `/api/admin/applicants/{id}` | admin | Edit a submitter's details or status |
 | `DELETE` | `/api/admin/applicants/{id}` | admin | Delete a submitter |
+| `PUT` | `/api/admin/applicants/{id}/status` | admin | Answers one entry of the waitlist: `{ status, expected }`, both `pending`, `reviewing`, `accepted` or `declined` → `{ id, name, before, status, changed, rewarded }`. The first `accepted` gives whoever referred the person one free month. `409 changed` when it is not in the state that was expected any more, `409 already_credited` when that member has the free month for this address already |
+| `PATCH` | `/api/admin/applicants/{id}/contact` | admin | Corrects how somebody is reached: `{ version, firstName?, lastName?, phone?, city?, email? }`, only what changes, `""` empties a field → `{ changed, version, before }`. `409 changed` without the version that was read last |
+| `PATCH` | `/api/admin/members/{id}/contact` | admin | The same for a member, with `country`, `language` and `membershipStarts` (a day, `to be confirmed` or `not recorded`), and without the email address, which is their sign-in |
+| `POST` | `/api/admin/referrals` | admin | A referral by word of mouth: `{ memberId, firstName?, lastName?, email, phone?, language? }` → `{ id, status, changed, newEntry, alsoReferredBy, crmTold }`. Puts the person on the waitlist, or adds who referred them to the entry there is, and tells the CRM. `409 already_member` |
 
 ### CadenceE CRM
 
@@ -248,12 +252,15 @@ meeting can then be `cancelled`. Bookings from before requests existed are `book
 | `PUT` | `/api/admin/meetings/hosts/{id}` | admin | One person's usual week (fields left out are kept): `active`, `weekdays`, `meetingTypes`, `days` (the dates that differ, the whole list, at most 180; the console sets them one date at a time, below). Any admin may set anyone's. `400 invalid_host`, `404 not_found` for an id that is not an active admin |
 | `GET` | `/api/admin/meetings/days?from=&to=` | admin | Each date (at most 92 a request) as the team set it and as the public sees it, with bookings, free slots, `people` (how many of the team can take a slot that day) and `hosts`: everyone who takes meetings, that date → `[{ id, name, there, from, to, apart, usualThere, usualFrom, usualTo, covers }]` (`apart`: set for this date, not their usual week; `covers`: their hours hold one of the date's slots) |
 | `PUT` | `/api/admin/meetings/days/{date}` | admin | One date, in one request: `{ status?: "open" \| "full" \| "closed" \| "default", hosts?: [{ id, mode: "usual" \| "away" \| "there", from?, to? }] }` (one of the two is needed). `default` puts the date back on its weekday's rule; `usual` puts a person back on their usual week for it. All of it is checked before any of it is saved. Answers the date as `GET` does. `400 invalid_date`, `invalid_status`, `invalid_host`, `past` (people on a date gone by), `too_many_dates` (a person already has 180 dates that differ); `404 not_found` for an id that is not an active admin |
+| `PUT` | `/api/admin/meetings/days` | admin | Many dates at once: `{ from, to?, weekdays?: [1 to 7], status?, hosts? }`, at most 62 days from today on → `{ changed, days: [{ date, changes, before, after, meetings }], hints }`. Everything is checked before anything is saved. Nobody gets an email, and what is booked stays |
+| `POST` | `/api/admin/meetings/days/preview` | admin | The same answer, with nothing saved |
 | `GET` | `/api/admin/meetings/bookings?from=&to=&status=` | admin | Bookings, upcoming first (soonest at the top), then past ones; `status` is `all` (default), `requested`, `booked`, `declined` or `cancelled`. Also `upcoming` (confirmed meetings ahead) and `requested` (requests still to come that nobody answered, whatever the filter) |
 | `POST` | `/api/admin/meetings/bookings/{id}/approve` | admin | Approves a request: the meeting is `booked`, the person gets the confirmation, the CRM is told → `{ booking, changed, emailed }`. `409 past` once its time has gone by, `409 not_pending` when it was already declined or cancelled, `404 not_found`. Approving one already approved changes nothing and sends nothing (`changed: false`) |
 | `POST` | `/api/admin/meetings/bookings/{id}/decline` | admin | Declines a request: frees the slot, asks the person to choose another time, tells the CRM → `{ booking, changed, emailed }`. `409 not_pending` when it was already approved, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/host` | admin | `{ hostId }`: gives a request or a confirmed meeting to another of the team → `{ booking }`. Nothing is sent to the guest. `409 host_busy` when they have another meeting too close, `409 closed` for a declined or cancelled one, `400 unknown_host` for someone who takes no meetings, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/cancel` | admin | Cancels a confirmed meeting: frees the slot, emails the person, tells the CRM. `409 not_confirmed` for a request (approve or decline it), `409 already_cancelled`, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/resend` | admin | "Send again": one attempt now to bring CadenceE up to date with the booking, even after a refusal → `{ booking, synced }` |
+| `POST` | `/api/admin/meetings/booking-links` | admin | `{ kind: "member" \| "applicant", id }`: emails this person their booking link, to the address on their record → `{ to, language, sent, validUntil }`. `409` `not_active`, `declined`, `no_email`, `sent_already` (less than a day ago), `links_unavailable` or `email_not_configured` |
 
 **The rules** (`MeetingCalendar`). Settings default to 45-minute slots, Monday to Friday 10:00–18:00
 (Saturday and Sunday closed, their hours kept), 24 hours' notice, 60 days ahead. A day's slots start
@@ -482,11 +489,13 @@ ever sent. The email is never logged: log lines carry the member id and `by=acco
 | `POST` | `/api/admin/newsletters/draft-ai` | admin | Draft FR/EN copy and a cover photo from a brief (Claude + Unsplash) |
 | `GET` | `/api/admin/newsletters/{id}` | admin | Get one newsletter |
 | `PUT` | `/api/admin/newsletters/{id}` | admin | Update (refused while a send is running) |
+| `PUT` | `/api/admin/newsletters/{id}/draft` | admin | Changes the words of a draft: `{ version, titleFr?, titleEn?, bodyFr?, bodyEn?, tag? }`, only what changes → `{ changed, version, before }`. `409 not_draft` once it is published, `409 changed` without the version that was read last |
 | `DELETE` | `/api/admin/newsletters/{id}` | admin | Delete (refused while a send is running) |
 | `POST` | `/api/admin/newsletters/{id}/publish` | admin | Show it in the member portal |
 | `POST` | `/api/admin/newsletters/{id}/unpublish` | admin | Hide it from the member portal |
 | `POST` | `/api/admin/newsletters/{id}/send` | admin | Email it to every active, opted-in member — or only to `testEmails` when given. A list with no valid address is refused |
 | `POST` | `/api/admin/newsletters/{id}/resend-failed` | admin | Retry only the recipients the last real send recorded as failed |
+| `POST` | `/api/admin/newsletters/{id}/test-to-me` | admin | `{ language: "fr" \| "en" }`: one test, to the administrator who asks and nobody else → `{ to, language, sent }`. 10 an hour |
 
 ### Claude
 
@@ -504,6 +513,11 @@ company's other systems: change them only together.
 | `DELETE` | `/api/assistant` | admin | Ends all their connections, at once |
 | `POST` | `/api/assistant/connect` | code + verifier | `{ code, verifier }` → `{ key, access, account }`. `400 invalid` for a code or verifier that is wrong, used or too old |
 | `POST` | `/api/assistant/session` | key | `{ key, access }` → `{ token, expiresAt }`. `401 connection_ended` whatever ended it, `403 account_not_ready`, `403 changes_off` |
+| `GET` | `/api/assistant/look/record/{kind}/{id}` | admin | One `member`, `applicant`, `meeting`, `newsletter` or `colleague` with everything that belongs to it: the same person's other rows, who referred whom, and what happened |
+| `POST` | `/api/assistant/look/search` | admin | `{ words, kinds?, take? }`: finds records by what somebody said, also when a name is spelt as it was heard. Each hit says how well it fits (`exact`, `close`, `weak`) |
+| `POST` | `/api/assistant/look/people`, `/meetings` | admin | Members and the waitlist, or meetings: filtered, counted, in groups, page by page |
+| `POST` | `/api/assistant/look/numbers` | admin | `{ what, from?, to?, by? }`: waitlist, referrals, members, meetings, newsletters or visitors in a period, beside the period before |
+| `POST` | `/api/assistant/look/news` | admin | `{ since, take? }`: what happened since then |
 
 The last two allow 60 calls a minute per IP together (`429 rate_limited`).
 
@@ -512,6 +526,15 @@ The last two allow 60 calls a minute per IP together (`429 rate_limited`).
   changes) and refuses everything else with `403 not_for_assistant`, addresses added later included.
   The list is a security decision: read the whole answer of an address before adding it. An allowed
   change is logged as `assistant.change`, with the ids of the administrator and the connection.
+- **What Claude may change**, each time after the administrator said yes to the exact change: answer,
+  cancel or hand over a meeting, send it to the CRM again, open or close days, email a booking link,
+  answer the waitlist, note a referral, correct contact details, write a newsletter draft and send a
+  test of it to the administrator. **What it may not:** publish or send a newsletter, delete anything,
+  change a member's email address, accounts or settings. It is never shown the notes about a member,
+  the reference of a contract, a password or a colleague's email address.
+- **The search** (`Assistant/Search.cs`, with its examples in `cases.json`) is the same file, letter
+  for letter, in the other systems that Claude looks through, so that a name is found everywhere in
+  the same way. Change it in all of them or in none.
 - **A connection** lasts ninety days. "Disconnect", a new password or a closed account ends it, and a
   session that is already open stops at its next request. To end all of them at once, for example
   after a break-in, set a new `AUTH_TOKEN_SECRET`, and never put an old one back: its connections
@@ -635,7 +658,7 @@ Emails need SendGrid; without it the booking still succeeds and the missing emai
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `ASSISTANT_HUB_URL` | To turn it on | The address of the server that connects Claude, e.g. `https://hub.example.com`: `https`, no path (plain `http` only for `localhost`). Empty: closed. Emptying it later is a pause: what was connected works again once it is set again. Closed too while `AUTH_TOKEN_SECRET` is empty, shorter than 32 characters or a value from this repository, because then anyone could sign a session (logged as a warning at startup) |
-| `ASSISTANT_CHANGES` | No | `true` also offers changes: answering meeting requests and saving newsletter drafts. Without it, Claude only looks things up, also over connections made with changes |
+| `ASSISTANT_CHANGES` | No | `true` also offers changes, such as answering meeting requests, the waitlist and the calendar ([the whole list](#claude)). Without it, Claude only looks things up, also over connections made with changes |
 
 The connections are in the table `AssistantConnections`.
 

@@ -55,6 +55,7 @@ public static class LookRecord
                 waitlistMessage = Newest(person.Entries, a => a.CreatedAt, a => a.Message),
                 meetingMessage = Newest(person.Meetings, b => b.CreatedAt, b => b.Message),
             },
+            contact: Contact.Of(m),
             version: m.UpdatedAt);
     }
 
@@ -74,6 +75,7 @@ public static class LookRecord
                 applicationCode = Look.Text(a.ApplicationCode),
             },
             strangers: new { message = Look.Text(a.Message) },
+            contact: Contact.Of(a),
             version: a.UpdatedAt);
     }
 
@@ -139,7 +141,8 @@ public static class LookRecord
     }
 
     /// <summary>A person's file: their other rows, who referred them and whom they referred, and all that happened.</summary>
-    private static object Answer(Club club, object row, string state, Person person, object facts, object strangers, string? version)
+    /// <remarks>emails and phones are of all their rows; contact is what this one row says, which is what can be corrected.</remarks>
+    private static object Answer(Club club, object row, string state, Person person, object facts, object strangers, Contact contact, string? version)
     {
         var rows = person.Rows.OrderByDescending(r => r == row).ToList();
         var referrers = person.Entries.Where(a => club.Referrer(a) is not null)
@@ -150,11 +153,12 @@ public static class LookRecord
             phones: Different(rows.Select(r => r switch { Member m => m.Phone, Applicant a => a.Phone, MeetingBooking b => b.Phone, _ => null })),
             related: rows.Skip(1).Select(club.CardOf).Concat(referrers).Concat(referred),
             happened: rows,
+            contact: contact,
             version: version);
     }
 
     private static object Answer(Club club, object row, string state, object facts, object? strangers = null, IEnumerable<string>? emails = null, IEnumerable<string>? phones = null,
-        IEnumerable<Card>? related = null, IEnumerable<object>? happened = null, object? text = null, object? team = null, string? version = null)
+        IEnumerable<Card>? related = null, IEnumerable<object>? happened = null, object? text = null, object? team = null, Contact? contact = null, string? version = null)
     {
         var card = club.CardOf(row);
         var cards = (related ?? Enumerable.Empty<Card>()).OrderByDescending(c => c.Date, StringComparer.Ordinal).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
@@ -167,6 +171,7 @@ public static class LookRecord
             state,
             emails,
             phones,
+            contact,
             facts,
             strangers,
             text,

@@ -54,6 +54,28 @@ public sealed class ContactChangesTests : IDisposable
         Assert.Equal(Saved(first), Saved(row));
     }
 
+    /// <summary>One person can stand on the waitlist and have an account, with another phone in each: a correction starts from the row it is made to.</summary>
+    [Fact]
+    public async Task The_record_gives_the_details_of_its_own_row_as_they_can_be_sent_back()
+    {
+        await using var site = new Site();
+        var claude = await ClaudeAsync(site);
+        await site.MemberAsync("mia", "Mia Example", change: m => (m.Email, m.Phone, m.City, m.Country, m.MembershipStartUndetermined) = ("mia@example.com", "079 555 01 02", "Pully", "Switzerland", true));
+        await site.ApplicantAsync("entry", "Mia Exemple", change: a => (a.Email, a.Phone, a.City) = ("mia@example.com", "", ""));
+
+        foreach (var (kind, plural, id, details) in new[]
+        {
+            ("member", "members", "mia", """{"firstName":"Mia","lastName":"Example","phone":"079 555 01 02","city":"Pully","country":"Switzerland","language":"fr","membershipStarts":"to be confirmed"}"""),
+            ("applicant", "applicants", "entry", """{"firstName":"Mia","lastName":"Exemple","phone":"","city":"","email":"mia@example.com"}"""),
+        })
+        {
+            var contact = (await (await claude.GetAsync($"/api/assistant/look/record/{kind}/{id}")).JsonAsync()).GetProperty("contact");
+            Assert.Equal(details, contact.GetRawText());
+            var same = await WithVersionAsync(claude, kind, id, contact);
+            Assert.False((await (await claude.PatchAsJsonAsync($"/api/admin/{plural}/{id}/contact", same)).JsonAsync()).GetProperty("changed").GetBoolean());
+        }
+    }
+
     [Fact]
     public async Task What_is_not_contact_or_cannot_be_true_is_refused()
     {
