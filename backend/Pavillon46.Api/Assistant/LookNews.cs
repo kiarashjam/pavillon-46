@@ -9,7 +9,8 @@ public static class LookNews
     // Not in here: sign-ins, drafts and tests. Nobody missed anything by not seeing them.
     private static readonly List<string> Pressing = new()
     {
-        "meeting_request", "meeting_cancelled", "meeting_declined", "meeting_confirmed", "new_member", "newsletter_sent", "newsletter_published", "referral", "waitlist",
+        "meeting_request", "meeting_cancelled", "meeting_declined", "meeting_confirmed", "new_member",
+        "waitlist_accepted", "waitlist_declined", "waitlist_under_review", "waitlist_reopened", "newsletter_sent", "newsletter_published", "referral", "waitlist",
     };
 
     public static object Of(Club club, LookNewsRequest ask, string me)

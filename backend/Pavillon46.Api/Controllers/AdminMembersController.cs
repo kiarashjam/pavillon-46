@@ -15,6 +15,7 @@ public class AdminMembersController : ControllerBase
     private readonly IApplicantStore _applicants;
     private readonly IEmailService _email;
     private readonly IPasswordResetTokenStore _resetTokens;
+    private readonly IReferralLedger _referrals;
     private readonly AuthOptions _auth;
     private readonly ILogger<AdminMembersController> _logger;
 
@@ -23,6 +24,7 @@ public class AdminMembersController : ControllerBase
         IApplicantStore applicants,
         IEmailService email,
         IPasswordResetTokenStore resetTokens,
+        IReferralLedger referrals,
         IOptions<AuthOptions> auth,
         ILogger<AdminMembersController> logger)
     {
@@ -30,6 +32,7 @@ public class AdminMembersController : ControllerBase
         _applicants = applicants;
         _email = email;
         _resetTokens = resetTokens;
+        _referrals = referrals;
         _auth = auth.Value;
         _logger = logger;
     }
@@ -300,6 +303,7 @@ public class AdminMembersController : ControllerBase
         if (status is not ("pending" or "reviewing" or "accepted" or "declined"))
             return BadRequest(new { message = "Status must be one of: pending, reviewing, accepted, declined." });
 
+        using var turn = await _referrals.TurnAsync(ct);
         var referrer = await ResolveReferrerAsync(body?.ReferrerMemberId, body?.ReferralCode, ct);
         if (!string.IsNullOrWhiteSpace(body?.ReferrerMemberId) || !string.IsNullOrWhiteSpace(body?.ReferralCode))
         {
@@ -343,6 +347,7 @@ public class AdminMembersController : ControllerBase
     [HttpPatch("applicants/{id}")]
     public async Task<IActionResult> UpdateApplicant(string id, [FromBody] UpdateApplicantRequest? body, CancellationToken ct)
     {
+        using var turn = await _referrals.TurnAsync(ct);
         var applicant = await _applicants.GetByIdAsync(id, ct);
         if (applicant is null) return NotFound(new { message = "Applicant not found." });
 
@@ -366,33 +371,47 @@ public class AdminMembersController : ControllerBase
             applicant.ReferralCode = referrer?.ReferralCode ?? "";
         }
 
-        if (body?.Status is not null)
-        {
-            var status = body.Status.Trim().ToLowerInvariant();
-            if (status is not ("pending" or "reviewing" or "accepted" or "declined"))
-                return BadRequest(new { message = "Status must be one of: pending, reviewing, accepted, declined." });
+        var status = body?.Status?.Trim().ToLowerInvariant();
+        if (status is not (null or "pending" or "reviewing" or "accepted" or "declined"))
+            return BadRequest(new { message = "Status must be one of: pending, reviewing, accepted, declined." });
 
-            var becameAccepted = status == "accepted" && applicant.Status != "accepted";
-            applicant.Status = status;
-            if (becameAccepted && !applicant.BonusAwarded && !string.IsNullOrEmpty(applicant.ReferrerMemberId))
-            {
-                var referrer = await _members.GetByIdAsync(applicant.ReferrerMemberId, ct);
-                if (referrer is not null)
-                {
-                    await AwardIfAcceptedAsync(applicant, referrer, becomingAccepted: true, ct);
-                    await _members.UpsertAsync(referrer, ct);
-                }
-            }
-        }
-
-        applicant.UpdatedAt = DateTime.UtcNow.ToString("o");
-        await _applicants.UpsertAsync(applicant, ct);
+        await _referrals.AnswerAsync(applicant, status ?? applicant.Status, HttpContext.GetAdmin()!.MemberId, ct);
         return Ok(ApplicantDto.From(applicant));
+    }
+
+    /// <summary>
+    /// Answers one entry of the waitlist and changes nothing else of it, and only while it has the
+    /// status that the caller saw. Nobody gets an email, no account is made and CadenceE is not told.
+    /// </summary>
+    [HttpPut("applicants/{id}/status")]
+    public async Task<IActionResult> AnswerApplicant(string id, [FromBody] AnswerApplicantRequest body, CancellationToken ct)
+    {
+        static string? Known(string? said) => said?.Trim().ToLowerInvariant() is ("pending" or "reviewing" or "accepted" or "declined") and { } status ? status : null;
+        if (Known(body.Status) is not { } status || Known(body.Expected) is not { } expected)
+            return BadRequest(new { message = "Status and expected must each be one of: pending, reviewing, accepted, declined.", errorType = "unknown_choice" });
+
+        using var turn = await _referrals.TurnAsync(ct);
+        var applicant = await _applicants.GetByIdAsync(id, ct);
+        if (applicant is null) return NotFound(new { message = "There is no such entry on the waitlist.", errorType = "not_found" });
+
+        var (before, rewarded) = (applicant.Status, false);
+        if (before != status)
+        {
+            if (before != expected)
+                return Conflict(new { message = $"Somebody answered this entry in the meantime. It is {before} now.", errorType = "changed" });
+            // One person brings one free month: the member who has it keeps it, as at a handoff from CadenceE.
+            if (status == "accepted" && !string.IsNullOrEmpty(applicant.ReferrerMemberId)
+                && (await _applicants.ListByEmailAsync(applicant.Email, ct)).FirstOrDefault(a => a.Status == "accepted" && !string.IsNullOrEmpty(a.ReferrerMemberId)) is { } credited)
+                return Conflict(new { message = $"{credited.ReferrerName} has the free month for this person already.", errorType = "already_credited" });
+            rewarded = await _referrals.AnswerAsync(applicant, status, HttpContext.GetAdmin()!.MemberId, ct);
+        }
+        return Ok(new { id = applicant.Id, name = $"{applicant.FirstName} {applicant.LastName}".Trim(), before, status, changed = before != status, rewarded });
     }
 
     [HttpDelete("applicants/{id}")]
     public async Task<IActionResult> DeleteApplicant(string id, CancellationToken ct)
     {
+        using var turn = await _referrals.TurnAsync(ct);
         var applicant = await _applicants.GetByIdAsync(id, ct);
         if (applicant is null) return NotFound(new { message = "Applicant not found." });
 

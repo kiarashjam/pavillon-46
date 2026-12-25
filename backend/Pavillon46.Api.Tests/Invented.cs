@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Services;
@@ -56,5 +57,24 @@ public static class Invented
         change?.Invoke(meeting);
         await site.Get<IMeetingStore>().SaveBookingAsync(meeting);
         return meeting;
+    }
+}
+
+/// <summary>A store that takes its time before it saves, so that changes of the same moment meet in between.</summary>
+public class Slow<T> : DispatchProxy where T : class
+{
+    private T _store = null!;
+
+    public static T Around(T store)
+    {
+        var proxy = Create<T, Slow<T>>();
+        ((Slow<T>)(object)proxy)._store = store;
+        return proxy;
+    }
+
+    protected override object? Invoke(MethodInfo? method, object?[]? args)
+    {
+        if (method!.Name == "UpsertAsync") Thread.Sleep(40);
+        return method.Invoke(_store, args);
     }
 }

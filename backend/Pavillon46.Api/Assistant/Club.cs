@@ -215,6 +215,14 @@ public sealed class Club
                 // A referral can come to an entry that was there already: then the moments of both are known.
                 if (!referred || a.AsReferred is not null) Add(a.CreatedAt, "waitlist", "Joined the waitlist");
                 if (referred) Add(a.AsReferred?.ReferredAt ?? a.CreatedAt, "referral", $"Referred by {ReferrerName(a)}", ReferrerName(a));
+                var (answer, words) = a.Status switch
+                {
+                    "accepted" => ("waitlist_accepted", "Accepted"),
+                    "declined" => ("waitlist_declined", "Declined"),
+                    "reviewing" => ("waitlist_under_review", "Under review"),
+                    _ => ("waitlist_reopened", "Waiting for an answer again"),
+                };
+                Add(a.StatusChangedAt, answer, words, AdminName(a.StatusChangedBy), a.StatusChangedBy);
                 break;
             case MeetingBooking b:
                 var meeting = $"{b.Date} {b.Time}";

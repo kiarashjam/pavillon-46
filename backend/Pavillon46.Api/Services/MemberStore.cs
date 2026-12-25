@@ -9,6 +9,9 @@ public interface IMemberStore
     Task<Member> UpsertAsync(Member member, CancellationToken ct = default);
     Task<Member?> GetByIdAsync(string id, CancellationToken ct = default);
 
+    /// <summary>Changes the account as it is now (<see cref="JsonTableStore{T}.UpdateAsync"/>). The id as it is stored.</summary>
+    Task<Member?> UpdateAsync(string id, Func<Member, bool> change, CancellationToken ct = default);
+
     /// <summary>
     /// Notes a sign-in on the account as it is now, not as it was before the password was checked:
     /// writing the old row back would undo a closed account or a new password. False when the
@@ -43,6 +46,9 @@ public class MemberStore : IMemberStore
         await _inner.UpsertAsync(member, ct);
         return member;
     }
+
+    public async Task<Member?> UpdateAsync(string id, Func<Member, bool> change, CancellationToken ct = default) =>
+        Read(await _inner.UpdateAsync(id, change, ct));
 
     public async Task<bool> NoteSignInAsync(Member seen, CancellationToken ct = default)
     {

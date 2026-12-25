@@ -119,6 +119,10 @@ public class Applicant
     // club credits another member's referral of the same person (ReferralLedger); the referring
     // member's portal shows it as "Not retained", naming nobody.
     public string Status { get; set; } = "pending";
+    // When the status last changed, and the id of the administrator who changed it: empty when the
+    // club did it in CadenceE. Rows from before these fields have neither.
+    public string StatusChangedAt { get; set; } = "";
+    public string StatusChangedBy { get; set; } = "";
     public bool BonusAwarded { get; set; }
     public string PreferredLanguage { get; set; } = "fr";
     // Set when a member's referral was attached to a waitlist applicant who had signed up on
@@ -225,6 +229,11 @@ public record UpdateApplicantRequest(
     string? ReferrerMemberId,
     string? ReferralCode
 );
+
+// One answer to one entry of the waitlist: any other field is refused. Expected is the status that
+// the caller saw, so that nobody takes back what a colleague has just answered.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record AnswerApplicantRequest(string? Status, string? Expected);
 
 public record CreateApplicantRequest(
     string? FirstName,

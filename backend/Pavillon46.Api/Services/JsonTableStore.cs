@@ -24,6 +24,7 @@ public abstract class JsonTableStore<T> where T : class
     private TableClient? _client;
     private readonly SemaphoreSlim _init = new(1, 1);
     private readonly SemaphoreSlim _fileLock = new(1, 1);
+    private readonly SemaphoreSlim _updates = new(1, 1);
     private readonly ConcurrentDictionary<string, T> _memory = new(StringComparer.OrdinalIgnoreCase);
     // Serialises the memory fallback's compare-and-swap. The dictionary itself
     // is concurrent, but "read the stamp, compare, replace" must be atomic.
@@ -277,6 +278,30 @@ public abstract class JsonTableStore<T> where T : class
         finally
         {
             _fileLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Changes one record as it is now, not as the caller read it a while ago, so that what somebody
+    /// else saved in between stays. <paramref name="change"/> may run more than once; when it returns
+    /// false nothing is saved. Returns the record as it is afterwards, null when there is none.
+    /// </summary>
+    public async Task<T?> UpdateAsync(string id, Func<T, bool> change, CancellationToken ct = default)
+    {
+        // The fallbacks compare nothing for a record without a stamp: there it is one after the other.
+        await _updates.WaitAsync(ct);
+        try
+        {
+            for (var attempt = 0; attempt < 10; attempt++)
+            {
+                var (item, etag) = await GetWithEtagAsync(id, ct);
+                if (item is null || !change(item) || await TryUpdateIfUnchangedAsync(item, etag, ct)) return item;
+            }
+            throw new InvalidOperationException($"{_tableName}: a record kept changing while it was to be saved.");
+        }
+        finally
+        {
+            _updates.Release();
         }
     }
 
