@@ -31,6 +31,14 @@ public class LookNumbersTests
     // A week with the week before, a day with the day before.
     [InlineData("2026-03-09", "2026-03-15", "2026-03-02", "2026-03-08")]
     [InlineData("2026-03-02", "2026-03-02", "2026-03-01", "2026-03-01")]
+    // A week that is long over: so do its first days with the same ones, and a week that begins with a month is a week.
+    [InlineData("2026-03-09", "2026-03-12", "2026-03-02", "2026-03-05")]
+    [InlineData("2025-12-01", "2025-12-07", "2025-11-24", "2025-11-30")]
+    [InlineData("2025-12-01", "2025-12-03", "2025-11-24", "2025-11-26")]
+    // Longer than a week, or from another day on, it is as many days directly before; longer from the first of a month, the month before.
+    [InlineData("2026-03-09", "2026-03-16", "2026-03-01", "2026-03-08")]
+    [InlineData("2026-03-10", "2026-03-13", "2026-03-06", "2026-03-09")]
+    [InlineData("2025-12-01", "2025-12-08", "2025-11-01", "2025-11-08")]
     public async Task Each_period_stands_beside_the_one_a_person_would_compare_it_with(string from, string to, string before, string until)
     {
         await using var site = new Site();
@@ -174,7 +182,7 @@ public class LookNumbersTests
         var days = await Ask("day");
         Assert.Equal("visitors 2, pageViews 4, openedHome 1, openedWaitlist 2, joinedWaitlist 2, openedMeetings 0, askedForMeeting 1",
             Read(days.GetProperty("counts"), "visitors pageViews openedHome openedWaitlist joinedWaitlist openedMeetings askedForMeeting"));
-        Assert.Equal("visitors 0, joinedWaitlist 0", Read(days.GetProperty("before").GetProperty("counts"), "visitors joinedWaitlist"));
+        Assert.Equal("visitors 1, joinedWaitlist 0", Read(days.GetProperty("before").GetProperty("counts"), "visitors joinedWaitlist"));
         Assert.Equal("2026-03-09 0, 2026-03-10 2, 2026-03-11 2, 2026-03-12 0", Groups(days));
         Assert.True(days.GetProperty("complete").GetBoolean());
         Assert.Equal("00:00 1, 10:00 1, 23:00 1", Groups(await Ask("hour")));
