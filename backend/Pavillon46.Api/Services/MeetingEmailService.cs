@@ -22,6 +22,8 @@ public interface IMeetingEmailService
     /// <summary>A short note that the team cancelled a confirmed meeting. Never throws; false when it was not sent.</summary>
     Task<bool> SendCancellationAsync(MeetingBooking booking, CancellationToken ct = default);
 
+    bool IsConfigured { get; }
+
     /// <summary>The personal booking link someone asked for, in their language. Never throws; false when it was not sent.</summary>
     Task<bool> SendBookingLinkAsync(string email, string firstName, string lang, string url, CancellationToken ct = default);
 }
@@ -45,6 +47,8 @@ public class MeetingEmailService : IMeetingEmailService
         _site = site.Value;
         _logger = logger;
     }
+
+    public bool IsConfigured => _email.IsConfigured;
 
     private static string E(string? value) => WebUtility.HtmlEncode(value ?? "");
 

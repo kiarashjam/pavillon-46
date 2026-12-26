@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import {
   adminListMembers,
   adminCreateMember,
@@ -40,7 +40,9 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
   const [members, setMembers] = useState<MemberDto[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [search, setSearch] = useState('')
+  // A link to one person: ?tab=members&search=<their id>.
+  const [params] = useSearchParams()
+  const [search, setSearch] = useState(params.get('search') ?? '')
   const [modal, setModal] = useState(false)
   const [form, setForm] = useState<CreateMemberBody>(emptyForm)
   const [busy, setBusy] = useState(false)
@@ -81,7 +83,7 @@ export default function AdminMembersSection({ embedded = false }: { embedded?: b
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q) return members
-    return members.filter((m) => `${m.title} ${m.firstName} ${m.lastName} ${m.email} ${m.referralCode}`.toLowerCase().includes(q))
+    return members.filter((m) => m.id.toLowerCase() === q || `${m.title} ${m.firstName} ${m.lastName} ${m.email} ${m.referralCode}`.toLowerCase().includes(q))
   }, [members, search])
 
   const handleCreate = async (e: React.FormEvent) => {

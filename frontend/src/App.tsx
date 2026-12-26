@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { LanguageProvider } from './contexts/LanguageContext'
 import { AuthProvider } from './contexts/AuthContext'
 import { AdminAuthProvider } from './contexts/AdminAuthContext'
@@ -31,12 +31,20 @@ import Profile from './pages/dashboard/Profile'
 import Newsletters from './pages/dashboard/Newsletters'
 
 // Loaded on demand: most visitors never open the booking page, the press page,
-// a member's interests or the admin Meetings section, so their code stays out
-// of the main bundle.
+// a member's interests, the admin Meetings section or its Claude page, so their
+// code stays out of the main bundle.
 const Booking = lazy(() => import('./pages/Booking'))
 const Press = lazy(() => import('./pages/Press'))
 const Interests = lazy(() => import('./pages/dashboard/Interests'))
 const AdminMeetingsSection = lazy(() => import('./pages/admin/AdminMeetingsSection'))
+const AdminConnectClaude = lazy(() => import('./pages/admin/AdminConnectClaude'))
+
+// Where Claude sends people, in every system of the company. Here only the team
+// connects it, so the page itself is part of the console.
+function ToConnectClaude() {
+  const { challenge } = useParams()
+  return <Navigate to={`/admin/connect-claude${challenge ? `/${challenge}` : ''}`} replace />
+}
 
 export default function App() {
   return (
@@ -58,6 +66,7 @@ export default function App() {
             <Route path="/en/press" element={<Suspense fallback={null}><Press lang="en" /></Suspense>} />
             <Route path="/rendez-vous" element={<Suspense fallback={null}><Booking lang="fr" /></Suspense>} />
             <Route path="/en/meeting" element={<Suspense fallback={null}><Booking lang="en" /></Suspense>} />
+            <Route path="/connect-claude/:challenge?" element={<ToConnectClaude />} />
 
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin/set-password" element={<AdminSetPassword />} />
@@ -72,6 +81,7 @@ export default function App() {
               <Route path="newsletters" element={<AdminNewslettersSection />} />
               <Route path="newsletters/:id" element={<AdminNewsletterEditor />} />
               <Route path="meetings" element={<Suspense fallback={null}><AdminMeetingsSection /></Suspense>} />
+              <Route path="connect-claude/:challenge?" element={<Suspense fallback={null}><AdminConnectClaude /></Suspense>} />
             </Route>
 
             <Route

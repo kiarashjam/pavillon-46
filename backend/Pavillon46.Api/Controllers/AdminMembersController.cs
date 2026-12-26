@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Pavillon46.Api.Assistant;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Security;
 using Pavillon46.Api.Services;
@@ -15,6 +16,8 @@ public class AdminMembersController : ControllerBase
     private readonly IApplicantStore _applicants;
     private readonly IEmailService _email;
     private readonly IPasswordResetTokenStore _resetTokens;
+    private readonly IReferralLedger _referrals;
+    private readonly ILeadsWebhookService _webhook;
     private readonly AuthOptions _auth;
     private readonly ILogger<AdminMembersController> _logger;
 
@@ -23,6 +26,8 @@ public class AdminMembersController : ControllerBase
         IApplicantStore applicants,
         IEmailService email,
         IPasswordResetTokenStore resetTokens,
+        IReferralLedger referrals,
+        ILeadsWebhookService webhook,
         IOptions<AuthOptions> auth,
         ILogger<AdminMembersController> logger)
     {
@@ -30,6 +35,8 @@ public class AdminMembersController : ControllerBase
         _applicants = applicants;
         _email = email;
         _resetTokens = resetTokens;
+        _referrals = referrals;
+        _webhook = webhook;
         _auth = auth.Value;
         _logger = logger;
     }
@@ -258,6 +265,28 @@ public class AdminMembersController : ControllerBase
         return Ok(MemberDto.From(member));
     }
 
+    /// <summary>
+    /// Corrects how a member is reached and when the membership starts, and only while the account
+    /// is still as the caller read it. Answers what was there before. Nobody is told, and the CRM
+    /// keeps what it has.
+    /// </summary>
+    [HttpPatch("members/{id}/contact")]
+    [AnswersRefusals]
+    public async Task<object> ChangeMemberContact(string id, [FromBody] ChangeMemberContactRequest body, CancellationToken ct)
+    {
+        (Contact? before, Contact? after) = (null, null);
+        var known = await _members.GetByIdAsync(id, ct);
+        var member = known is null ? null : await _members.UpdateAsync(known.Id, row =>
+        {
+            before = Contact.Of(row);
+            after = before.With(body, row.UpdatedAt);
+            after?.Put(row);
+            return after is not null;
+        }, ct);
+        if (member is null) throw new Refusal("not_found", "There is no such member.", StatusCodes.Status404NotFound);
+        return new { id = member.Id, name = $"{member.FirstName} {member.LastName}".Trim(), changed = after is not null, version = member.UpdatedAt, before };
+    }
+
     [HttpDelete("members/{id}")]
     public async Task<IActionResult> DeleteMember(string id, CancellationToken ct)
     {
@@ -300,6 +329,7 @@ public class AdminMembersController : ControllerBase
         if (status is not ("pending" or "reviewing" or "accepted" or "declined"))
             return BadRequest(new { message = "Status must be one of: pending, reviewing, accepted, declined." });
 
+        using var turn = await _referrals.TurnAsync(ct);
         var referrer = await ResolveReferrerAsync(body?.ReferrerMemberId, body?.ReferralCode, ct);
         if (!string.IsNullOrWhiteSpace(body?.ReferrerMemberId) || !string.IsNullOrWhiteSpace(body?.ReferralCode))
         {
@@ -343,6 +373,7 @@ public class AdminMembersController : ControllerBase
     [HttpPatch("applicants/{id}")]
     public async Task<IActionResult> UpdateApplicant(string id, [FromBody] UpdateApplicantRequest? body, CancellationToken ct)
     {
+        using var turn = await _referrals.TurnAsync(ct);
         var applicant = await _applicants.GetByIdAsync(id, ct);
         if (applicant is null) return NotFound(new { message = "Applicant not found." });
 
@@ -366,33 +397,110 @@ public class AdminMembersController : ControllerBase
             applicant.ReferralCode = referrer?.ReferralCode ?? "";
         }
 
-        if (body?.Status is not null)
-        {
-            var status = body.Status.Trim().ToLowerInvariant();
-            if (status is not ("pending" or "reviewing" or "accepted" or "declined"))
-                return BadRequest(new { message = "Status must be one of: pending, reviewing, accepted, declined." });
+        var status = body?.Status?.Trim().ToLowerInvariant();
+        if (status is not (null or "pending" or "reviewing" or "accepted" or "declined"))
+            return BadRequest(new { message = "Status must be one of: pending, reviewing, accepted, declined." });
 
-            var becameAccepted = status == "accepted" && applicant.Status != "accepted";
-            applicant.Status = status;
-            if (becameAccepted && !applicant.BonusAwarded && !string.IsNullOrEmpty(applicant.ReferrerMemberId))
-            {
-                var referrer = await _members.GetByIdAsync(applicant.ReferrerMemberId, ct);
-                if (referrer is not null)
-                {
-                    await AwardIfAcceptedAsync(applicant, referrer, becomingAccepted: true, ct);
-                    await _members.UpsertAsync(referrer, ct);
-                }
-            }
+        await _referrals.AnswerAsync(applicant, status ?? applicant.Status, HttpContext.GetAdmin()!.MemberId, ct);
+        return Ok(ApplicantDto.From(applicant));
+    }
+
+    /// <summary>
+    /// Answers one entry of the waitlist and changes nothing else of it, and only while it has the
+    /// status that the caller saw. Nobody gets an email, no account is made and the CRM is not told.
+    /// </summary>
+    [HttpPut("applicants/{id}/status")]
+    public async Task<IActionResult> AnswerApplicant(string id, [FromBody] AnswerApplicantRequest body, CancellationToken ct)
+    {
+        static string? Known(string? said) => said?.Trim().ToLowerInvariant() is ("pending" or "reviewing" or "accepted" or "declined") and { } status ? status : null;
+        if (Known(body.Status) is not { } status || Known(body.Expected) is not { } expected)
+            return BadRequest(new { message = "Status and expected must each be one of: pending, reviewing, accepted, declined.", errorType = "unknown_choice" });
+
+        using var turn = await _referrals.TurnAsync(ct);
+        var applicant = await _applicants.GetByIdAsync(id, ct);
+        if (applicant is null) return NotFound(new { message = "There is no such entry on the waitlist.", errorType = "not_found" });
+
+        var (before, rewarded) = (applicant.Status, false);
+        if (before != status)
+        {
+            if (before != expected)
+                return Conflict(new { message = $"Somebody answered this entry in the meantime. It is {(before == "reviewing" ? "under review" : before)} now.", errorType = "changed" });
+            // One person brings one free month: the member who has it keeps it, as when the CRM opens an account.
+            if (status == "accepted" && !string.IsNullOrEmpty(applicant.ReferrerMemberId)
+                && (await _applicants.ListByEmailAsync(applicant.Email, ct)).FirstOrDefault(a => a.Status == "accepted" && !string.IsNullOrEmpty(a.ReferrerMemberId)) is { } credited)
+                return Conflict(new { message = $"{credited.ReferrerName} has the free month for this person already.", errorType = "already_credited" });
+            rewarded = await _referrals.AnswerAsync(applicant, status, HttpContext.GetAdmin()!.MemberId, ct);
+        }
+        return Ok(new { id = applicant.Id, name = $"{applicant.FirstName} {applicant.LastName}".Trim(), before, status, changed = before != status, rewarded });
+    }
+
+    /// <summary>
+    /// The same for an entry of the waitlist. A referral is credited to whoever referred this email
+    /// address, so a wrong one also costs a member their free month.
+    /// </summary>
+    [HttpPatch("applicants/{id}/contact")]
+    [AnswersRefusals]
+    public async Task<object> ChangeApplicantContact(string id, [FromBody] ChangeApplicantContactRequest body, CancellationToken ct)
+    {
+        using var turn = await _referrals.TurnAsync(ct);
+        var applicant = await _applicants.GetByIdAsync(id, ct) ?? throw new Refusal("not_found", "There is no such entry on the waitlist.", StatusCodes.Status404NotFound);
+        var before = Contact.Of(applicant);
+        var after = before.With(body, applicant.UpdatedAt);
+        if (after is not null)
+        {
+            after.Put(applicant);
+            await _applicants.UpsertAsync(applicant, ct);
+        }
+        return new { id = applicant.Id, name = $"{applicant.FirstName} {applicant.LastName}".Trim(), changed = after is not null, version = applicant.UpdatedAt, before };
+    }
+
+    /// <summary>
+    /// A referral that a member passed on to the team by word of mouth, recorded like one from the
+    /// public form: the member sees it, the CRM gets a lead, and the person is told nothing. The
+    /// same once more is neither a second referral nor a second lead.
+    /// </summary>
+    [HttpPost("referrals")]
+    [AnswersRefusals]
+    public async Task<object> RecordReferral([FromBody] RecordReferralRequest body, CancellationToken ct)
+    {
+        var language = Look.Choice("language", body.Language, "fr", "en") ?? "fr";
+        if (MeetingRules.OneLine(body.Email).Length == 0) throw new Refusal("invalid_contact", "An email address is needed: a referral is credited by it.");
+        var person = Contact.Of(new Applicant()).With(new ChangeApplicantContactRequest { FirstName = body.FirstName, LastName = body.LastName, Email = body.Email, Phone = body.Phone }, "")!;
+        var (name, email) = ($"{person.FirstName} {person.LastName}".Trim(), person.Email!);
+        var by = await _members.GetByIdAsync(body.MemberId ?? "", ct) ?? throw new Refusal("not_found", "There is no such member.", StatusCodes.Status404NotFound);
+        var recorded = await _members.GetByEmailAsync(email, ct) is null
+            ? await _referrals.RecordPendingAsync(by, person.FirstName, person.LastName, email, person.Phone, language, ct)
+            : null;
+        if (recorded is null) throw new Refusal("already_member", "A member has this address already. Who referred them is set in the CRM.", StatusCodes.Status409Conflict);
+
+        var crmTold = false;
+        try
+        {
+            if (recorded.Changed) crmTold = (await _webhook.PostLeadAsync(LeadPayload.Referred(name, email, person.Phone, by, language), CancellationToken.None)).Ok;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Referral lead webhook failed for applicant {Id}", recorded.Entry.Id);
         }
 
-        applicant.UpdatedAt = DateTime.UtcNow.ToString("o");
-        await _applicants.UpsertAsync(applicant, ct);
-        return Ok(ApplicantDto.From(applicant));
+        var others = (await _applicants.ListByEmailAsync(email, ct)).Where(a => a.ReferrerMemberId.Length > 0 && a.ReferrerMemberId != by.Id).Select(a => a.ReferrerName).Distinct().ToList();
+        return new
+        {
+            id = recorded.Entry.Id,
+            name = $"{recorded.Entry.FirstName} {recorded.Entry.LastName}".Trim(),
+            status = recorded.Entry.Status,
+            changed = recorded.Changed,
+            newEntry = recorded.NewEntry,
+            referredBy = $"{by.FirstName} {by.LastName}".Trim(),
+            alsoReferredBy = others.Count > 0 ? others : null,
+            crmTold,
+        };
     }
 
     [HttpDelete("applicants/{id}")]
     public async Task<IActionResult> DeleteApplicant(string id, CancellationToken ct)
     {
+        using var turn = await _referrals.TurnAsync(ct);
         var applicant = await _applicants.GetByIdAsync(id, ct);
         if (applicant is null) return NotFound(new { message = "Applicant not found." });
 

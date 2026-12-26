@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Pavillon46.Api.Models;
+using Pavillon46.Api.Privacy;
 using Pavillon46.Api.Security;
 using Pavillon46.Api.Services;
 
@@ -12,6 +13,42 @@ namespace Pavillon46.Api.Controllers;
 [Route("api/activity")]
 public class ActivityController : ControllerBase
 {
+    private const string Meeting = "book a meeting (/rendez-vous, /en/meeting)", Press = "press (/presse, /en/press)";
+
+    /// <summary>
+    /// The pages of frontend/src/App.tsx outside the console, and what the figures for Claude call them: a page with a
+    /// French and an English address is one. Anybody can write any address into the log, so the figures name only these.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Pages = new Dictionary<string, string>
+    {
+        ["/"] = "home (/)",
+        ["/waitlist"] = "waitlist form (/waitlist)",
+        ["/thank-you"] = "end of the waitlist form (/thank-you)",
+        ["/rendez-vous"] = Meeting,
+        ["/en/meeting"] = Meeting,
+        ["/presse"] = Press,
+        ["/en/press"] = Press,
+        ["/legal"] = "legal notice (/legal)",
+        ["/privacy"] = "privacy (/privacy)",
+        ["/login"] = "sign-in of members (/login)",
+        ["/set-password"] = "first password of a member (/set-password)",
+        ["/forgot-password"] = "forgotten password (/forgot-password)",
+        ["/reset-password"] = "new password (/reset-password)",
+        ["/dashboard"] = "member portal (/dashboard)",
+        ["/dashboard/referral"] = "member portal, refer somebody (/dashboard/referral)",
+        ["/dashboard/referrals"] = "member portal, their referrals (/dashboard/referrals)",
+        ["/dashboard/newsletters"] = "member portal, newsletters (/dashboard/newsletters)",
+        ["/dashboard/interests"] = "member portal, interests (/dashboard/interests)",
+        ["/dashboard/profile"] = "member portal, profile (/dashboard/profile)",
+    };
+
+    /// <summary>The page that was opened, or null when it is none of the site's.</summary>
+    public static string? PageOf(ActivityEvent view)
+    {
+        var page = view.Path is { Length: > 1 } path ? path.TrimEnd('/').ToLowerInvariant() : view.Path;
+        return page is not null && Pages.ContainsKey(page) ? page : null;
+    }
+
     private readonly IActivityStore _store;
     private readonly IDailyReportService _dailyReport;
     private readonly RateLimiter _rateLimiter;
@@ -116,7 +153,8 @@ public class ActivityController : ControllerBase
             Ts = string.IsNullOrEmpty(body.Ts) ? DateTime.UtcNow.ToString("o") : body.Ts!,
             SessionId = sessionId,
             UserAgent = Clamp(Request.Headers.UserAgent.ToString(), 300),
-            Referrer = Clamp(Request.Headers.Referer.ToString(), 300),
+            // As the page says it. The header of this request only ever names our own page.
+            Referrer = type == "page_view" ? PrivacyHelpers.PublicReferrer(body.Referrer) : "",
             IpHash = HashIp(ip),
             Element = new ActivityElement
             {

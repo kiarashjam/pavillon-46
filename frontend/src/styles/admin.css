@@ -1097,6 +1097,8 @@ button.adash-mtg-mini-day:hover { border-color: var(--ad-border-strong); }
 /* Seven columns: a little less air between them, and they fit beside the
    sidebar from 1240px. */
 .adash-mtg-bookings th, .adash-mtg-bookings td { padding-left: 12px; padding-right: 12px; }
+/* The booking that a link asked for, among the others of its list. */
+.adash-mtg-bookings tbody tr[aria-current="true"] { background: linear-gradient(90deg, var(--ad-coral) 3px, rgba(255,255,255,0.06) 3px); }
 .adash-mtg-crm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
 .adash-mtg-crm-flag {
   display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--ad-lavender);
@@ -1234,6 +1236,22 @@ button.adash-mtg-mini-day:hover { border-color: var(--ad-border-strong); }
   .adash-mtg-apart li { grid-template-columns: minmax(0, 1fr) auto; }
   .adash-mtg-apart li .adash-strong { grid-column: 1 / -1; }
 }
+
+/* ---------- Claude (its page: AdminConnectClaude) ---------- */
+.adash-claude { width: 100%; max-width: 620px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.55; }
+.adash-claude h2 { margin: 0; font-size: 22px; font-weight: 300; line-height: 1.3; outline: none; }
+.adash-claude p { margin: 0; }
+.adash-claude ul { margin: 6px 0 0; padding-left: 20px; }
+.adash-claude fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: 10px; }
+.adash-claude legend { padding: 0; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
+.adash-claude-choice {
+  align-items: flex-start; padding: 14px; border: 1px solid var(--ad-border); border-radius: 12px;
+  font-size: 14.5px; line-height: 1.4; cursor: pointer;
+}
+.adash-claude-choice:has(input:checked) { border-color: var(--ad-coral); background: var(--ad-surface); }
+.adash-claude-choice input { flex: none; margin: 1px 0 0; }
+.adash-claude-choice small { display: block; margin-top: 3px; font-size: 13px; color: var(--ad-muted); }
+.adash-claude .adash-btn { flex: 1; justify-content: center; text-decoration: none; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1080px) {

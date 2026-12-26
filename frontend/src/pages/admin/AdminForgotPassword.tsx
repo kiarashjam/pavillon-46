@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { adminForgotPassword, ApiError } from '../../lib/api'
 import AdminGate from '../../components/admin/AdminGate'
 import { AdminField, AdminTextInput } from '../../components/admin/adminUi'
 
 export default function AdminForgotPassword() {
+  const { state } = useLocation()
   const [email, setEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
@@ -52,7 +53,7 @@ export default function AdminForgotPassword() {
       }
       footer={
         <p className="adash-auth-links">
-          <Link to="/admin/login">Back to sign in</Link>
+          <Link to="/admin/login" state={state}>Back to sign in</Link>
           <span aria-hidden="true"> · </span>
           <Link to="/login">Member sign-in</Link>
         </p>

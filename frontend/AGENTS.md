@@ -43,7 +43,11 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
   their password to `/admin/set-password`. Pages get the token from
   `useOutletContext<AdminCtx>()`, not from the context directly.
 - The admin sign-in screens (`/admin/login`, `/admin/forgot-password`, …) are
-  outside `AdminLayout`, so they're reachable signed-out.
+  outside `AdminLayout`, so they're reachable signed-out. A page of the console
+  opened signed out (a link from an email, or from Claude) comes back after the
+  sign-in: `AdminLayout` passes its address on as router state (`from`), and the
+  sign-in and the forced new password go on to it (`afterSignIn`). After "Sign
+  out" the next sign-in opens the overview.
 - There is no catch-all route yet (root `AGENTS.md`, open work), so an unknown
   path renders nothing.
 
@@ -53,9 +57,9 @@ npm run build    # tsc -b && vite build — this is the typecheck, run it
   / `pavillon46_member`, and `pavillon46_admin_token` / `pavillon46_admin`. A
   person can be signed in to both at once.
 - On any `401`, `api.ts` dispatches a `pavillon46:unauthorized` window event
-  carrying the request path. `AdminAuthContext` signs out on `/api/admin` and
-  `/api/activity` paths; `AuthContext` signs out on everything else. Keep that
-  split when you add endpoints.
+  carrying the request path. `AdminAuthContext` signs out on `/api/admin`,
+  `/api/activity` and `/api/assistant` paths; `AuthContext` signs out on
+  everything else. Keep that split when you add endpoints.
 - **Changing a password invalidates the old token on the server.** The
   change-password endpoints return a new session — adopt it with
   `applySession(...)`, or the very next request will sign the user out. The
@@ -214,8 +218,9 @@ Existing patterns to follow:
   the `/api/*` forwarding and the security headers) from a heredoc. Change
   routing or headers there, or your edit never reaches production.
 - `ActivityTracker` posts page views to `/api/activity/log`, skips every
-  `/admin` path, and is switched off when `VITE_ACTIVITY_LOG_ENABLED=false`.
-  Don't send personal data in its payloads.
+  `/admin` and `/connect-claude` path, and is switched off when `VITE_ACTIVITY_LOG_ENABLED=false`.
+  The first one of a visit has a `referrer`: the name of the site it came from,
+  never the page there, or `direct`. Don't send personal data in its payloads.
 - `getEvents` in `api.ts` exists but nothing calls it yet (root `AGENTS.md`,
   open work).
 - `errorReporter.ts` sends uncaught errors to `/api/client-errors`: deduped,

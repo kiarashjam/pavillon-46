@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Pavillon46.Api.Assistant;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Security;
 using Pavillon46.Api.Services;
@@ -19,26 +20,34 @@ public class AdminMeetingsController : ControllerBase
     private const int MaxNotifyEmails = 10;
     // People named in one "set this date" request: far above any team's size.
     private const int MaxDayHosts = 50;
+    // Two months in one request.
+    private const int MaxSetDays = 62;
 
     private readonly IMeetingService _meetings;
     private readonly IMeetingStore _store;
     private readonly IMeetingCrmNotifier _crm;
     private readonly IMeetingLinkTokenService _links;
+    private readonly IMeetingEmailService _emails;
     private readonly IAdminStore _admins;
     private readonly ILogger<AdminMeetingsController> _logger;
 
-    public AdminMeetingsController(IMeetingService meetings, IMeetingStore store, IMeetingCrmNotifier crm, IMeetingLinkTokenService links, IAdminStore admins, ILogger<AdminMeetingsController> logger)
+    public AdminMeetingsController(IMeetingService meetings, IMeetingStore store, IMeetingCrmNotifier crm, IMeetingLinkTokenService links, IMeetingEmailService emails, IAdminStore admins, ILogger<AdminMeetingsController> logger)
     {
         _meetings = meetings;
         _store = store;
         _crm = crm;
         _links = links;
+        _emails = emails;
         _admins = admins;
         _logger = logger;
     }
 
-    private MeetingBookingDto BookingDto(MeetingBooking b) =>
-        MeetingBookingDto.From(b, MeetingCalendar.StartsAt(b.Date, b.Time), _crm.Describe(b));
+    private MeetingBookingDto BookingDto(MeetingBooking b)
+    {
+        var dto = MeetingBookingDto.From(b, MeetingCalendar.StartsAt(b.Date, b.Time), _crm.Describe(b));
+        // Claude needs neither the CRM's ids nor its error texts: crm.pending says what matters.
+        return HttpContext.GetAssistant() is null ? dto : dto with { CrmLeadId = "", CrmOrganizationId = "", Code = "", Crm = dto.Crm with { LastError = null } };
+    }
 
     private object SettingsDto(MeetingSettings s) => new
     {
@@ -47,7 +56,8 @@ public class AdminMeetingsController : ControllerBase
         weekdays = s.Weekdays.Select(w => new { day = w.Day, open = w.Open, from = w.From, to = w.To }),
         minNoticeHours = s.MinNoticeHours,
         horizonDays = s.HorizonDays,
-        notifyEmails = s.NotifyEmails,
+        // The team's own addresses are nothing for Claude.
+        notifyEmails = HttpContext.GetAssistant() is null ? s.NotifyEmails : null,
         waitlistRequired = s.WaitlistRequired,
         meetingTypes = s.MeetingTypes,
         // One per way to meet, in the page's order.
@@ -56,10 +66,14 @@ public class AdminMeetingsController : ControllerBase
         // outside Development): with the waitlist first, only CadenceE
         // invitations could book. Admin-only: /health must not say it.
         bookingLinksAvailable = _links.IsAvailable,
+        // False: no guest is told of an answer, and no test of a newsletter goes out.
+        sendsEmails = _emails.IsConfigured,
+        // False: the CRM is told of no answer either, only of a new lead.
+        tellsCrm = _crm.IsConfigured,
         updatedAt = string.IsNullOrEmpty(s.UpdatedAt) ? null : s.UpdatedAt,
     };
 
-    private static object DayDto(MeetingCalendar.DayPlan d) => new
+    private static object DayDto(MeetingCalendar.DayPlan d, bool takers = false) => new
     {
         date = MeetingCalendar.FormatDate(d.Date),
         status = d.Status,
@@ -88,8 +102,13 @@ public class AdminMeetingsController : ControllerBase
             usualThere = p.UsualThere,
             usualFrom = p.UsualFrom,
             usualTo = p.UsualTo,
+            // Which of the ways on offer they meet: not everybody takes every one.
+            meetingTypes = p.Kinds,
             covers = p.Covers,
         }),
+        // For each free time and each way to meet, the ids of those who could
+        // take it. Only for who asks: for three months it is long.
+        takers = takers ? d.Takers : null,
     };
 
     private static object HostDto(Admin admin, MeetingHost? host, IReadOnlyList<string> offered) => new
@@ -228,6 +247,19 @@ public class AdminMeetingsController : ControllerBase
     [HttpPut("hosts/{id}")]
     public async Task<IActionResult> SaveHost(string id, [FromBody] MeetingHostRequest? body, CancellationToken ct)
     {
+        await CalendarGate.WaitAsync(ct);
+        try
+        {
+            return await SaveHostAsync(id, body, ct);
+        }
+        finally
+        {
+            CalendarGate.Release();
+        }
+    }
+
+    private async Task<IActionResult> SaveHostAsync(string id, MeetingHostRequest? body, CancellationToken ct)
+    {
         if (body is null) return BadRequest(Error("Invalid request body.", "invalid_host"));
         var admin = await _admins.GetByIdAsync(id, ct);
         if (admin is null || !admin.IsActive()) return NotFound(Error("No such admin.", "not_found"));
@@ -292,7 +324,7 @@ public class AdminMeetingsController : ControllerBase
     }
 
     [HttpGet("days")]
-    public async Task<IActionResult> ListDays([FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
+    public async Task<IActionResult> ListDays([FromQuery] string? from, [FromQuery] string? to, [FromQuery] bool takers, CancellationToken ct)
     {
         if (!MeetingsController.TryRange(from, to, out var start, out var end))
             return BadRequest(Error($"Give from and to as yyyy-MM-dd, at most {MeetingsController.MaxRangeDays} days apart.", "invalid_range"));
@@ -304,7 +336,7 @@ public class AdminMeetingsController : ControllerBase
             timeZone = MeetingCalendar.TimeZoneId,
             today = MeetingCalendar.FormatDate(today),
             lastDate = MeetingCalendar.FormatDate(today.AddDays(settings.HorizonDays)),
-            days = days.Select(DayDto),
+            days = days.Select(d => DayDto(d, takers)),
         });
     }
 
@@ -319,72 +351,126 @@ public class AdminMeetingsController : ControllerBase
     {
         if (!MeetingCalendar.TryParseDate(date, out var day))
             return BadRequest(Error("The date must be yyyy-MM-dd.", "invalid_date"));
-        var status = (body?.Status ?? "").Trim().ToLowerInvariant();
-        var people = body?.Hosts ?? new();
+        return await ChangeDaysAsync(new[] { day }, body?.Status, body?.Hosts, save: true, (_, after, _) => Task.FromResult(DayDto(after[0])), ct);
+    }
+
+    /// <summary>The same for many dates at once, answered with each as it was and as it is now. Made for Claude.</summary>
+    [HttpPut("days")]
+    public Task<IActionResult> SetDays([FromBody] MeetingDaysRequest body, CancellationToken ct) => DaysAsync(body, save: true, ct);
+
+    /// <summary>What <see cref="SetDays"/> would do, to show it before somebody says yes. Nothing is saved.</summary>
+    [HttpPost("days/preview")]
+    public Task<IActionResult> PreviewDays([FromBody] MeetingDaysRequest body, CancellationToken ct) => DaysAsync(body, save: false, ct);
+
+    private async Task<IActionResult> DaysAsync(MeetingDaysRequest body, bool save, CancellationToken ct)
+    {
+        var today = MeetingCalendar.TodayInZurich(DateTime.UtcNow);
+        if (!MeetingsController.TryRange(body.From, body.To ?? body.From, out var start, out var end) || end.DayNumber - start.DayNumber >= MaxSetDays || end > today.AddYears(1))
+            return BadRequest(Error($"Give from and to as yyyy-MM-dd, at most {MaxSetDays} days, and at most a year ahead.", "invalid_range"));
+        if (start < today) return BadRequest(Error("The first date has passed.", "past"));
+        var weekdays = body.Weekdays is { Count: > 0 } some ? some : Enumerable.Range(1, 7).ToList();
+        var dates = Enumerable.Range(0, end.DayNumber - start.DayNumber + 1).Select(start.AddDays).Where(d => weekdays.Contains(MeetingCalendar.IsoDay(d))).ToList();
+        if (dates.Count == 0 || weekdays.Any(d => d is < 1 or > 7))
+            return BadRequest(Error("Weekdays are numbers from 1 (Monday) to 7 (Sunday), and one of them must be in these dates.", "invalid_weekdays"));
+
+        return await ChangeDaysAsync(dates, body.Status, body.Hosts, save, async (before, after, people) =>
+            CalendarChange.Of(before, after, people, await _store.ListBookingsAsync(ct), await _store.GetSettingsAsync(ct), today), ct);
+    }
+
+    // One change of dates or people at a time: a person's dates are one row, which is
+    // read, changed and saved whole. In-process, as the lock in MeetingService.
+    private static readonly SemaphoreSlim CalendarGate = new(1, 1);
+
+    private async Task<IActionResult> ChangeDaysAsync(
+        IReadOnlyList<DateOnly> dates, string? wanted, List<MeetingDayHostRequest>? hosts, bool save,
+        Func<List<MeetingCalendar.DayPlan>, List<MeetingCalendar.DayPlan>, List<MeetingHost>, Task<object>> answer, CancellationToken ct)
+    {
+        var status = (wanted ?? "").Trim().ToLowerInvariant();
+        var people = hosts ?? new();
         // The status may be left out only when the request says who is there.
         if (status.Length == 0 ? people.Count == 0 : !MeetingCalendar.IsStatus(status) && status != "default")
             return BadRequest(Error("Status must be open, full, closed or default.", "invalid_status"));
 
-        var key = MeetingCalendar.FormatDate(day);
-        var changed = new List<MeetingHost>();
-        if (people.Count > 0)
+        await CalendarGate.WaitAsync(ct);
+        try
         {
-            // A person's dates are kept from today on: one set in the past
-            // would be dropped at once, and the console would say "saved".
-            if (day < MeetingCalendar.TodayInZurich(DateTime.UtcNow))
-                return BadRequest(Error("That date has passed.", "past"));
-            if (people.Count > MaxDayHosts)
-                return BadRequest(Error($"At most {MaxDayHosts} people in one request.", "invalid_host"));
-
-            var settings = await _store.GetSettingsAsync(ct);
-            var saved = (await _store.ListHostsAsync(ct)).ToDictionary(h => h.Id, StringComparer.Ordinal);
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var p in people)
-            {
-                var id = (p?.Id ?? "").Trim();
-                if (p is null || id.Length == 0 || !seen.Add(id))
-                    return BadRequest(Error("Name each person once, by id.", "invalid_host"));
-                var admin = await _admins.GetByIdAsync(id, ct);
-                if (admin is null || !admin.IsActive()) return NotFound(Error("No such admin.", "not_found"));
-
-                var mode = (p.Mode ?? "").Trim().ToLowerInvariant();
-                // Their usual week again, and they never set anything: nothing to save.
-                if (mode == "usual" && !saved.ContainsKey(admin.Id)) continue;
-                var host = saved.GetValueOrDefault(admin.Id)
-                    ?? new MeetingHost { Id = admin.Id, Active = false, MeetingTypes = settings.MeetingTypes.ToList() };
-                host.Name = MeetingService.HostName(admin);
-
-                var days = (host.Days ?? new()).Where(d => d.Date != key).ToList();
-                switch (mode)
-                {
-                    case "usual":
-                        break;
-                    case "away":
-                        days.Add(new MeetingHostDay { Date = key, Available = false });
-                        break;
-                    case "there":
-                        if (!MeetingCalendar.TryParseTime(p.From, out var from) || !MeetingCalendar.TryParseTime(p.To, out var to) || to <= from)
-                            return BadRequest(Error("Someone who is there needs hours as HH:mm, the end after the start.", "invalid_host"));
-                        days.Add(new MeetingHostDay { Date = key, Available = true, From = MeetingCalendar.FormatTime(from), To = MeetingCalendar.FormatTime(to) });
-                        break;
-                    default:
-                        return BadRequest(Error("For each person say usual, away or there.", "invalid_host"));
-                }
-                // Saving keeps the soonest MaxDays and would drop the rest unsaid.
-                if (days.Count > MeetingHost.MaxDays)
-                    return BadRequest(Error($"{host.Name} already has {MeetingHost.MaxDays} dates that differ from the usual week. Change the usual week under Team, or remove some dates there.", "too_many_dates"));
-                host.Days = days;
-                host.UpdatedAt = DateTime.UtcNow.ToString("o");
-                changed.Add(host);
-            }
+            var changed = new List<MeetingHost>();
+            if (people.Count > 0 && await ChangePeopleAsync(dates, people, changed, ct) is { } refusal) return refusal;
+            var (before, after) = await _meetings.SetDaysAsync(dates, status.Length > 0 ? status : null, changed, save, ct);
+            if (save)
+                _logger.LogInformation("meetings.day.set date={Date} dates={Dates} status={Status} hosts={Hosts} by={Admin}",
+                    MeetingCalendar.FormatDate(dates[0]), dates.Count, status.Length > 0 ? status : "unchanged", changed.Count, HttpContext.GetAdmin()?.MemberId);
+            return Ok(await answer(before, after, changed));
         }
+        finally
+        {
+            CalendarGate.Release();
+        }
+    }
 
-        if (status.Length > 0) await _meetings.SetDayAsync(day, status, ct);
-        foreach (var host in changed) await _store.SaveHostAsync(host, ct);
-        _logger.LogInformation("meetings.day.set date={Date} status={Status} hosts={Hosts} by={Admin}",
-            key, status.Length > 0 ? status : "unchanged", changed.Count, HttpContext.GetAdmin()?.MemberId);
-        var (_, plan) = await _meetings.PlanAsync(day, day, ct);
-        return Ok(DayDto(plan[0]));
+    /// <summary>
+    /// Adds the people named to <paramref name="changed"/>, with these dates as the
+    /// request says; or returns why not. Nothing is saved here.
+    /// </summary>
+    private async Task<IActionResult?> ChangePeopleAsync(IReadOnlyList<DateOnly> dates, List<MeetingDayHostRequest> people, List<MeetingHost> changed, CancellationToken ct)
+    {
+        // A person's dates are kept from today on: one set in the past
+        // would be dropped at once, and the console would say "saved".
+        if (dates[0] < MeetingCalendar.TodayInZurich(DateTime.UtcNow))
+            return BadRequest(Error("That date has passed.", "past"));
+        if (people.Count > MaxDayHosts)
+            return BadRequest(Error($"At most {MaxDayHosts} people in one request.", "invalid_host"));
+
+        var keys = dates.Select(MeetingCalendar.FormatDate).ToList();
+        var settings = await _store.GetSettingsAsync(ct);
+        var saved = (await _store.ListHostsAsync(ct)).ToDictionary(h => h.Id, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var p in people)
+        {
+            var id = (p?.Id ?? "").Trim();
+            if (p is null || id.Length == 0 || !seen.Add(id))
+                return BadRequest(Error("Name each person once, by id.", "invalid_host"));
+            var admin = await _admins.GetByIdAsync(id, ct);
+            if (admin is null || !admin.IsActive()) return NotFound(Error("No such admin.", "not_found"));
+
+            var mode = (p.Mode ?? "").Trim().ToLowerInvariant();
+            // Their usual week again, and they never set anything: nothing to save.
+            if (mode == "usual" && !saved.ContainsKey(admin.Id)) continue;
+            var host = saved.GetValueOrDefault(admin.Id)
+                ?? new MeetingHost { Id = admin.Id, Active = false, MeetingTypes = settings.MeetingTypes.ToList() };
+
+            var days = host.Days.Where(d => !keys.Contains(d.Date)).ToList();
+            switch (mode)
+            {
+                case "usual":
+                    break;
+                case "away":
+                    days.AddRange(keys.Select(key => new MeetingHostDay { Date = key, Available = false }));
+                    break;
+                case "there":
+                    if (!MeetingCalendar.TryParseTime(p.From, out var from) || !MeetingCalendar.TryParseTime(p.To, out var to) || to <= from)
+                        return BadRequest(Error("Someone who is there needs hours as HH:mm, the end after the start.", "invalid_host"));
+                    days.AddRange(keys.Select(key => new MeetingHostDay { Date = key, Available = true, From = MeetingCalendar.FormatTime(from), To = MeetingCalendar.FormatTime(to) }));
+                    break;
+                default:
+                    return BadRequest(Error("For each person say usual, away or there.", "invalid_host"));
+            }
+            // Saving keeps the soonest MaxDays and would drop the rest unsaid.
+            if (days.Count > MeetingHost.MaxDays)
+                return BadRequest(Error($"{MeetingService.HostName(admin)} already has {host.Days.Count} dates that differ from the usual week. Change the usual week under Team, or remove some dates there.", "too_many_dates"));
+            // A copy: the row read here may be the very one that the store keeps.
+            changed.Add(new MeetingHost
+            {
+                Id = admin.Id,
+                Name = MeetingService.HostName(admin),
+                Active = host.Active,
+                Weekdays = host.Weekdays,
+                MeetingTypes = host.MeetingTypes,
+                Days = days,
+                UpdatedAt = DateTime.UtcNow.ToString("o"),
+            });
+        }
+        return null;
     }
 
     [HttpGet("bookings")]
@@ -445,7 +531,7 @@ public class AdminMeetingsController : ControllerBase
 
     private async Task<IActionResult> Decide(string id, bool approve, CancellationToken ct)
     {
-        var result = await _meetings.DecideAsync(id, approve, ct);
+        var result = await _meetings.DecideAsync(id, approve, HttpContext.GetAdmin()!.MemberId, ct);
         if (result is null) return NotFound(Error("Booking not found.", "not_found"));
         if (result.Refusal == "past")
             return Conflict(Error("This meeting's time has passed: it can no longer be approved. Decline it, and the person is asked to choose another time.", "past"));
@@ -456,6 +542,8 @@ public class AdminMeetingsController : ControllerBase
         return Ok(new
         {
             booking = BookingDto(result.Booking),
+            // False when the same answer had been given before: its email went out then.
+            changed = result.Changed,
             emailed = result.Emailed,
         });
     }
@@ -484,16 +572,15 @@ public class AdminMeetingsController : ControllerBase
     [HttpPost("bookings/{id}/cancel")]
     public async Task<IActionResult> Cancel(string id, CancellationToken ct)
     {
-        var existing = await _store.GetBookingAsync(id, ct);
-        if (existing is null) return NotFound(Error("Booking not found.", "not_found"));
-        // Only a confirmed meeting is cancelled; a request is declined instead,
-        // which tells the person something else.
-        if (existing.IsRequested()) return Conflict(Error("This request is not confirmed yet: approve or decline it.", "not_confirmed"));
-        if (existing.IsDeclined()) return Conflict(Error("This request was declined.", "already_cancelled"));
-        if (!existing.IsBooked()) return Conflict(Error("This booking is already cancelled.", "already_cancelled"));
-
-        var result = await _meetings.CancelAsync(existing.Id, ct);
-        if (result is not { } r) return NotFound(Error("Booking not found.", "not_found"));
+        var r = await _meetings.CancelAsync(id, HttpContext.GetAdmin()!.MemberId, ct);
+        if (r is null) return NotFound(Error("Booking not found.", "not_found"));
+        if (r.Refusal is { } refusal)
+            return Conflict(Error(refusal switch
+            {
+                "not_confirmed" => "This request is not confirmed yet: approve or decline it.",
+                "past" => "This meeting's time has passed: it can no longer be cancelled.",
+                _ => r.Booking.IsDeclined() ? "This request was declined." : "This booking is already cancelled.",
+            }, refusal));
         _logger.LogInformation("meetings.cancel booking={Booking} by={Admin}", r.Booking.Id, HttpContext.GetAdmin()?.MemberId);
         return Ok(new
         {
@@ -501,6 +588,15 @@ public class AdminMeetingsController : ControllerBase
             emailed = r.Emailed,
         });
     }
+
+    /// <summary>
+    /// Emails a member or somebody on the waitlist their personal booking link, as the booking page
+    /// does when they ask for it there. That page says nothing about who is known; this answers.
+    /// </summary>
+    [HttpPost("booking-links")]
+    [AnswersRefusals]
+    public async Task<object> SendBookingLink([FromBody] SendBookingLinkRequest body, CancellationToken ct) =>
+        await _meetings.SendBookingLinkToAsync(Look.Choice("kind", body.Kind ?? "", "member", "applicant") ?? throw new Refusal("unknown_choice", "Say which kind: member or applicant."), body.Id ?? "", ct);
 
     /// <summary>
     /// "Send again": one attempt now to bring CadenceE up to date with this

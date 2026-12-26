@@ -70,13 +70,14 @@ cd frontend && npm install && npm run dev            # http://localhost:5173
 
 ## Verify before you push
 
-**There are no automated tests yet.** CI (`.github/workflows/build.yml`) runs
-the commands below on every PR, and the PR must pass them. Run them locally
-first:
+**There are hardly any automated tests**: `backend/Pavillon46.Api.Tests` covers
+little more than the way Claude is connected. CI (`.github/workflows/build.yml`) runs the
+commands below on every PR, and the PR must pass them. Run them locally first:
 
 ```bash
 cd frontend && npm ci && npm run lint && npm run build       # build = tsc -b && vite build
 cd backend  && dotnet build Pavillon46.Api/Pavillon46.Api.csproj -c Release \
+            && dotnet test Pavillon46.Api.Tests/Pavillon46.Api.Tests.csproj -c Release \
             && dotnet publish Pavillon46.Api/Pavillon46.Api.csproj -c Release -o ./publish --no-build
 rm -rf backend/publish                                       # not git-ignored, never commit it
 ```
@@ -84,7 +85,7 @@ rm -rf backend/publish                                       # not git-ignored, 
 - Keep the backend at **0 build warnings** and the frontend at **0 lint
   errors**. Four lint warnings already exist (listed under open work) — don't
   add to them.
-- Since nothing is tested automatically, **run the app and use what you
+- Since so little is tested automatically, **run the app and use what you
   changed**: in French and in English, and at phone width. Say in the PR
   description what you checked by hand.
 
@@ -161,6 +162,11 @@ the code locations.
 8. **Never log secrets, tokens, passwords or raw email addresses.** Hash
    identifiers before logging them, as the admin auth code does. One member
    log line still logs a raw address — open work item 4.
+9. **A session for Claude reaches only what `AssistantAddresses` lists.** Add an
+   address there only after reading its whole answer: never one that returns
+   passwords, keys, bank or health details, or that writes to many people,
+   publishes, deletes, exports or manages accounts. `AssistantGate` is the one
+   place that decides it.
 
 ## Known issues and open work
 
@@ -220,11 +226,11 @@ fixed yet. Check an item against the current code before starting it.
 
 ### Product gaps
 
-8. **No automated tests.** The highest-value next step: an xUnit project
-   covering `TokenService`, `PasswordHasher`, `UnsubscribeTokenService`
-   (including its fail-closed check), `NewsletterEmailRenderer` (escaping,
-   neutralised tokens) and the `testEmails` cleaning in
-   `AdminNewslettersController` — then run it in `build.yml`.
+8. **Hardly any automated tests.** The highest-value next step: cover
+   `TokenService`, `PasswordHasher`, `UnsubscribeTokenService` (including its
+   fail-closed check), `NewsletterEmailRenderer` (escaping, neutralised tokens)
+   and the `testEmails` cleaning in `AdminNewslettersController` in
+   `backend/Pavillon46.Api.Tests`, which `build.yml` runs.
 9. **Announcements are never shown.** `GET /api/members/events` works, but
    `getEvents` in `frontend/src/lib/api.ts` has no caller.
 10. **No 404 page.** `App.tsx` has no catch-all route, so an unknown URL renders

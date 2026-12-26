@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import {
   adminListApplicants,
   adminListMembers,
@@ -28,7 +28,9 @@ export default function AdminReferralsSection({ embedded = false }: { embedded?:
   const [members, setMembers] = useState<MemberDto[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [search, setSearch] = useState('')
+  // A link to one person: ?tab=submitters&search=<their id>.
+  const [params] = useSearchParams()
+  const [search, setSearch] = useState(params.get('search') ?? '')
   const [filter, setFilter] = useState<'all' | ApplicantDto['status']>('all')
   const [savingId, setSavingId] = useState<string | null>(null)
   const [selected, setSelected] = useState<ApplicantDto | null>(null)
@@ -58,7 +60,7 @@ export default function AdminReferralsSection({ embedded = false }: { embedded?:
     let list = data?.applicants ?? []
     if (filter !== 'all') list = list.filter((a) => a.status === filter)
     const q = search.trim().toLowerCase()
-    if (q) list = list.filter((a) => `${a.firstName} ${a.lastName} ${a.email} ${a.phone} ${a.referrerName} ${a.applicationCode}`.toLowerCase().includes(q))
+    if (q) list = list.filter((a) => a.id.toLowerCase() === q || `${a.firstName} ${a.lastName} ${a.email} ${a.phone} ${a.referrerName} ${a.applicationCode}`.toLowerCase().includes(q))
     return list
   }, [data, filter, search])
 

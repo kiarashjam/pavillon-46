@@ -101,6 +101,9 @@ public class PasswordResetToken
 
 public class Applicant
 {
+    // What the site itself writes as the message of somebody who wrote none.
+    public const string JoinedOnTheSite = "Joined the waitlist on pavillon46.ch.", ReferredInTheCrm = "Referred in CadenceE.";
+
     public string Id { get; set; } = "";
     public string FirstName { get; set; } = "";
     public string LastName { get; set; } = "";
@@ -119,6 +122,10 @@ public class Applicant
     // club credits another member's referral of the same person (ReferralLedger); the referring
     // member's portal shows it as "Not retained", naming nobody.
     public string Status { get; set; } = "pending";
+    // When the status last changed, and the id of the administrator who changed it: empty when the
+    // club did it in the CRM. Rows from before these fields have neither.
+    public string StatusChangedAt { get; set; } = "";
+    public string StatusChangedBy { get; set; } = "";
     public bool BonusAwarded { get; set; }
     public string PreferredLanguage { get; set; } = "fr";
     // Set when a member's referral was attached to a waitlist applicant who had signed up on
@@ -225,6 +232,42 @@ public record UpdateApplicantRequest(
     string? ReferrerMemberId,
     string? ReferralCode
 );
+
+// One answer to one entry of the waitlist: any other field is refused. Expected is the status that
+// the caller saw, so that nobody takes back what a colleague has just answered.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record AnswerApplicantRequest(string? Status, string? Expected);
+
+// A referral that a member passed on to the team. The email is needed: a referral is kept and credited by it.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record RecordReferralRequest(string? MemberId, string? FirstName, string? LastName, string? Email, string? Phone, string? Language);
+
+// How somebody is reached, corrected. What is left out stays, "" empties it, and any other field is refused.
+public abstract class ChangeContactRequest
+{
+    // The UpdatedAt of the row that the caller read: a colleague may have saved since.
+    public string? Version { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public string? Phone { get; set; }
+    public string? City { get; set; }
+}
+
+// No email here: a member signs in with it.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class ChangeMemberContactRequest : ChangeContactRequest
+{
+    public string? Country { get; set; }
+    public string? Language { get; set; }
+    // A day as yyyy-MM-dd, "to be confirmed" or "not recorded", as the answers for Claude say it.
+    public string? MembershipStarts { get; set; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class ChangeApplicantContactRequest : ChangeContactRequest
+{
+    public string? Email { get; set; }
+}
 
 public record CreateApplicantRequest(
     string? FirstName,
@@ -461,8 +504,19 @@ public class MemberPrincipal
     // never had their password changed since the feature landed.
     public int PasswordVersion { get; set; }
 
+    // 1970 for a session from before this was recorded.
+    public DateTimeOffset IssuedAt { get; set; }
+
+    // Only in an administrator's session for Claude (AssistantGate): the
+    // connection it belongs to, and "read" or "change".
+    public string ConnectionId { get; set; } = "";
+    public string Access { get; set; } = "";
+
     [JsonIgnore]
     public bool IsAdmin => string.Equals(Role, "admin", StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public bool IsAssistant => Role == AssistantConnection.SessionRole;
 }
 
 // ---------------------------------------------------------------------------

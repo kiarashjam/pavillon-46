@@ -14,18 +14,16 @@ public static class PrivacyHelpers
     private static readonly Regex Hostname = new(@"^[a-z0-9.-]+\.[a-z]{2,}$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>A visit that no other site sent: a typed address, a bookmark, an e-mail, an app that does not say.</summary>
+    public const string Direct = "direct";
+
+    /// <summary>Of the page that somebody came from only its site, never what they looked at or searched for there. Empty when it is no site's name.</summary>
     public static string PublicReferrer(string? referrer)
     {
         var r = (referrer ?? "").Trim();
-        if (r.Length == 0) return "";
-        if (r == "internal") return r;
-
-        if (Uri.TryCreate(r, UriKind.Absolute, out var u))
-        {
-            return (u.Host ?? "").ToLowerInvariant();
-        }
-
-        return Hostname.IsMatch(r) ? r.ToLowerInvariant() : "";
+        if (r is "internal" or Direct) return r;
+        var host = Uri.TryCreate(r, UriKind.Absolute, out var u) ? u.IdnHost : r;
+        return host.Length <= 100 && Hostname.IsMatch(host) ? host.ToLowerInvariant() : "";
     }
 
     public static string PublicClickText(string? text, int maxLen = 48)

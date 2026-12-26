@@ -130,8 +130,8 @@ export default function AdminActivitySection() {
         const lbl = [e.element?.tag, e.element?.id || e.element?.text].filter(Boolean).join(' · ') || '(unknown)'
         clicks.set(lbl, (clicks.get(lbl) ?? 0) + 1)
       }
-      const ref = e.referrer ? e.referrer : '(direct)'
-      referrers.set(ref, (referrers.get(ref) ?? 0) + 1)
+      // Only the first page of a visit says where it came from. Older events name this site itself.
+      if (e.referrer && e.referrer !== window.location.hostname) referrers.set(e.referrer, (referrers.get(e.referrer) ?? 0) + 1)
       const ua = parseUA(e.userAgent)
       devices.set(ua.device, (devices.get(ua.device) ?? 0) + 1)
       browsers.set(ua.browser, (browsers.get(ua.browser) ?? 0) + 1)
@@ -360,7 +360,7 @@ export default function AdminActivitySection() {
                         <td><span className={`adash-pill ${e.type === 'click' ? 'is-pending' : 'is-accepted'}`}>{e.type === 'click' ? 'click' : 'view'}</span></td>
                         <td>{e.path}</td>
                         <td className="adash-mono">{e.sessionId.slice(0, 8)}</td>
-                        <td className="adash-person-sub">{e.referrer || '(direct)'}</td>
+                        <td className="adash-person-sub">{e.referrer || '—'}</td>
                         <td className="adash-person-sub">{ua.device}</td>
                         <td className="adash-person-sub">{[e.element.tag, e.element.id, e.element.text].filter(Boolean).join(' · ') || '—'}</td>
                       </tr>

@@ -41,9 +41,10 @@ public interface IReferralLedger
 {
     /// <summary>
     /// A friend who used a member's code on the public form: recorded as that member's pending
-    /// referral, once per person and referrer.
+    /// referral, once per person and referrer. Null when there is no email to record it under, or
+    /// only the member's own.
     /// </summary>
-    Task RecordPendingAsync(Member referrer, string firstName, string lastName, string email, string phone, string language, CancellationToken ct = default);
+    Task<RecordedReferral?> RecordPendingAsync(Member referrer, string firstName, string lastName, string email, string phone, string language, CancellationToken ct = default);
 
     /// <summary>
     /// A referral from the member portal's form. Recorded as this member's pending referral,
@@ -70,7 +71,24 @@ public interface IReferralLedger
     /// the referral under.
     /// </summary>
     Task<bool> RecordFromCrmAsync(CadenceReferrer? referrer, string firstName, string lastName, string email, string phone, CancellationToken ct = default);
+
+    /// <summary>
+    /// Waits until nobody else changes the waitlist, and keeps it so until the result is disposed.
+    /// Whoever reads an entry and saves it whole does both in one turn: otherwise it takes back what
+    /// was saved in between, and a member could be rewarded twice.
+    /// </summary>
+    Task<IDisposable> TurnAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Saves an entry with the answer that an administrator gives by hand. The first time it is
+    /// accepted, the member who referred the person is rewarded; returns whether that was now.
+    /// Only in a turn (<see cref="TurnAsync"/>), with the entry read in it.
+    /// </summary>
+    Task<bool> AnswerAsync(Applicant applicant, string status, string by, CancellationToken ct = default);
 }
+
+/// <summary>The entry that holds a referral. Not changed: this member referred them before. Not new: they were on the waitlist alone.</summary>
+public sealed record RecordedReferral(Applicant Entry, bool Changed, bool NewEntry);
 
 public sealed class ReferralLedger : IReferralLedger
 {
@@ -91,19 +109,21 @@ public sealed class ReferralLedger : IReferralLedger
         _logger = logger;
     }
 
-    public async Task RecordPendingAsync(Member referrer, string firstName, string lastName, string email, string phone, string language, CancellationToken ct = default)
+    public async Task<RecordedReferral?> RecordPendingAsync(Member referrer, string firstName, string lastName, string email, string phone, string language, CancellationToken ct = default)
     {
         email = email.Trim();
-        if (email.Length == 0 || Same(email, referrer.Email)) return;
+        if (email.Length == 0 || Same(email, referrer.Email)) return null;
         await Gate.WaitAsync(ct);
         try
         {
             var all = await _applicants.ListAsync(ct);
-            if (all.Any(a => Same(a.Email, email) && a.ReferrerMemberId == referrer.Id)) return;
+            if (all.FirstOrDefault(a => Same(a.Email, email) && a.ReferrerMemberId == referrer.Id) is { } before) return new RecordedReferral(before, false, false);
             var now = DateTime.UtcNow.ToString("o");
             // Signed up before, alone, and still waiting: that row is now this member's referral,
             // shown to them as this sign-up.
-            if (Waiting(all, email) is { } waiting)
+            var waiting = Waiting(all, email);
+            var entry = waiting ?? New(referrer, firstName, lastName, email, phone, language, now);
+            if (waiting is not null)
             {
                 Attach(waiting, referrer, new ReferralAsTyped
                 {
@@ -117,12 +137,11 @@ public sealed class ReferralLedger : IReferralLedger
             }
             else
             {
-                await _applicants.AddAsync(New(referrer, firstName, lastName, email, phone, language, "pending", now), ct);
+                await _applicants.AddAsync(entry, ct);
             }
-            referrer.ReferralCount += 1;
-            referrer.UpdatedAt = now;
-            await _members.UpsertAsync(referrer, ct);
+            await CountAsync(referrer.Id, referrals: 1, accepted: 0, now, ct);
             _logger.LogInformation("referral.pending referrer={ReferrerId}", referrer.Id);
+            return new RecordedReferral(entry, true, waiting is null);
         }
         finally
         {
@@ -180,15 +199,13 @@ public sealed class ReferralLedger : IReferralLedger
 
             if (applicant is null)
             {
-                applicant = New(referrer, referral.FirstName, referral.LastName, email, referral.Phone, chosen, "pending", now);
+                applicant = New(referrer, referral.FirstName, referral.LastName, email, referral.Phone, chosen, now);
                 applicant.City = referral.City;
                 applicant.Message = referral.Message;
                 await _applicants.AddAsync(applicant, ct);
             }
 
-            referrer.ReferralCount += 1;
-            referrer.UpdatedAt = now;
-            await _members.UpsertAsync(referrer, ct);
+            await CountAsync(referrer.Id, referrals: 1, accepted: 0, now, ct);
             _logger.LogInformation("referral.recorded referrer={ReferrerId} applicant={ApplicantId} first={First}", referrer.Id, applicant.Id, first);
             return new PortalReferralResult(false, applicant, first, language);
         }
@@ -212,7 +229,8 @@ public sealed class ReferralLedger : IReferralLedger
             var now = DateTime.UtcNow.ToString("o");
 
             // Credited already (an earlier delivery, or an admin): that stands, and nobody is rewarded twice.
-            var credited = mine.FirstOrDefault(a => a.BonusAwarded && !string.IsNullOrEmpty(a.ReferrerMemberId));
+            // An answer that was taken back credits nobody until it is given again.
+            var credited = mine.FirstOrDefault(a => a.BonusAwarded && a.Status == "accepted" && !string.IsNullOrEmpty(a.ReferrerMemberId));
             if (credited != null)
             {
                 if (by != null && credited.ReferrerMemberId != by.Id)
@@ -229,36 +247,21 @@ public sealed class ReferralLedger : IReferralLedger
                 applicant = mine.FirstOrDefault(a => string.IsNullOrEmpty(a.ReferrerMemberId));
                 if (applicant != null)
                 {
-                    Attach(applicant, by, typed: null, now);
+                    Attach(applicant, by, new ReferralAsTyped { FirstName = member.FirstName, LastName = member.LastName, Email = member.Email, Phone = member.Phone, Message = Applicant.ReferredInTheCrm, ReferredAt = now }, now);
                 }
                 else
                 {
-                    applicant = New(by, member.FirstName, member.LastName, member.Email, member.Phone, member.PreferredLanguage, "accepted", now);
-                    applicant.Message = "Referred in CadenceE.";
+                    applicant = New(by, member.FirstName, member.LastName, member.Email, member.Phone, member.PreferredLanguage, now);
+                    applicant.Message = Applicant.ReferredInTheCrm;
                     mine.Add(applicant);
                 }
-                by.ReferralCount += 1;
-                by.UpdatedAt = now;
-                await _members.UpsertAsync(by, ct);
+                await CountAsync(by.Id, referrals: 1, accepted: 0, now, ct);
             }
             // The CRM names nobody (or nobody who is a member here): the first referral recorded here.
             applicant ??= mine.FirstOrDefault(a => !string.IsNullOrEmpty(a.ReferrerMemberId)) ?? mine.FirstOrDefault();
             if (applicant == null) return false;
 
-            applicant.Status = "accepted";
-            if (!applicant.BonusAwarded && !string.IsNullOrEmpty(applicant.ReferrerMemberId))
-            {
-                var rewarded = by != null && by.Id == applicant.ReferrerMemberId ? by : await _members.GetByIdAsync(applicant.ReferrerMemberId, ct);
-                if (rewarded != null)
-                {
-                    Reward(applicant, rewarded);
-                    rewarded.UpdatedAt = now;
-                    await _members.UpsertAsync(rewarded, ct);
-                    _logger.LogInformation("referral.credited referrer={ReferrerId} member={MemberId}", rewarded.Id, member.Id);
-                }
-            }
-            applicant.UpdatedAt = now;
-            await _applicants.UpsertAsync(applicant, ct);
+            await AcceptAsync(applicant, by: "", now, ct);
             if (!string.IsNullOrEmpty(applicant.ReferrerMemberId)) await CloseOthersAsync(mine, applicant, now, ct);
             return !string.IsNullOrEmpty(applicant.ReferrerMemberId);
         }
@@ -281,6 +284,57 @@ public sealed class ReferralLedger : IReferralLedger
         return true;
     }
 
+    public async Task<IDisposable> TurnAsync(CancellationToken ct = default)
+    {
+        await Gate.WaitAsync(ct);
+        return new Turn();
+    }
+
+    private sealed class Turn : IDisposable
+    {
+        public void Dispose() => Gate.Release();
+    }
+
+    public async Task<bool> AnswerAsync(Applicant applicant, string status, string by, CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow.ToString("o");
+        if (status == "accepted" && applicant.Status != "accepted") return await AcceptAsync(applicant, by, now, ct);
+        SetStatus(applicant, status, by, now);
+        await _applicants.UpsertAsync(applicant, ct);
+        return false;
+    }
+
+    /// <summary>Saves an entry as accepted and rewards the member who referred the person, once. Returns whether it did.</summary>
+    private async Task<bool> AcceptAsync(Applicant applicant, string by, string now, CancellationToken ct)
+    {
+        var rewarded = applicant.BonusAwarded || string.IsNullOrEmpty(applicant.ReferrerMemberId) ? null : await _members.GetByIdAsync(applicant.ReferrerMemberId, ct);
+        SetStatus(applicant, "accepted", by, now);
+        applicant.BonusAwarded |= rewarded != null;
+        // The entry first: if the second save fails the member's counter is one short, but nobody is rewarded twice.
+        await _applicants.UpsertAsync(applicant, ct);
+        if (rewarded == null) return false;
+        await CountAsync(rewarded.Id, referrals: 0, accepted: 1, now, ct);
+        _logger.LogInformation("referral.credited referrer={ReferrerId} applicant={ApplicantId}", rewarded.Id, applicant.Id);
+        return true;
+    }
+
+    private static void SetStatus(Applicant applicant, string status, string by, string now)
+    {
+        if (applicant.Status != status) (applicant.Status, applicant.StatusChangedAt, applicant.StatusChangedBy) = (status, now, by);
+        applicant.UpdatedAt = now;
+    }
+
+    // Added to the member's row as it is now: the caller may have read it before its turn came.
+    private Task CountAsync(string memberId, int referrals, int accepted, string now, CancellationToken ct) =>
+        _members.UpdateAsync(memberId, member =>
+        {
+            member.ReferralCount += referrals;
+            member.SuccessfulReferrals += accepted;
+            member.BonusPoints += accepted * _auth.ReferralBonusPoints;
+            member.UpdatedAt = now;
+            return true;
+        }, ct);
+
     /// <summary>
     /// The other members' referrals of the same person, still open, are not retained: "declined",
     /// the status the admin console already gives an applicant the club does not take on. Their
@@ -293,8 +347,7 @@ public sealed class ReferralLedger : IReferralLedger
             if (ReferenceEquals(other, credited) || other.Id == credited.Id) continue;
             if (string.IsNullOrEmpty(other.ReferrerMemberId) || other.ReferrerMemberId == credited.ReferrerMemberId) continue;
             if (other.Status is not ("pending" or "reviewing")) continue;
-            other.Status = "declined";
-            other.UpdatedAt = now;
+            SetStatus(other, "declined", by: "", now);
             await _applicants.UpsertAsync(other, ct);
             _logger.LogInformation("referral.not_retained applicant={ApplicantId} referrer={ReferrerId}", other.Id, other.ReferrerMemberId);
         }
@@ -309,7 +362,7 @@ public sealed class ReferralLedger : IReferralLedger
             .OrderBy(a => a.CreatedAt, StringComparer.Ordinal)
             .FirstOrDefault();
 
-    private static void Attach(Applicant applicant, Member referrer, ReferralAsTyped? typed, string now)
+    private static void Attach(Applicant applicant, Member referrer, ReferralAsTyped typed, string now)
     {
         applicant.ReferrerMemberId = referrer.Id;
         applicant.ReferrerName = $"{referrer.FirstName} {referrer.LastName}".Trim();
@@ -329,14 +382,7 @@ public sealed class ReferralLedger : IReferralLedger
         return string.IsNullOrWhiteSpace(referrer.Email) ? null : await _members.GetByEmailAsync(referrer.Email.Trim(), ct);
     }
 
-    private void Reward(Applicant applicant, Member referrer)
-    {
-        referrer.SuccessfulReferrals += 1;
-        referrer.BonusPoints += _auth.ReferralBonusPoints;
-        applicant.BonusAwarded = true;
-    }
-
-    private static Applicant New(Member referrer, string firstName, string lastName, string email, string phone, string language, string status, string now) => new()
+    private static Applicant New(Member referrer, string firstName, string lastName, string email, string phone, string language, string now) => new()
     {
         Id = Guid.NewGuid().ToString("N"),
         FirstName = firstName.Trim(),
@@ -348,7 +394,6 @@ public sealed class ReferralLedger : IReferralLedger
         ReferrerMemberId = referrer.Id,
         ReferrerName = $"{referrer.FirstName} {referrer.LastName}".Trim(),
         ReferrerEmail = referrer.Email,
-        Status = status,
         PreferredLanguage = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "fr",
         CreatedAt = now,
         UpdatedAt = now,

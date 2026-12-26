@@ -82,6 +82,7 @@ public class AzureStorageOptions
     public string CadenceEventsTableName { get; set; } = "CadenceEvents";
     // Meeting settings, day overrides and bookings, one partition each.
     public string MeetingsTableName { get; set; } = "Meetings";
+    public string AssistantConnectionsTableName { get; set; } = "AssistantConnections";
 }
 
 /// <summary>
@@ -208,6 +209,18 @@ public class SiteOptions
     }
 
     public string Page(string path) => $"{Origin()}/{path.TrimStart('/')}";
+
+    /// <summary>
+    /// The site that a visit came from, or "direct". Null when this row does not say: only the first page of a visit does,
+    /// and rows from before that name our own site.
+    /// </summary>
+    public string? CameFrom(ActivityEvent view)
+    {
+        static string Bare(string host) => host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
+        var site = Bare(view.Referrer);
+        if (site is "" or "internal") return null;
+        return Uri.TryCreate(Origin(), UriKind.Absolute, out var own) && site == Bare(own.Host) ? null : site;
+    }
 }
 
 public class AuthOptions
@@ -244,6 +257,46 @@ public class AuthOptions
     // configured. Empty => ~/.pavillon46/.
     public string FilePath { get; set; } = "";
     public bool DisableFileStorage { get; set; }
+
+    /// <summary>
+    /// The session secret is empty, short, or a value anybody can read in this repository (the
+    /// default above, the placeholder in .env.local.example): then anybody can sign a session.
+    /// </summary>
+    public bool HasPublicTokenSecret()
+    {
+        var secret = (TokenSecret ?? "").Trim();
+        return secret.Length < 32
+            || secret == new AuthOptions().TokenSecret
+            || secret == "replace-with-a-long-random-secret";
+    }
+}
+
+/// <summary>
+/// Connecting Claude (AssistantController). Populated from <c>ASSISTANT_HUB_URL</c> and
+/// <c>ASSISTANT_CHANGES</c> in <c>Program.MapLegacyEnvVars</c>.
+/// </summary>
+public class AssistantOptions
+{
+    // The server that connects Claude, such as https://hub.example.com: https, no path. Empty,
+    // the default, keeps the door closed. The browser is never sent anywhere else with a code.
+    public string HubUrl { get; set; } = "";
+
+    // Off: every connection only looks things up, one that was made with changes too.
+    public bool Changes { get; set; }
+
+    /// <summary>
+    /// Where the browser goes back to after "Allow" or "Cancel". Null while the door is closed,
+    /// which it also is, whatever <see cref="HubUrl"/> says, while the session secret is public:
+    /// anybody could sign an administrator's session and make a connection of ninety days with it.
+    /// </summary>
+    public string? BackUrl(AuthOptions auth)
+    {
+        if (auth.HasPublicTokenSecret() || !Uri.TryCreate((HubUrl ?? "").Trim(), UriKind.Absolute, out var uri)) return null;
+        // Plain http only to try it out on one's own machine.
+        if (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) return null;
+        if (uri.PathAndQuery != "/" || uri.Fragment.Length > 0 || uri.UserInfo.Length > 0) return null;
+        return $"{uri.GetLeftPart(UriPartial.Authority)}/connect/back/pavillon";
+    }
 }
 
 /// <summary>

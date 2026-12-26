@@ -17,17 +17,20 @@ public class AdminAdminsController : ControllerBase
 {
     private readonly IAdminStore _admins;
     private readonly IPasswordResetTokenStore _resetTokens;
+    private readonly IAssistantConnectionStore _assistant;
     private readonly IEmailService _email;
     private readonly ILogger<AdminAdminsController> _logger;
 
     public AdminAdminsController(
         IAdminStore admins,
         IPasswordResetTokenStore resetTokens,
+        IAssistantConnectionStore assistant,
         IEmailService email,
         ILogger<AdminAdminsController> logger)
     {
         _admins = admins;
         _resetTokens = resetTokens;
+        _assistant = assistant;
         _email = email;
         _logger = logger;
     }
@@ -155,6 +158,8 @@ public class AdminAdminsController : ControllerBase
 
         admin.UpdatedAt = DateTime.UtcNow.ToString("o");
         await _admins.UpsertAsync(admin, ct);
+        // For good: opening the account again later must not bring back its connection to Claude.
+        if (!admin.IsActive()) await _assistant.EndAllAsync(admin.Id);
         return Ok(AdminDto.From(admin));
     }
 
@@ -173,6 +178,8 @@ public class AdminAdminsController : ControllerBase
             return Conflict(new { message = "The last active admin cannot be deleted." });
         }
 
+        // First, because nobody could try again once the account is gone.
+        await _assistant.EndAllAsync(admin.Id);
         await _admins.DeleteAsync(admin.Id, ct);
         try
         {

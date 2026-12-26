@@ -22,6 +22,7 @@ All routes are declared in `src/App.tsx`.
 | `/en/meeting` | `Booking` (`lang="en"`) | The same page in English. The address sets the language; its FR/EN switch moves between the two addresses and keeps the visitor's choice |
 | `/presse` | `Press` (`lang="fr"`) | Press, "Ils parlent de nous": each publication that has written about the club, under its wordmark (or logo — see [Press logos](#press-logos)). One with an article online shows the headline, date when known and language, and opens it in a new tab (ELLE Suisse); one without shows "Article non disponible en ligne" and no link (Bilan). The list is `src/lib/press.ts`, which also feeds the footers' "Vu dans / As featured in" line: one link to this page |
 | `/en/press` | `Press` (`lang="en"`) | The same page in English, "As featured in". As with the booking page, the address sets the language and the header's FR/EN switch moves between the two addresses |
+| `/connect-claude/:challenge?` | redirect | Where Claude sends people; opens the same path under `/admin` |
 | `/legal` | `LegalOrPrivacy` | Legal notices |
 | `/privacy` | `LegalOrPrivacy` | Privacy policy |
 
@@ -50,15 +51,16 @@ All routes are declared in `src/App.tsx`.
 | Path | Component | Purpose |
 | --- | --- | --- |
 | `/admin` | `AdminOverview` | Overview |
-| `/admin/people` | `AdminPeople` | Directory of admins, members and waitlist submitters |
+| `/admin/people` | `AdminPeople` | Directory of admins, members and waitlist submitters. `?tab=admins\|members\|submitters`; `&search=<id>` shows one person |
 | `/admin/members` | `AdminPeople` | The directory, opened on members |
 | `/admin/referrals` | `AdminPeople` | The directory, opened on submitters |
 | `/admin/activity` | `AdminActivitySection` | Visitor analytics |
 | `/admin/newsletters` | `AdminNewslettersSection` | Newsletter list |
 | `/admin/newsletters/:id` | `AdminNewsletterEditor` | Write, AI-draft, publish and send a newsletter |
-| `/admin/meetings` | `AdminMeetingsSection` | Meetings: the team's calendar (`AdminMeetingCalendar`), by month or for the twelve months ahead: each day shows whether it is open, full or closed and who of the team is in, on which hours; a day opens in a window where it is opened or closed and each person is put in or away for that date, with their hours drawn on one timeline; the bookings with how and where each is held: requests to approve or decline (the list opens on them while one is waiting; each answer is confirmed in a window and emails the guest), confirmed meetings (cancel), past, declined and cancelled ones, and "Send again" for one not yet in CadenceE; who of the team takes each one ("With", changeable); the team ("I take meetings", each person's usual week, the ways they meet, and the dates that differ, which are set in the calendar and can be removed here), which any admin can set for a colleague; weekly hours and booking rules, the "Ask people to join the waitlist before they book" switch, the ways to meet on offer (video call, an address they choose, a hotel, at the club, phone call) and the time kept free before and after a meeting, per way. `?tab=calendar\|bookings\|people\|rules` |
+| `/admin/meetings` | `AdminMeetingsSection` | Meetings: the team's calendar (`AdminMeetingCalendar`), by month or for the twelve months ahead: each day shows whether it is open, full or closed and who of the team is in, on which hours; a day opens in a window where it is opened or closed and each person is put in or away for that date, with their hours drawn on one timeline; the bookings with how and where each is held: requests to approve or decline (the list opens on them while one is waiting; each answer is confirmed in a window and emails the guest), confirmed meetings (cancel), past, declined and cancelled ones, and "Send again" for one not yet in CadenceE; who of the team takes each one ("With", changeable); the team ("I take meetings", each person's usual week, the ways they meet, and the dates that differ, which are set in the calendar and can be removed here), which any admin can set for a colleague; weekly hours and booking rules, the "Ask people to join the waitlist before they book" switch, the ways to meet on offer (video call, an address they choose, a hotel, at the club, phone call) and the time kept free before and after a meeting, per way. `?tab=calendar\|bookings\|people\|rules`; `?tab=bookings&booking=<id>` opens the list where that booking stands and marks it |
+| `/admin/connect-claude/:challenge?` | `AdminConnectClaude` | Lets the administrator's own Claude use the console: who is signed in, what Claude will see, only looking up or also changes, "Allow" and "Cancel". Asks for the sign-in first when it is more than ten minutes old. Without a challenge: since when it is connected, and "Disconnect". "Not switched on" until `ASSISTANT_HUB_URL` is set on the API; no menu item |
 
-`Booking`, `Press`, `Interests` and `AdminMeetingsSection` are lazy-loaded (`React.lazy` in `App.tsx`).
+`Booking`, `Press`, `Interests`, `AdminMeetingsSection` and `AdminConnectClaude` are lazy-loaded (`React.lazy` in `App.tsx`).
 
 There is no catch-all route: an unknown path renders an empty page.
 

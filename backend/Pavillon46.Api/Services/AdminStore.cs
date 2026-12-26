@@ -7,6 +7,13 @@ public interface IAdminStore
 {
     Task<Admin> UpsertAsync(Admin admin, CancellationToken ct = default);
     Task<Admin?> GetByIdAsync(string id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Notes a sign-in on the account as it is now, not as it was before the password was checked:
+    /// writing the old row back would undo a closed account or a new password. False when the
+    /// account was closed, deleted or given another password meanwhile.
+    /// </summary>
+    Task<bool> NoteSignInAsync(Admin seen, CancellationToken ct = default);
     Task<Admin?> GetByEmailAsync(string email, CancellationToken ct = default);
     Task<List<Admin>> ListAsync(CancellationToken ct = default);
     Task DeleteAsync(string id, CancellationToken ct = default);
@@ -35,6 +42,18 @@ public class AdminStore : IAdminStore
     {
         await _inner.UpsertAsync(admin, ct);
         return admin;
+    }
+
+    public async Task<bool> NoteSignInAsync(Admin seen, CancellationToken ct = default)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var (now, etag) = await _inner.GetWithEtagAsync(seen.Id, ct);
+            if (now is null || !now.IsActive() || now.PasswordHash != seen.PasswordHash) return false;
+            now.LastLoginAt = seen.LastLoginAt;
+            if (await _inner.TryUpdateIfUnchangedAsync(now, etag, ct)) break;
+        }
+        return true;
     }
 
     public Task<Admin?> GetByIdAsync(string id, CancellationToken ct = default) =>

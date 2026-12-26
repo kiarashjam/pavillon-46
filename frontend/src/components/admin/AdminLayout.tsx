@@ -57,7 +57,10 @@ const SECTIONS: Record<string, { title: string; sub: string }> = {
   '/admin/activity': { title: 'Activity', sub: 'Site analytics & engagement' },
   '/admin/newsletters': { title: 'Newsletters', sub: 'Write, publish, send.' },
   '/admin/meetings': { title: 'Meetings', sub: 'Who is coming, and when' },
+  '/admin/connect-claude': { title: 'Claude', sub: 'Your own connection' },
 }
+// Sections whose own address goes on, with a newsletter or with what Claude sent along.
+const LONG_PATHS = ['/admin/newsletters', '/admin/connect-claude']
 
 export default function AdminLayout() {
   const navigate = useNavigate()
@@ -90,14 +93,23 @@ export default function AdminLayout() {
     else el.removeAttribute('inert')
   }, [isNarrow, navOpen, token])
 
+  // Whoever signs in next starts on the overview, not on the page this person left.
+  const signOut = () => {
+    logout()
+    navigate('/admin/login', { replace: true })
+  }
+
   // Close the drawer on navigation.
   useEffect(() => { setNavOpen(false) }, [location.pathname])
 
   if (loading) return <AdminSplash />
 
   // Not signed in → the dedicated admin login. Force the first-login reset.
-  if (!token) return <Navigate to="/admin/login" replace />
-  if (admin?.mustChangePassword) return <Navigate to="/admin/set-password" replace />
+  // The sign-in goes on to the page that was opened, by a link from an email or
+  // from Claude.
+  const back = { from: location.pathname + location.search }
+  if (!token) return <Navigate to="/admin/login" replace state={back} />
+  if (admin?.mustChangePassword) return <Navigate to="/admin/set-password" replace state={back} />
 
   const navItems: { to: string; label: string; icon: Icon; end: boolean; also?: string[] }[] = [
     { to: '/admin', label: 'Overview', icon: icons.overview, end: true },
@@ -106,7 +118,7 @@ export default function AdminLayout() {
     { to: '/admin/newsletters', label: 'Newsletters', icon: icons.newsletter, end: false },
     { to: '/admin/activity', label: 'Activity', icon: icons.activity, end: false },
   ]
-  const sectionKey = location.pathname.startsWith('/admin/newsletters') ? '/admin/newsletters' : location.pathname
+  const sectionKey = LONG_PATHS.find((path) => location.pathname.startsWith(path)) ?? location.pathname
   const section = SECTIONS[sectionKey] ?? SECTIONS['/admin']
   const adminName = [admin?.firstName, admin?.lastName].filter(Boolean).join(' ') || admin?.email || 'Admin'
   const initials = adminInitials(admin?.firstName, admin?.lastName, admin?.email)
@@ -150,7 +162,7 @@ export default function AdminLayout() {
               <span className="adash-person-sub">{admin?.email}</span>
             </span>
           </div>
-          <button type="button" className="adash-signout" onClick={logout}>
+          <button type="button" className="adash-signout" onClick={signOut}>
             <svg viewBox="0 0 24 24" fill="none" className="adash-nav-ico" aria-hidden="true">
               <path d="M15 12H4m0 0 3.5-3.5M4 12l3.5 3.5M14 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>

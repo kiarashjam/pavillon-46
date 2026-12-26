@@ -8,6 +8,9 @@ public static partial class MeetingRules
     public const int MaxNameLength = 80;
     public const int MaxEmailLength = 254;
     public const int MaxPhoneLength = 32;
+    // On the forms that keep whatever is typed there, also two numbers in one field.
+    public const int MaxPhoneTextLength = 64;
+    public const int MaxCityLength = 100;
     public const int MaxMessageLength = 1000;
     // An address or a hotel's name, on one line.
     public const int MaxPlaceLength = 200;
@@ -23,6 +26,13 @@ public static partial class MeetingRules
     {
         var text = new string((value ?? "").Where(c => !char.IsControl(c)).ToArray());
         return Spaces().Replace(text, " ").Trim();
+    }
+
+    /// <summary>The same, and no longer than this: for a form that takes what it can use of a text.</summary>
+    public static string OneLine(string? value, int most)
+    {
+        var line = OneLine(value);
+        return line.Length <= most ? line : line[..most].Trim();
     }
 
     /// <summary>A free-text message: line breaks kept (at most two in a row), other control characters removed.</summary>

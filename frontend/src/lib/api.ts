@@ -720,6 +720,46 @@ export async function adminResetAdminPassword(
   )
 }
 
+// ---- Claude: an administrator's own connection ----
+
+/** "change" also lets Claude make changes, each one after a yes. */
+export type ClaudeAccess = 'read' | 'change'
+
+export interface ClaudeStatusDto {
+  /** Whether "change" is on offer. */
+  changes: boolean
+  /** Where "Cancel" sends the browser. */
+  cancelTo: string
+  /** The sign-in is more than ten minutes old: "Allow" would refuse it. */
+  signInAgain: boolean
+  account: { email: string; name: string }
+  connections: { access: ClaudeAccess; since: string; lastUsed?: string; until: string }[]
+}
+
+/** Rejects with 403 `not_open` while Claude is not switched on. */
+export async function adminGetClaude(token: string): Promise<ClaudeStatusDto> {
+  return jsonRequest<ClaudeStatusDto>('/api/assistant', { headers: bearer(token) })
+}
+
+/** Send the browser to `continueTo` afterwards. Rejects with 403 `sign_in_again`
+ *  when the sign-in became too old meanwhile. */
+export async function adminAllowClaude(
+  token: string,
+  challenge: string,
+  access: ClaudeAccess,
+): Promise<{ continueTo: string }> {
+  return jsonRequest('/api/assistant/allow', {
+    method: 'POST',
+    headers: bearer(token),
+    body: JSON.stringify({ challenge, access }),
+  })
+}
+
+/** Ends every connection of this admin at once. */
+export async function adminDisconnectClaude(token: string): Promise<{ ok: boolean }> {
+  return jsonRequest('/api/assistant', { method: 'DELETE', headers: bearer(token) })
+}
+
 // ---------------------------------------------------------------------------
 // Admin newsletters — the editorial module. Every endpoint is gated by the
 // admin bearer token, mirroring the admin/members surface.

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Pavillon46.Api.Models;
 
 // ---------------------------------------------------------------------------
@@ -243,6 +245,10 @@ public class MeetingBooking
     // on rows from before requests existed.
     public string DecidedAt { get; set; } = "";
     public string CancelledAt { get; set; } = "";
+    // The admin who did it. Empty when it was answered in the CRM, and on rows
+    // from before this was noted.
+    public string DecidedBy { get; set; } = "";
+    public string CancelledBy { get; set; } = "";
 
     // ---- CadenceE sync (MeetingCrmNotifier) ----
     // The status the CRM last acknowledged (a MeetingStatuses value); the booking
@@ -324,11 +330,21 @@ public record MeetingHostRequest(
 
 public record MeetingAssignHostRequest(string? HostId);
 
+// Kind "member" or "applicant". No address: the link goes to the one on the record.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record SendBookingLinkRequest(string? Kind, string? Id);
+
 public record MeetingWeekdayRequest(int Day, bool Open, string? From, string? To);
 
 // PUT /api/admin/meetings/days/{date}: the date's status, and who of the team
 // is there that date. Either may be left out; one of them is needed.
 public record MeetingDayRequest(string? Status, List<MeetingDayHostRequest>? Hosts = null);
+
+// PUT /api/admin/meetings/days, and POST …/days/preview: the same for every date
+// from From to To (only From: that one), or only for some weekdays of them,
+// 1 = Monday … 7 = Sunday.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record MeetingDaysRequest(string? From, string? To, List<int>? Weekdays, string? Status, List<MeetingDayHostRequest>? Hosts);
 
 // One person on that date. Mode: "usual" (their usual week again), "away"
 // (all day) or "there" (on From–To, "HH:mm").

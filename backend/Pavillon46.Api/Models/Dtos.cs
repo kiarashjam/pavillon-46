@@ -30,6 +30,8 @@ public class ActivityLogRequest
     public string? Path { get; set; }
     public string? SessionId { get; set; }
     public string? Ts { get; set; }
+    // With the first page of a visit: the site it came from, or "direct".
+    public string? Referrer { get; set; }
     public ActivityElement? Element { get; set; }
 }
 
@@ -60,6 +62,8 @@ public class ActivityReportFilters
     public string Type { get; set; } = "all";
     public string Path { get; set; } = "";
     public int Limit { get; set; } = 300;
+    // The partitions (UTC days) to read on Azure, as an OData filter. Null reads the whole log.
+    public string? Days { get; set; }
 }
 
 public class ActivityReport
@@ -106,7 +110,12 @@ public record LeadPayload(
     // The person's communication language, "fr" or "en": the visitor's on a waitlist sign-up,
     // the one the referring member chose (or the person's own, when known here) on a referral.
     [property: JsonPropertyName("language")] string? Language = null
-);
+)
+{
+    /// <summary>Somebody whom a member referred.</summary>
+    public static LeadPayload Referred(string name, string email, string phone, Member by, string language) =>
+        new(name, email, phone, "", "Referral from pavillon46.ch", $"{by.FirstName} {by.LastName}".Trim(), by.Email, by.ReferralCode, language);
+}
 
 public class WebhookResult
 {

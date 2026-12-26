@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
+using Pavillon46.Api.Assistant;
 using Pavillon46.Api.Configuration;
 using Pavillon46.Api.Models;
 using Pavillon46.Api.Monitoring;
@@ -27,7 +28,9 @@ builder.Services.Configure<SiteOptions>(builder.Configuration.GetSection("Site")
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection("Auth"));
 builder.Services.Configure<NewsletterOptions>(builder.Configuration.GetSection("Newsletter"));
 builder.Services.Configure<CadenceOptions>(builder.Configuration.GetSection("Cadence"));
+builder.Services.Configure<AssistantOptions>(builder.Configuration.GetSection("Assistant"));
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IActivityStore, ActivityStore>();
 builder.Services.AddSingleton<IEmailService, EmailService>();
 builder.Services.AddSingleton<IVerificationService, VerificationService>();
@@ -78,6 +81,11 @@ builder.Services.AddSingleton<MeetingCrmNotifier>();
 builder.Services.AddSingleton<IMeetingCrmNotifier>(sp => sp.GetRequiredService<MeetingCrmNotifier>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MeetingCrmNotifier>());
 builder.Services.AddSingleton<IMeetingService, MeetingService>();
+// Administrators' connections to Claude (AssistantController, AssistantGate).
+builder.Services.AddSingleton<IAssistantConnectionStore, AssistantConnectionStore>();
+// What Claude looks up (AssistantLookController).
+builder.Services.AddSingleton<ClubReader>();
+builder.Services.AddSingleton<LookNumbers>();
 // Monitoring: the /health checks, the heartbeat of the meetings CRM sweep, the
 // de-duplicated alert lines, and Application Insights when
 // APPLICATIONINSIGHTS_CONNECTION_STRING is set (Monitoring/MonitoringSetup.cs).
@@ -141,6 +149,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors();
 app.UseRouting();
+// Right after routing, so that it knows the address, and before everything that answers.
+app.UseMiddleware<AssistantGate>();
 app.MapControllers();
 app.MapHealth();
 
@@ -161,6 +171,14 @@ if (!cadenceOpts.IsConfigured())
     app.Logger.LogWarning(
         "CADENCE_ONBOARDING_SECRET is not set (or shorter than {Min} characters). The CadenceE onboarding endpoint is off.",
         CadenceOptions.MinimumSecretLength);
+}
+
+var assistantOpts = app.Services.GetRequiredService<IOptions<AssistantOptions>>().Value;
+if (!string.IsNullOrWhiteSpace(assistantOpts.HubUrl)
+    && assistantOpts.BackUrl(app.Services.GetRequiredService<IOptions<AuthOptions>>().Value) is null)
+{
+    app.Logger.LogWarning(
+        "ASSISTANT_HUB_URL is set, but nobody can connect Claude: it must be an https address without a path, and AUTH_TOKEN_SECRET a long random value of its own.");
 }
 
 await SeedInitialAdminAsync(app);
@@ -353,6 +371,12 @@ static void MapLegacyEnvVars(IConfigurationManager config)
     Map("CADENCE_ORGANIZATION_ID", "Cadence:OrganizationId");
     Map("CADENCE_CRM_URL", "Cadence:CrmUrl");
     Map("AZURE_STORAGE_MEETINGS_TABLE", "AzureStorage:MeetingsTableName");
+
+    // Connecting Claude (AssistantController). Only "true" allows changes, and a
+    // typing mistake must not stop the site from starting.
+    Map("ASSISTANT_HUB_URL", "Assistant:HubUrl");
+    var assistantChanges = (Environment.GetEnvironmentVariable("ASSISTANT_CHANGES") ?? "").Trim();
+    config["Assistant:Changes"] = string.Equals(assistantChanges, "true", StringComparison.OrdinalIgnoreCase).ToString();
 
     // Monitoring (Monitoring/MonitoringSetup.cs). Unset: Application Insights is off.
     Map("APPLICATIONINSIGHTS_CONNECTION_STRING", "ApplicationInsights:ConnectionString");

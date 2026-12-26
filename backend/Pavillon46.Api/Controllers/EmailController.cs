@@ -106,7 +106,7 @@ public class EmailController : ControllerBase
         }
 
         var fullName = $"{body.FirstName} {body.LastName}".Trim();
-        var fullPhone = $"{body.CountryCode ?? "+33"} {body.PhoneNumber}".Trim();
+        var fullPhone = MeetingRules.OneLine($"{body.CountryCode ?? "+33"} {body.PhoneNumber}", MeetingRules.MaxPhoneTextLength);
 
         // If a referral code was supplied (typed, or pre-filled from a member's
         // share link), resolve it to the referring member so Cadence sees who
@@ -128,7 +128,7 @@ public class EmailController : ControllerBase
                 // The member's referral, here too: in their portal and the admin's referrals, counted.
                 try
                 {
-                    await _referrals.RecordPendingAsync(referrer, body.FirstName ?? "", body.LastName ?? "", body.EmailAddress ?? "", fullPhone, body.Language ?? "fr", ct);
+                    await _referrals.RecordPendingAsync(referrer, NameOf(body.FirstName), NameOf(body.LastName), MeetingRules.IsEmail(applicantEmail) ? applicantEmail : "", fullPhone, body.Language ?? "fr", ct);
                 }
                 catch (Exception ex)
                 {
@@ -194,6 +194,8 @@ public class EmailController : ControllerBase
         });
     }
 
+    private static string NameOf(string? typed) => MeetingRules.OneLine(typed, MeetingRules.MaxNameLength);
+
     /// <summary>
     /// Adds the submitter to the Applicants store unless that address is there
     /// already (a referral, an earlier submission, someone the team added).
@@ -205,20 +207,15 @@ public class EmailController : ControllerBase
         try
         {
             if ((await _applicants.ListByEmailAsync(email, ct)).Count > 0) return;
-            static string Name(string? value)
-            {
-                var name = MeetingRules.OneLine(value);
-                return name.Length > MeetingRules.MaxNameLength ? name[..MeetingRules.MaxNameLength].Trim() : name;
-            }
             var now = DateTime.UtcNow.ToString("o");
             var applicant = new Applicant
             {
                 Id = Guid.NewGuid().ToString("N"),
-                FirstName = Name(body.FirstName),
-                LastName = Name(body.LastName),
+                FirstName = NameOf(body.FirstName),
+                LastName = NameOf(body.LastName),
                 Email = email,
-                Phone = MeetingRules.OneLine(phone),
-                Message = "Joined the waitlist on pavillon46.ch.",
+                Phone = phone,
+                Message = Applicant.JoinedOnTheSite,
                 ApplicationCode = PasswordHasher.GenerateApplicationCode(),
                 Status = "pending",
                 PreferredLanguage = lang,

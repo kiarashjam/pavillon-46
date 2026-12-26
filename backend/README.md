@@ -16,7 +16,7 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 | `POST` | `/api/send-verification` | public | Send a Twilio Verify SMS code. Body `{ countryCode, phoneNumber, language? }`: the SMS is in English when `language` is `"en"`, in French otherwise (Twilio's `locale`; left to itself, Twilio writes to every +41 number in German) |
 | `POST` | `/api/verify-code` | public | Check the SMS code |
 | `POST` | `/api/send-email` | public | Waitlist submission → admin notification, applicant confirmation, ACI lead webhook; the submitter is added to the Applicants store (once per address). 5 per hour per email, 30 per hour per IP (`429 rate_limited`). While meetings ask for the waitlist first, answers `booking: { link }` and the confirmation carries the booking link — see [Waitlist first](#waitlist-first-and-booking-links) |
-| `POST` | `/api/activity/log` | public | Page views and clicks from the activity tracker (rate-limited; IP hashed) |
+| `POST` | `/api/activity/log` | public | Page views and clicks from the activity tracker (rate-limited; IP hashed). The first page of a visit also says which site it came from (`referrer`: a host name, or `direct`) |
 | `GET` | `/api/activity/report` | admin or report key | Activity report. Accepts an admin token, or the `x-report-key` header matching `ACTIVITY_REPORT_KEY` |
 | `GET` `POST` | `/api/activity/daily-report` | admin or report key | Email the daily activity summary (called by the cron workflow) |
 | `GET` | `/health` | public | Health report: storage, the CadenceE meetings sync, missing settings. `200` when Healthy or Degraded, `503` when Unhealthy. `/healthz` answers the same. See [Monitoring](#monitoring) |
@@ -76,6 +76,10 @@ Conventions for adding endpoints are in [`AGENTS.md`](./AGENTS.md).
 | `POST` | `/api/admin/applicants` | admin | Add a submitter by hand |
 | `PATCH` | `/api/admin/applicants/{id}` | admin | Edit a submitter's details or status |
 | `DELETE` | `/api/admin/applicants/{id}` | admin | Delete a submitter |
+| `PUT` | `/api/admin/applicants/{id}/status` | admin | Answers one entry of the waitlist: `{ status, expected }`, both `pending`, `reviewing`, `accepted` or `declined` → `{ id, name, before, status, changed, rewarded }`. The first `accepted` gives whoever referred the person one free month. `409 changed` when it is not in the state that was expected any more, `409 already_credited` when that member has the free month for this address already |
+| `PATCH` | `/api/admin/applicants/{id}/contact` | admin | Corrects how somebody is reached: `{ version, firstName?, lastName?, phone?, city?, email? }`, only what changes, `""` empties a field → `{ changed, version, before }`. `409 changed` without the version that was read last |
+| `PATCH` | `/api/admin/members/{id}/contact` | admin | The same for a member, with `country`, `language` and `membershipStarts` (a day, `to be confirmed` or `not recorded`), and without the email address, which is their sign-in |
+| `POST` | `/api/admin/referrals` | admin | A referral by word of mouth: `{ memberId, firstName?, lastName?, email, phone?, language? }` → `{ id, status, changed, newEntry, alsoReferredBy, crmTold }`. Puts the person on the waitlist, or adds who referred them to the entry there is, and tells the CRM. `409 already_member` |
 
 ### CadenceE CRM
 
@@ -190,9 +194,10 @@ applicant's id and fails nothing. Without SendGrid it is skipped (`referral.noti
 **Referrals taken down by the team.** When "Referred by" is set in CadenceE on someone who has not
 signed yet, the `member.referrer` event records it as that member's pending referral, like one from
 the public form: once per person and member, no email to the person (the team is already in touch)
-and nothing sent back to CadenceE. The person's own waitlist row, if they have one, becomes it. If
-the team later names someone else, both stay pending until the person signs; the handoff then
-credits the one it names and closes the other as "Not retained".
+and nothing sent back to CadenceE. The person's own waitlist row, if they have one, becomes it, and
+the member's portal shows what CadenceE sent, never that row. If the team later names someone else,
+both stay pending until the person signs; the handoff then credits the one it names and closes the
+other as "Not retained".
 
 **The club's team decides who is credited**, in CadenceE ("Referred by" on the lead, then the
 conversion). When the CRM welcomes someone (`deal.onboarding`) or names their referrer later
@@ -200,8 +205,9 @@ conversion). When the CRM welcomes someone (`deal.onboarding`) or names their re
 has none (their own waitlist row becomes it, if any) — else, when it names nobody who is a member
 here, the first referral recorded here. Its referrer gets a successful referral and
 `REFERRAL_BONUS_POINTS`, once, however often the event is delivered; a referral already credited is
-never credited again or moved. The other members' open referrals of that person are closed as
-`declined` ("Not retained" in their portal, naming nobody). The referrer is found by code, then email.
+never credited again or moved. One whose acceptance was taken back since is open again. The other
+members' open referrals of that person are closed as `declined` ("Not retained" in their portal,
+naming nobody). The referrer is found by code, then email.
 
 **Referral codes** are `P46-` and three characters (`P46-7KQ`; no 0/O/1/I/L), drawn unique. Codes
 made before December 2026 start `PAV-`: they keep their characters and every lookup — the waitlist
@@ -241,18 +247,21 @@ meeting can then be `cancelled`. Bookings from before requests existed are `book
 | `GET` | `/api/meetings/booking-link?token=` | public | Checks a booking link this site signed → `{ valid, firstName, lastName, email }` or `{ valid: false }`. 60 per minute per IP |
 | `POST` | `/api/meetings/booking-link` | public | "Already on the waitlist? Get your booking link": `{ email, language }` → always `200 { ok: true }` at a set pace; emails the link only to a waitlist applicant or an active member. 3 per 15 minutes per email, 20 per hour per IP (`429 rate_limited`); `400 invalid_email` |
 | `POST` | `/api/meetings/bookings` | public | Asks for a slot: saved as a request (`status: "requested"`) that holds it until the team answers, given to one of the team who is free (the answer never says who). 10 per 15 minutes per IP, 5 per hour per email. `409 slot_unavailable`, `409 type_unavailable`; `403 waitlist_required` while the waitlist comes first and there is no valid invitation or booking link |
-| `GET` | `/api/admin/meetings/settings` | admin | Slot length, weekly hours, notice, horizon, notification addresses, waitlist first, ways to meet, the time kept free around a meeting |
+| `GET` | `/api/admin/meetings/settings` | admin | Slot length, weekly hours, notice, horizon, notification addresses, waitlist first, ways to meet, the time kept free around a meeting. `sendsEmails` is false while no mail server is configured: then no guest is told of an answer, and no test of a newsletter goes out. `tellsCrm` is false while the CRM's secret is missing: then it is not told of an answer either |
 | `PUT` | `/api/admin/meetings/settings` | admin | Change any of them (fields left out are kept): `slotMinutes`, `weekdays`, `minNoticeHours`, `horizonDays`, `notifyEmails`, `waitlistRequired` (bool), `meetingTypes` (`video`/`address`/`hotel`/`in_person`/`phone`, at least one, else `400 invalid_settings`), `buffers` (`[{ type, before, after }]`, minutes, 0–240 in steps of 5; a way left out keeps its own). Both answers also carry the read-only `bookingLinksAvailable` |
 | `GET` | `/api/admin/meetings/hosts` | admin | Who takes meetings → `{ me, meetingTypes, hosts: [{ id, name, active, weekdays, meetingTypes, days: [{ date, available, from, to }] }] }`, one entry per active admin (`active: false` until switched on) |
 | `PUT` | `/api/admin/meetings/hosts/{id}` | admin | One person's usual week (fields left out are kept): `active`, `weekdays`, `meetingTypes`, `days` (the dates that differ, the whole list, at most 180; the console sets them one date at a time, below). Any admin may set anyone's. `400 invalid_host`, `404 not_found` for an id that is not an active admin |
-| `GET` | `/api/admin/meetings/days?from=&to=` | admin | Each date (at most 92 a request) as the team set it and as the public sees it, with bookings, free slots, `people` (how many of the team can take a slot that day) and `hosts`: everyone who takes meetings, that date → `[{ id, name, there, from, to, apart, usualThere, usualFrom, usualTo, covers }]` (`apart`: set for this date, not their usual week; `covers`: their hours hold one of the date's slots) |
+| `GET` | `/api/admin/meetings/days?from=&to=&takers=` | admin | Each date (at most 92 a request) as the team set it and as the public sees it, with bookings, free slots, `people` (how many of the team can take a slot that day) and `hosts`: everyone who takes meetings, that date → `[{ id, name, there, from, to, apart, usualThere, usualFrom, usualTo, meetingTypes, covers }]` (`apart`: set for this date, not their usual week; `covers`: their hours hold one of the date's slots). With `takers=true` also who could take each free slot, by way to meet: `takers: { "10:00": { "video": [id, …] } }` |
 | `PUT` | `/api/admin/meetings/days/{date}` | admin | One date, in one request: `{ status?: "open" \| "full" \| "closed" \| "default", hosts?: [{ id, mode: "usual" \| "away" \| "there", from?, to? }] }` (one of the two is needed). `default` puts the date back on its weekday's rule; `usual` puts a person back on their usual week for it. All of it is checked before any of it is saved. Answers the date as `GET` does. `400 invalid_date`, `invalid_status`, `invalid_host`, `past` (people on a date gone by), `too_many_dates` (a person already has 180 dates that differ); `404 not_found` for an id that is not an active admin |
+| `PUT` | `/api/admin/meetings/days` | admin | Many dates at once: `{ from, to?, weekdays?: [1 to 7], status?, hosts? }`, at most 62 days from today on → `{ changed, days: [{ date, changes, before, after, meetings }], hints }`. Everything is checked before anything is saved. Nobody gets an email, and what is booked stays |
+| `POST` | `/api/admin/meetings/days/preview` | admin | The same answer, with nothing saved |
 | `GET` | `/api/admin/meetings/bookings?from=&to=&status=` | admin | Bookings, upcoming first (soonest at the top), then past ones; `status` is `all` (default), `requested`, `booked`, `declined` or `cancelled`. Also `upcoming` (confirmed meetings ahead) and `requested` (requests still to come that nobody answered, whatever the filter) |
-| `POST` | `/api/admin/meetings/bookings/{id}/approve` | admin | Approves a request: the meeting is `booked`, the person gets the confirmation, the CRM is told → `{ booking, emailed }`. `409 past` once its time has gone by, `409 not_pending` when it was already declined or cancelled, `404 not_found`. Approving one already approved changes nothing and sends nothing |
-| `POST` | `/api/admin/meetings/bookings/{id}/decline` | admin | Declines a request: frees the slot, asks the person to choose another time, tells the CRM → `{ booking, emailed }`. `409 not_pending` when it was already approved, `404 not_found` |
+| `POST` | `/api/admin/meetings/bookings/{id}/approve` | admin | Approves a request: the meeting is `booked`, the person gets the confirmation, the CRM is told → `{ booking, changed, emailed }`. `409 past` once its time has gone by, `409 not_pending` when it was already declined or cancelled, `404 not_found`. Approving one already approved changes nothing and sends nothing (`changed: false`) |
+| `POST` | `/api/admin/meetings/bookings/{id}/decline` | admin | Declines a request: frees the slot, asks the person to choose another time, tells the CRM → `{ booking, changed, emailed }`. `409 not_pending` when it was already approved, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/host` | admin | `{ hostId }`: gives a request or a confirmed meeting to another of the team → `{ booking }`. Nothing is sent to the guest. `409 host_busy` when they have another meeting too close, `409 closed` for a declined or cancelled one, `400 unknown_host` for someone who takes no meetings, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/cancel` | admin | Cancels a confirmed meeting: frees the slot, emails the person, tells the CRM. `409 not_confirmed` for a request (approve or decline it), `409 already_cancelled`, `404 not_found` |
 | `POST` | `/api/admin/meetings/bookings/{id}/resend` | admin | "Send again": one attempt now to bring CadenceE up to date with the booking, even after a refusal → `{ booking, synced }` |
+| `POST` | `/api/admin/meetings/booking-links` | admin | `{ kind: "member" \| "applicant", id }`: emails this person their booking link, to the address on their record → `{ to, language, sent, validUntil }`. `409` `not_active`, `declined`, `no_email`, `sent_already` (less than a day ago), `links_unavailable` or `email_not_configured` |
 
 **The rules** (`MeetingCalendar`). Settings default to 45-minute slots, Monday to Friday 10:00–18:00
 (Saturday and Sunday closed, their hours kept), 24 hours' notice, 60 days ahead. A day's slots start
@@ -481,11 +490,58 @@ ever sent. The email is never logged: log lines carry the member id and `by=acco
 | `POST` | `/api/admin/newsletters/draft-ai` | admin | Draft FR/EN copy and a cover photo from a brief (Claude + Unsplash) |
 | `GET` | `/api/admin/newsletters/{id}` | admin | Get one newsletter |
 | `PUT` | `/api/admin/newsletters/{id}` | admin | Update (refused while a send is running) |
+| `PUT` | `/api/admin/newsletters/{id}/draft` | admin | Changes the words of a draft: `{ version, titleFr?, titleEn?, bodyFr?, bodyEn?, tag? }`, only what changes → `{ changed, version, before }`. `409 not_draft` once it is published, `409 changed` without the version that was read last |
 | `DELETE` | `/api/admin/newsletters/{id}` | admin | Delete (refused while a send is running) |
 | `POST` | `/api/admin/newsletters/{id}/publish` | admin | Show it in the member portal |
 | `POST` | `/api/admin/newsletters/{id}/unpublish` | admin | Hide it from the member portal |
 | `POST` | `/api/admin/newsletters/{id}/send` | admin | Email it to every active, opted-in member — or only to `testEmails` when given. A list with no valid address is refused |
 | `POST` | `/api/admin/newsletters/{id}/resend-failed` | admin | Retry only the recipients the last real send recorded as failed |
+| `POST` | `/api/admin/newsletters/{id}/test-to-me` | admin | `{ language: "fr" \| "en" }`: one test, to the administrator who asks and nobody else → `{ to, language, sent }`. 10 an hour |
+
+### Claude
+
+An administrator can let their own Claude use the console, on `/admin/connect-claude`. Claude never
+gets a password: signed in as always, the administrator presses "Allow", and the server that connects
+Claude turns a one-time code into a key for this one person, and the key into sessions of ten minutes.
+**All of it is closed (`403 not_open`) until `ASSISTANT_HUB_URL` is set**
+([settings](#connecting-claude)). Addresses, fields, `errorType`s and lifetimes are shared with the
+company's other systems: change them only together.
+
+| Verb | Route | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/assistant` | admin | Who is signed in, whether changes are on offer, their open connections → `{ open, changes, cancelTo, signInAgain, account, connections: [{ access, since, lastUsed, until }] }`. `signInAgain`: they signed in more than ten minutes ago, so the page asks for that first |
+| `POST` | `/api/assistant/allow` | admin | `{ challenge, access: "read" \| "change" }` → `{ continueTo }`: where the browser goes, with a code that works once and for two minutes. `403 sign_in_again` when they signed in more than ten minutes ago, `403 account_not_ready` while they still have a temporary password, `403 changes_off`, `400 invalid` |
+| `DELETE` | `/api/assistant` | admin | Ends all their connections, at once |
+| `POST` | `/api/assistant/connect` | code + verifier | `{ code, verifier }` → `{ key, access, account }`. `400 invalid` for a code or verifier that is wrong, used or too old |
+| `POST` | `/api/assistant/session` | key | `{ key, access }` → `{ token, expiresAt }`. `401 connection_ended` whatever ended it, `403 account_not_ready`, `403 changes_off` |
+| `GET` | `/api/assistant/look/record/{kind}/{id}` | admin | One `member`, `applicant`, `meeting`, `newsletter` or `colleague` with everything that belongs to it: the same person's other rows, who referred whom, and what happened |
+| `POST` | `/api/assistant/look/search` | admin | `{ words, kinds?, take? }`: finds records by what somebody said, also when a name is spelt as it was heard. Each hit says how well it fits (`exact`, `close`, `weak`) |
+| `POST` | `/api/assistant/look/people`, `/meetings` | admin | Members and the waitlist, or meetings: filtered, counted, in groups, page by page. Words that name a town come with the number of people who gave none (`townUnknown`). Who counts as a member comes with what they have in common with the account (`whyMember`), and with whose it is when that is another name (`memberName`). A meeting to come says who else could take it (`couldTake`) and what speaks against the rest of the team (`whyNot`). Of meetings, `status: "planned"` leaves out the declined and cancelled ones and says how many those are (`calledOff`) |
+| `POST` | `/api/assistant/look/numbers` | admin | `{ what, from?, to?, by? }`: waitlist, referrals, members, meetings, newsletters or visitors in a period, beside the period before (a month that is not over beside the same days of the month before, a week beside the same weekdays of the week before). Visitors come with the five pages and the five sources that had most of them (`top`), with the days without a single visit, and with a week or more of the very same number each day (`sameEveryDay`), as a program makes it |
+| `POST` | `/api/assistant/look/news` | admin | `{ since, until?, take? }`: what happened between the two, `until` not included. What the administrator did is counted (`mine`) and not listed; what matters to them most comes first |
+
+`connect` and `session` allow 60 calls a minute per IP together (`429 rate_limited`).
+
+- **What such a session reaches** is decided in one place, before anything answers: `AssistantGate`
+  lets it through to the addresses in `AssistantAddresses` (one list for looking things up, one for
+  changes) and refuses everything else with `403 not_for_assistant`, addresses added later included.
+  The list is a security decision: read the whole answer of an address before adding it. An allowed
+  change is logged as `assistant.change`, with the ids of the administrator and the connection.
+- **What Claude may change**, each time after the administrator said yes to the exact change: answer,
+  cancel or hand over a meeting, send it to the CRM again, open or close days, email a booking link,
+  answer the waitlist, note a referral, correct contact details, write a newsletter draft and send a
+  test of it to the administrator. **What it may not:** publish or send a newsletter, delete anything,
+  change a member's email address, accounts or settings. It is never shown the notes about a member,
+  the reference of a contract, a password or a colleague's email address.
+- **One person** is every row with the same email address. A row under another first name is still
+  listed, with its own name, but its phone and its words are not given as the person's.
+- **The search** (`Assistant/Search.cs`, with its examples in `cases.json`) is the same file, letter
+  for letter, in the other systems that Claude looks through, so that a name is found everywhere in
+  the same way. Change it in all of them or in none.
+- **A connection** lasts ninety days. "Disconnect", a new password or a closed account ends it, and a
+  session that is already open stops at its next request. To end all of them at once, for example
+  after a break-in, set a new `AUTH_TOKEN_SECRET`, and never put an old one back: its connections
+  would work again. Of codes and keys only a hash is kept.
 
 ## Monitoring
 
@@ -600,6 +656,15 @@ Optional:
 
 Emails need SendGrid; without it the booking still succeeds and the missing emails are logged.
 
+### Connecting Claude
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `ASSISTANT_HUB_URL` | To turn it on | The address of the server that connects Claude, e.g. `https://hub.example.com`: `https`, no path (plain `http` only for `localhost`). Empty: closed. Emptying it later is a pause: what was connected works again once it is set again. Closed too while `AUTH_TOKEN_SECRET` is empty, shorter than 32 characters or a value from this repository, because then anyone could sign a session (logged as a warning at startup) |
+| `ASSISTANT_CHANGES` | No | `true` also offers changes, such as answering meeting requests, the waitlist and the calendar ([the whole list](#claude)). Without it, Claude only looks things up, also over connections made with changes |
+
+The connections are in the table `AssistantConnections`.
+
 ### Member interests
 
 No setting of its own: the portal's "My interests" page works once `CADENCE_CRM_URL`,
@@ -662,3 +727,12 @@ dotnet run
 
 The API listens on `http://localhost:5246`. CORS is open to `http://localhost:5173`
 (the Vite dev server) by default.
+
+## Tests
+
+```bash
+cd backend
+dotnet test Pavillon46.Api.Tests
+```
+
+They run the whole API in memory and reach nothing outside. So far they cover little more than [Claude](#claude).

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Pavillon46.Api.Assistant;
 using Pavillon46.Api.Localization;
 using Pavillon46.Api.Models;
 
@@ -19,9 +20,10 @@ public interface IMeetingService
     /// The team's answer to a request. Approving confirms the meeting and emails
     /// the person the confirmation; declining frees the slot and emails them a
     /// link to choose another time. Either way the CRM is told. Null when there
-    /// is no such booking.
+    /// is no such booking. <paramref name="by"/> is the admin's id, or empty when
+    /// the answer was given in the CRM.
     /// </summary>
-    Task<MeetingDecisionResult?> DecideAsync(string id, bool approve, CancellationToken ct = default);
+    Task<MeetingDecisionResult?> DecideAsync(string id, bool approve, string by, CancellationToken ct = default);
 
     /// <summary>The booking with this id, as stored; null when there is none.</summary>
     Task<MeetingBooking?> FindBookingAsync(string id, CancellationToken ct = default);
@@ -40,11 +42,29 @@ public interface IMeetingService
     /// </summary>
     Task<(MeetingBooking Booking, string? Refusal)?> AssignHostAsync(string id, string hostId, CancellationToken ct = default);
 
-    /// <summary>Cancels a confirmed meeting, frees its slot, emails the person and tells the CRM. Null when there is no such booking.</summary>
-    Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, CancellationToken ct = default);
+    /// <summary>
+    /// Who could take a meeting, for as many of them as asked: the calendar is
+    /// read once. Only "another meeting too close" is refused by
+    /// <see cref="AssignHostAsync"/>; the rest the team may decide otherwise.
+    /// </summary>
+    Task<WhoCouldTake> CouldTakeAsync(CancellationToken ct = default);
 
-    /// <summary>Sets a date's status ("open", "full", "closed", or "default" to follow its weekday again).</summary>
-    Task SetDayAsync(DateOnly date, string status, CancellationToken ct = default);
+    /// <summary>
+    /// Cancels a confirmed meeting still to come, frees its slot, emails the person
+    /// and tells the CRM. Null when there is no such booking; otherwise the booking,
+    /// with a refusal when it stays as it was: "not_confirmed" (still a request),
+    /// "already_cancelled" (or declined) or "past".
+    /// </summary>
+    Task<MeetingDecisionResult?> CancelAsync(string id, string by, CancellationToken ct = default);
+
+    /// <summary>
+    /// Sets dates apart: their status ("open", "full", "closed", "default" to follow
+    /// their weekday again, or null to leave it), and the people given, whose dates
+    /// the caller changed. Returns the dates as they were and as they are now; with
+    /// <paramref name="save"/> false nothing is saved, and they are as they would be.
+    /// </summary>
+    Task<(List<MeetingCalendar.DayPlan> Before, List<MeetingCalendar.DayPlan> After)> SetDaysAsync(
+        IReadOnlyList<DateOnly> dates, string? status, IReadOnlyList<MeetingHost> people, bool save, CancellationToken ct = default);
 
     /// <summary>
     /// "Already on the waitlist? Get your booking link": emails one to a waitlist
@@ -55,12 +75,24 @@ public interface IMeetingService
     Task SendBookingLinkAsync(string email, string language, CancellationToken ct = default);
 
     /// <summary>
+    /// The same, for a member or an entry of the waitlist that the team names, and answered with
+    /// what became of it. A second one within a day is refused: a repeated call is not a second email.
+    /// </summary>
+    Task<BookingLinkSent> SendBookingLinkToAsync(string kind, string id, CancellationToken ct = default);
+
+    /// <summary>
     /// The booking link for someone who has just joined the waitlist, while the
     /// meeting settings ask for the waitlist first; null otherwise, or when links
     /// cannot be signed.
     /// </summary>
     Task<(string Token, string Url)?> WaitlistBookingLinkAsync(string email, string firstName, string lastName, string language, CancellationToken ct = default);
 }
+
+/// <summary>Everyone who takes meetings, with what speaks against giving them this one (null: nothing).</summary>
+public delegate List<(MeetingHost Host, string? Against)> WhoCouldTake(MeetingBooking booking);
+
+/// <summary>A booking link that the team had sent. <see cref="ValidUntil"/> is a Swiss day; without <see cref="Sent"/> there is none.</summary>
+public sealed record BookingLinkSent(string Id, string Name, string To, string Language, bool Sent, string? ValidUntil);
 
 public sealed record MeetingBookingResult(
     MeetingBooking? Booking,
@@ -106,6 +138,9 @@ public class MeetingService : IMeetingService
     private readonly ILogger<MeetingService> _logger;
     private readonly SemaphoreSlim _bookingGate = new(1, 1);
 
+    // When the team last had a booking link sent to an address.
+    private readonly Dictionary<string, DateTime> _linksSent = new(StringComparer.OrdinalIgnoreCase);
+
     public MeetingService(
         IMeetingStore store,
         IMeetingInviteService invites,
@@ -132,26 +167,41 @@ public class MeetingService : IMeetingService
 
     public async Task<(MeetingSettings Settings, List<MeetingCalendar.DayPlan> Days)> PlanAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
     {
+        var calendar = await ReadCalendarAsync(ct);
+        return (calendar.Settings, calendar.Plan(Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays)));
+    }
+
+    /// <summary>All that decides how a date looks, read once.</summary>
+    private sealed record Calendar(
+        MeetingSettings Settings,
+        Dictionary<string, MeetingDayOverride> Overrides,
+        ILookup<string, MeetingBooking> Bookings,
+        List<MeetingHost> Hosts,
+        DateTime Now)
+    {
+        public List<MeetingCalendar.DayPlan> Plan(IEnumerable<DateOnly> dates) => dates.Select(date =>
+        {
+            var key = MeetingCalendar.FormatDate(date);
+            return MeetingCalendar.PlanDay(date, Settings, Overrides.GetValueOrDefault(key), Bookings[key], Now, Hosts);
+        }).ToList();
+    }
+
+    private async Task<Calendar> ReadCalendarAsync(CancellationToken ct)
+    {
         var settings = await _store.GetSettingsAsync(ct);
         var overrides = (await _store.ListDayOverridesAsync(ct))
             .Where(o => !string.IsNullOrEmpty(o.Id))
             .GroupBy(o => o.Id).ToDictionary(g => g.Key, g => g.Last());
         var bookings = (await _store.ListBookingsAsync(ct)).Where(b => b.HoldsSlot()).ToLookup(b => b.Date);
-        var hosts = await ActiveHostsAsync(ct);
-        var now = DateTime.UtcNow;
-
-        var days = new List<MeetingCalendar.DayPlan>();
-        for (var d = from; d <= to; d = d.AddDays(1))
-        {
-            var key = MeetingCalendar.FormatDate(d);
-            days.Add(MeetingCalendar.PlanDay(d, settings, overrides.GetValueOrDefault(key), bookings[key], now, hosts));
-        }
-        return (settings, days);
+        return new Calendar(settings, overrides, bookings, await ActiveHostsAsync(ct), DateTime.UtcNow);
     }
 
-    public async Task<List<MeetingHost>> ActiveHostsAsync(CancellationToken ct = default)
+    public async Task<List<MeetingHost>> ActiveHostsAsync(CancellationToken ct = default) =>
+        await ActiveAsync(await _store.ListHostsAsync(ct), ct);
+
+    private async Task<List<MeetingHost>> ActiveAsync(IEnumerable<MeetingHost> all, CancellationToken ct)
     {
-        var hosts = (await _store.ListHostsAsync(ct)).Where(h => h.Active).ToList();
+        var hosts = all.Where(h => h.Active).ToList();
         if (hosts.Count == 0) return hosts;
         // A host is an admin: one whose account was removed or switched off
         // takes no meeting, whatever their saved hours say.
@@ -297,7 +347,7 @@ public class MeetingService : IMeetingService
         return new MeetingBookingResult(booking, 200, null, null);
     }
 
-    public async Task<MeetingDecisionResult?> DecideAsync(string id, bool approve, CancellationToken ct = default)
+    public async Task<MeetingDecisionResult?> DecideAsync(string id, bool approve, string by, CancellationToken ct = default)
     {
         var wanted = approve ? MeetingStatuses.Booked : MeetingStatuses.Declined;
         string? refusal = null;
@@ -314,13 +364,14 @@ public class MeetingService : IMeetingService
             }
             // "Your meeting is confirmed" for a time already gone would only
             // confuse; such a request can still be declined.
-            if (approve && DateTimeOffset.TryParse(MeetingCalendar.StartsAt(b.Date, b.Time), out var starts) && starts < DateTimeOffset.UtcNow)
+            if (approve && IsPast(b))
             {
                 refusal = "past";
                 return false;
             }
             b.Status = wanted;
             b.DecidedAt = DateTime.UtcNow.ToString("o");
+            b.DecidedBy = by;
             // A new event for the CRM: it gets its own attempts, even if an
             // earlier post was refused.
             b.CrmHalted = false;
@@ -339,6 +390,9 @@ public class MeetingService : IMeetingService
             : await _emails.SendDeclinedAsync(booking, CancellationToken.None);
         return new MeetingDecisionResult(booking, true, emailed);
     }
+
+    private static bool IsPast(MeetingBooking b) =>
+        DateTimeOffset.TryParse(MeetingCalendar.StartsAt(b.Date, b.Time), out var starts) && starts < DateTimeOffset.UtcNow;
 
     public Task<MeetingBooking?> FindBookingAsync(string id, CancellationToken ct = default) =>
         string.IsNullOrWhiteSpace(id) ? Task.FromResult<MeetingBooking?>(null) : _store.GetBookingAsync(id.Trim(), ct);
@@ -377,6 +431,28 @@ public class MeetingService : IMeetingService
         }
     }
 
+    public async Task<WhoCouldTake> CouldTakeAsync(CancellationToken ct = default)
+    {
+        var calendar = await ReadCalendarAsync(ct);
+        return booking =>
+        {
+            if (!MeetingCalendar.TryParseDate(booking.Date, out var date) || !MeetingCalendar.TryParseTime(booking.Time, out var time)) return new();
+            var (start, end) = (MeetingCalendar.FormatTime(time), MeetingCalendar.FormatTime(time.AddMinutes(booking.DurationMinutes)));
+            var day = calendar.Plan(new[] { date })[0].Team.ToDictionary(p => p.Id);
+            return calendar.Hosts.Select(host =>
+            {
+                var there = day[host.Id];
+                return (host,
+                    MeetingCalendar.HostIsBusy(booking, host.Id, calendar.Settings, calendar.Bookings[booking.Date]) ? "has another meeting too close to it"
+                    : !there.There ? "is away that day"
+                    // Times as "HH:mm" sort as they read.
+                    : string.CompareOrdinal(start, there.From) < 0 || string.CompareOrdinal(end, there.To) > 0 ? $"is there only from {there.From} to {there.To}"
+                    : !host.MeetingTypes.Contains(MeetingKinds.Of(booking.MeetingType)) ? "does not meet this way"
+                    : null);
+            }).ToList();
+        };
+    }
+
     /// <summary>The notification addresses, with the host's own added (once) when the booking has one.</summary>
     private async Task<List<string>> WithHostAsync(List<string> notify, string hostId)
     {
@@ -397,24 +473,28 @@ public class MeetingService : IMeetingService
         }
     }
 
-    public async Task<(MeetingBooking Booking, bool Emailed)?> CancelAsync(string id, CancellationToken ct = default)
+    public async Task<MeetingDecisionResult?> CancelAsync(string id, string by, CancellationToken ct = default)
     {
         MeetingBooking? booking;
-        var changed = false;
+        string? refusal = null;
         await _bookingGate.WaitAsync(ct);
         try
         {
             booking = await _store.UpdateBookingAsync(id, b =>
             {
-                if (!b.IsBooked()) return false;
+                // Only a confirmed meeting is cancelled; a request is declined instead,
+                // which tells the person something else. One that took place stays:
+                // its guest would be told that it will not.
+                refusal = b.IsRequested() ? "not_confirmed" : !b.IsBooked() ? "already_cancelled" : IsPast(b) ? "past" : null;
+                if (refusal is not null) return false;
                 b.Status = MeetingStatuses.Cancelled;
                 b.CancelledAt = DateTime.UtcNow.ToString("o");
+                b.CancelledBy = by;
                 // A new event for the CRM: it gets its own attempts, even if an
                 // earlier post was refused.
                 b.CrmHalted = false;
                 b.CrmFailedRounds = 0;
                 b.CrmNextAttemptAt = "";
-                changed = true;
                 return true;
             }, ct);
         }
@@ -423,32 +503,43 @@ public class MeetingService : IMeetingService
             _bookingGate.Release();
         }
         if (booking is null) return null;
-        if (!changed) return (booking, false);
+        if (refusal is not null) return new MeetingDecisionResult(booking, false, false, refusal);
 
         _logger.LogInformation("meetings.cancelled booking={Booking}", booking.Id);
         _crm.Enqueue(booking.Id);
-        var emailed = await _emails.SendCancellationAsync(booking, CancellationToken.None);
-        return (booking, emailed);
+        return new MeetingDecisionResult(booking, true, await _emails.SendCancellationAsync(booking, CancellationToken.None));
     }
 
-    public async Task SetDayAsync(DateOnly date, string status, CancellationToken ct = default)
+    public async Task<(List<MeetingCalendar.DayPlan> Before, List<MeetingCalendar.DayPlan> After)> SetDaysAsync(
+        IReadOnlyList<DateOnly> dates, string? status, IReadOnlyList<MeetingHost> people, bool save, CancellationToken ct = default)
     {
-        var settings = await _store.GetSettingsAsync(ct);
-        var weekday = settings.Weekdays.First(w => w.Day == MeetingCalendar.IsoDay(date));
-        var key = MeetingCalendar.FormatDate(date);
-        // The same as the weekday rule needs no override: dropping it keeps the
-        // date following its weekday if the weekly hours change later.
-        if (status == "default" || status == (weekday.Open ? "open" : "closed"))
+        var calendar = await ReadCalendarAsync(ct);
+        var overrides = new Dictionary<string, MeetingDayOverride>(calendar.Overrides);
+        foreach (var date in status is null ? Array.Empty<DateOnly>() : dates)
         {
-            await _store.DeleteDayOverrideAsync(key, ct);
-            return;
+            var key = MeetingCalendar.FormatDate(date);
+            var weekday = calendar.Settings.Weekdays.First(w => w.Day == MeetingCalendar.IsoDay(date));
+            // The same as the weekday rule needs no override: dropping it keeps the
+            // date following its weekday if the weekly hours change later.
+            if (status == "default" || status == (weekday.Open ? "open" : "closed")) overrides.Remove(key);
+            else overrides[key] = new MeetingDayOverride { Id = key, Status = status!, UpdatedAt = DateTime.UtcNow.ToString("o") };
         }
-        await _store.SaveDayOverrideAsync(new MeetingDayOverride
+        var others = (await _store.ListHostsAsync(ct)).Where(h => people.All(p => p.Id != h.Id));
+        var changed = calendar with { Overrides = overrides, Hosts = await ActiveAsync(others.Concat(people), ct) };
+        var (before, after) = (calendar.Plan(dates), changed.Plan(dates));
+        if (!save) return (before, after);
+
+        // From here to the end, also when the caller goes away: half of the dates
+        // set would be worse than none.
+        foreach (var key in dates.Select(MeetingCalendar.FormatDate))
         {
-            Id = key,
-            Status = status,
-            UpdatedAt = DateTime.UtcNow.ToString("o"),
-        }, ct);
+            var day = overrides.GetValueOrDefault(key);
+            if (day?.Status == calendar.Overrides.GetValueOrDefault(key)?.Status) continue;
+            if (day is null) await _store.DeleteDayOverrideAsync(key, CancellationToken.None);
+            else await _store.SaveDayOverrideAsync(day, CancellationToken.None);
+        }
+        foreach (var host in people) await _store.SaveHostAsync(host, CancellationToken.None);
+        return (before, after);
     }
 
     public async Task SendBookingLinkAsync(string email, string language, CancellationToken ct = default)
@@ -474,20 +565,62 @@ public class MeetingService : IMeetingService
                 return;
             }
 
-            lang = EmailTranslations.NormalizeLang(string.IsNullOrWhiteSpace(lang) ? language : lang);
-            var token = _links.Create(address.Trim(), first, last);
-            if (token is null)
-            {
-                _logger.LogWarning("meetings.link.unavailable {Kind}={Id}", kind, id);
-                return;
-            }
-            var sent = await _emails.SendBookingLinkAsync(address.Trim(), first, lang, LinkUrl(token, lang), ct);
-            _logger.LogInformation("meetings.link.issued {Kind}={Id} lang={Lang} emailed={Emailed}", kind, id, lang, sent);
+            await EmailLinkAsync(kind!, id, address.Trim(), first, last, EmailTranslations.NormalizeLang(string.IsNullOrWhiteSpace(lang) ? language : lang), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning("meetings.link.failed error={Error}", ex.GetType().Name);
         }
+    }
+
+    /// <summary>Whether it was sent.</summary>
+    private async Task<bool> EmailLinkAsync(string kind, string id, string email, string first, string last, string lang, CancellationToken ct)
+    {
+        if (_links.Create(email, first, last) is not { } token)
+        {
+            _logger.LogWarning("meetings.link.unavailable {Kind}={Id}", kind, id);
+            return false;
+        }
+        var sent = await _emails.SendBookingLinkAsync(email, first, lang, LinkUrl(token, lang), ct);
+        _logger.LogInformation("meetings.link.issued {Kind}={Id} lang={Lang} emailed={Emailed}", kind, id, lang, sent);
+        return sent;
+    }
+
+    public async Task<BookingLinkSent> SendBookingLinkToAsync(string kind, string id, CancellationToken ct = default)
+    {
+        static Refusal Not(string errorType, string message, int status = StatusCodes.Status409Conflict) => new(errorType, message, status);
+
+        // The same people as when they ask for it themselves on the booking page.
+        string first, last, email, lang;
+        if (kind == "member")
+        {
+            var member = await _members.GetByIdAsync(id, ct) ?? throw Not("not_found", "There is no such member.", StatusCodes.Status404NotFound);
+            (first, last, email, lang) = (member.FirstName, member.LastName, member.Email.Trim(), member.PreferredLanguage);
+            if (!string.Equals(member.Status, "active", StringComparison.OrdinalIgnoreCase)) throw Not("not_active", $"The account of {first} {last} is not active.");
+        }
+        else
+        {
+            var applicant = await _applicants.GetByIdAsync(id, ct) ?? throw Not("not_found", "There is no such entry on the waitlist.", StatusCodes.Status404NotFound);
+            (first, last, email, lang) = (applicant.FirstName, applicant.LastName, applicant.Email.Trim(), applicant.PreferredLanguage);
+            if (string.Equals(applicant.Status, "declined", StringComparison.OrdinalIgnoreCase)) throw Not("declined", $"{first} {last} was declined on the waitlist.");
+        }
+        if (!MeetingRules.IsEmail(email)) throw Not("no_email", $"There is no email address for {first} {last}.");
+        if (!_links.IsAvailable) throw Not("links_unavailable", "This site cannot make booking links at the moment.");
+        if (!_emails.IsConfigured) throw Not("email_not_configured", "This site cannot send emails at the moment.");
+
+        var now = DateTime.UtcNow;
+        lock (_linksSent)
+        {
+            if (_linksSent.TryGetValue(email, out var before) && now - before < TimeSpan.FromDays(1))
+                throw Not("sent_already", $"{first} {last} was sent a booking link less than a day ago. It still works.");
+            _linksSent[email] = now;
+        }
+
+        // From here on it is sent, also when the caller hangs up.
+        lang = EmailTranslations.NormalizeLang(lang);
+        var sent = await EmailLinkAsync(kind, id, email, first, last, lang, CancellationToken.None);
+        if (!sent) lock (_linksSent) _linksSent.Remove(email);
+        return new BookingLinkSent(id, $"{first} {last}".Trim(), email, lang, sent, sent ? MeetingCalendar.FormatDate(MeetingCalendar.TodayInZurich(now + MeetingLinkTokenService.Lifetime)) : null);
     }
 
     public async Task<(string Token, string Url)?> WaitlistBookingLinkAsync(string email, string firstName, string lastName, string language, CancellationToken ct = default)

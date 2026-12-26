@@ -119,6 +119,13 @@ public class NewsletterSendAudit
     // Human-readable error lines, capped at 20 by NewsletterSender so an
     // outage can't blow up storage or the response payload.
     public List<string> Errors { get; set; } = new();
+
+    public NewsletterSendAudit WithoutErrors()
+    {
+        var copy = (NewsletterSendAudit)MemberwiseClone();
+        copy.Errors = new();
+        return copy;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -147,6 +154,21 @@ public record UpdateNewsletterRequest(
     string? CoverImageKeyword,
     string? SourceBrief
 );
+
+// New words for a draft. What is left out stays, and any other field is refused. Version is the
+// UpdatedAt of the draft that the caller read: a colleague may have saved since.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record ChangeDraftRequest(string? Version, string? TitleFr, string? TitleEn, string? BodyFr, string? BodyEn, string? Tag);
+
+// "fr" or "en". There is no field for an address: it goes to who asks.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record TestToMeRequest(string? Language);
+
+/// <summary>The words of a newsletter, as they were before a change.</summary>
+public record NewsletterWords(string TitleFr, string TitleEn, string BodyFr, string BodyEn, string Tag)
+{
+    public static NewsletterWords Of(Newsletter n) => new(n.TitleFr, n.TitleEn, n.BodyFr, n.BodyEn, n.Tag);
+}
 
 public record AiDraftRequest(string? Brief, string? Tone);
 

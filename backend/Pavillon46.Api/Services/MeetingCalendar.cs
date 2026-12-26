@@ -231,6 +231,8 @@ public static class MeetingCalendar
         bool UsualThere,
         string UsualFrom,
         string UsualTo,
+        // The ways on offer that they meet, in the page's order.
+        IReadOnlyList<string> Kinds,
         // Their hours hold at least one of the date's slots, one of the ways on
         // offer. False for someone there: nobody can book them that date.
         bool Covers);
@@ -280,13 +282,14 @@ public static class MeetingCalendar
             if (apart is not null)
                 there = apart.Available && TryParseTime(apart.From, out from) && TryParseTime(apart.To, out to) && to > from;
 
+            var kinds = (h.MeetingTypes ?? new()).Where(offered.Contains).ToHashSet();
             team.Add(new Presence(h.Id, h.Name ?? "",
                 there, there ? FormatTime(from) : "", there ? FormatTime(to) : "",
                 Apart: apart is not null,
                 usualThere, usualHours ? FormatTime(usualFrom) : "", usualHours ? FormatTime(usualTo) : "",
+                MeetingKinds.All.Where(kinds.Contains).ToList(),
                 Covers: false));
             if (!there) continue;
-            var kinds = (h.MeetingTypes ?? new()).Where(offered.Contains).ToHashSet();
             people.Add(new Person(h.Id, h.Name ?? "", Minutes(from), Minutes(to), kinds, TakesAll: false));
         }
         return (people, team);

@@ -37,6 +37,11 @@ public class AdminNewslettersController : ControllerBase
     // addresses in one request is a mistake or an abuse of the endpoint.
     private const int MaxTestRecipients = 10;
 
+    // Tests that an administrator sends to themselves through /test-to-me.
+    private const string TestToMeBucket = "newsletter-test-to-me";
+    private const int TestToMeLimit = 10;
+    private const int TestToMeWindowMs = 60 * 60 * 1000;
+
     // First of the two idempotency layers: an in-process, per-newsletter gate.
     // A double-clicked Send arrives twice within milliseconds — far too fast for
     // the second request to see the first one's persisted claim — so the cheap
@@ -49,6 +54,7 @@ public class AdminNewslettersController : ControllerBase
 
     private readonly INewsletterStore _newsletters;
     private readonly IMemberStore _members;
+    private readonly IAdminStore _admins;
     private readonly INewsletterSender _sender;
     private readonly INewsletterAiService _ai;
     private readonly KeyedRateLimiter _rateLimiter;
@@ -59,6 +65,7 @@ public class AdminNewslettersController : ControllerBase
     public AdminNewslettersController(
         INewsletterStore newsletters,
         IMemberStore members,
+        IAdminStore admins,
         INewsletterSender sender,
         INewsletterAiService ai,
         KeyedRateLimiter rateLimiter,
@@ -68,6 +75,7 @@ public class AdminNewslettersController : ControllerBase
     {
         _newsletters = newsletters;
         _members = members;
+        _admins = admins;
         _sender = sender;
         _ai = ai;
         _rateLimiter = rateLimiter;
@@ -95,6 +103,10 @@ public class AdminNewslettersController : ControllerBase
             .OrderByDescending(n => n.CreatedAt, StringComparer.Ordinal)
             .Select(n => NewsletterDto.From(n, audienceCount))
             .ToList();
+        // The mail service's error texts can name people: Claude gets the counts of a send.
+        if (HttpContext.GetAssistant() is not null)
+            foreach (var n in ordered)
+                (n.LastSend, n.LastTestSend) = (n.LastSend?.WithoutErrors(), n.LastTestSend?.WithoutErrors());
 
         return Ok(new
         {
@@ -196,6 +208,44 @@ public class AdminNewslettersController : ControllerBase
         newsletter.UpdatedAt = DateTime.UtcNow.ToString("o");
         await _newsletters.UpsertAsync(newsletter, ct);
         return Ok(NewsletterDto.From(newsletter, await ComputeAudienceCountAsync(ct)));
+    }
+
+    /// <summary>
+    /// Changes the words of a draft, and only while it is still as the caller read it: PUT {id}
+    /// above also changes what members see already, and the last one to save wins there. Answers
+    /// the words as they were, because the site does not keep them.
+    /// </summary>
+    [HttpPut("{id}/draft")]
+    public async Task<IActionResult> ChangeDraft(string id, [FromBody] ChangeDraftRequest body, CancellationToken ct)
+    {
+        var known = await _newsletters.GetByIdAsync(id, ct);
+        var (newsletter, etag) = await _newsletters.GetWithEtagAsync(known?.Id ?? "", ct);
+        if (newsletter is null) return NotFound(new { message = "There is no such newsletter.", errorType = "not_found" });
+        if (!string.Equals(newsletter.Status, "draft", StringComparison.OrdinalIgnoreCase))
+            return Conflict(new { message = $"Only a draft can be changed like this. This newsletter is {newsletter.Status}.", errorType = "not_draft" });
+        if (SendInFlightConflict(newsletter) is { } inFlight) return inFlight;
+
+        var before = NewsletterWords.Of(newsletter);
+        newsletter.TitleFr = body.TitleFr?.Trim() ?? before.TitleFr;
+        newsletter.TitleEn = body.TitleEn?.Trim() ?? before.TitleEn;
+        newsletter.BodyFr = body.BodyFr?.Trim() ?? before.BodyFr;
+        newsletter.BodyEn = body.BodyEn?.Trim() ?? before.BodyEn;
+        newsletter.Tag = body.Tag?.Trim() ?? before.Tag;
+        var invalid = ValidateBody(
+            newsletter.TitleFr, newsletter.TitleEn, newsletter.BodyFr, newsletter.BodyEn, newsletter.Tag,
+            newsletter.CoverImageUrl, newsletter.CoverImageKeyword);
+        if (invalid is not null) return BadRequest(new { message = invalid, errorType = "invalid_text" });
+
+        // The same words again, as when a request is repeated: nothing to change, and no conflict.
+        var changed = NewsletterWords.Of(newsletter) != before;
+        if (changed)
+        {
+            var read = newsletter.UpdatedAt;
+            newsletter.UpdatedAt = DateTime.UtcNow.ToString("o");
+            if (read != body.Version || !await _newsletters.TryUpdateIfUnchangedAsync(newsletter, etag, ct))
+                return Conflict(new { message = "Somebody changed this draft in the meantime. Look at it again first.", errorType = "changed" });
+        }
+        return Ok(new { id = newsletter.Id, status = newsletter.Status, changed, version = newsletter.UpdatedAt, before });
     }
 
     [HttpDelete("{id}")]
@@ -339,6 +389,41 @@ public class AdminNewslettersController : ControllerBase
                 adminId,
                 token => _sender.SendAsync(newsletter.Id, adminId, testMode ? testEmails : null, token),
                 ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Sends one copy, in French or English, to the administrator who asks and to nobody else, to
+    /// see it as a member would. /send takes addresses and mails every member when the field is
+    /// missing, so this is an address of its own with nothing in it that could be forgotten.
+    /// </summary>
+    [HttpPost("{id}/test-to-me")]
+    public async Task<IActionResult> TestToMe(string id, [FromBody] TestToMeRequest body, CancellationToken ct)
+    {
+        var language = body.Language?.Trim().ToLowerInvariant();
+        if (language is not ("fr" or "en")) return BadRequest(new { message = "The language must be fr or en.", errorType = "unknown_choice" });
+        var known = await _newsletters.GetByIdAsync(id, ct);
+        if (known is null) return NotFound(new { message = "There is no such newsletter.", errorType = "not_found" });
+        if (!_sendgrid.IsConfigured()) return Conflict(new { message = "This site cannot send emails at the moment.", errorType = "email_not_configured" });
+
+        var me = (await _admins.GetByIdAsync(HttpContext.GetAdmin()!.MemberId, ct))!;
+        if (_rateLimiter.IsRateLimited(TestToMeBucket, me.Id, TestToMeLimit, TestToMeWindowMs))
+            return StatusCode(429, new { message = $"You have sent yourself {TestToMeLimit} tests within an hour. Please wait a little.", errorType = "too_many_tests" });
+
+        var gate = TryEnterSendGate(known.Id);
+        if (gate is null) return SendAlreadyInProgress(null);
+        try
+        {
+            var (newsletter, etag) = await _newsletters.GetWithEtagAsync(known.Id, ct);
+            if (newsletter is null) return NotFound(new { message = "There is no such newsletter.", errorType = "not_found" });
+            var result = await DispatchWithClaimAsync(newsletter, etag, me.Id, token => _sender.SendTestAsync(newsletter.Id, me.Id, me.Email, language, token), ct);
+            return result is OkObjectResult { Value: SendAuditDto audit }
+                ? Ok(new { id = newsletter.Id, to = me.Email, language, sent = audit.Sent == 1 })
+                : result;
         }
         finally
         {
@@ -567,7 +652,7 @@ public class AdminNewslettersController : ControllerBase
         if (!DateTime.TryParse(
                 newsletter.SendClaimedAtUtc,
                 CultureInfo.InvariantCulture,
-                DateTimeStyles.RoundtripKind | DateTimeStyles.AdjustToUniversal,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
                 out var claimedAt))
         {
             return true;

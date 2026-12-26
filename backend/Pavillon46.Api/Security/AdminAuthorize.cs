@@ -39,7 +39,8 @@ public class AdminAuthorizeFilter : IAsyncAuthorizationFilter
             token = header["Bearer ".Length..].Trim();
         }
 
-        var principal = _tokens.Validate(token);
+        // A session for Claude is no admin token: it counts only once AssistantGate let it through.
+        var principal = context.HttpContext.GetAssistant() ?? _tokens.Validate(token);
         if (principal is null || !principal.IsAdmin)
         {
             context.Result = new UnauthorizedObjectResult(new { message = "Unauthorized" });

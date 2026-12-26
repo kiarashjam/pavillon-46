@@ -100,7 +100,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onUnauthorized = (e: Event) => {
       const path = (e as CustomEvent<{ path?: string }>).detail?.path ?? ''
-      if (path.includes('/api/admin') || path.includes('/api/activity')) logout()
+      if (path.includes('/api/admin') || path.includes('/api/activity') || path.includes('/api/assistant')) logout()
     }
     window.addEventListener('pavillon46:unauthorized', onUnauthorized)
     return () => window.removeEventListener('pavillon46:unauthorized', onUnauthorized)

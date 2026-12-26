@@ -57,5 +57,8 @@ jobs:
       - name: Build
         run: dotnet build Pavillon46.Api/Pavillon46.Api.csproj --configuration Release --no-restore
 
+      - name: Test
+        run: dotnet test Pavillon46.Api.Tests/Pavillon46.Api.Tests.csproj --configuration Release
+
       - name: Publish (smoke test)
         run: dotnet publish Pavillon46.Api/Pavillon46.Api.csproj --configuration Release --output ./publish --no-build
