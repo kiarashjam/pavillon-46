@@ -64,6 +64,16 @@ public class LookSearchTests
     }
 
     [Fact]
+    public async Task An_entry_without_a_day_is_found_and_does_not_stop_the_search_in_the_others()
+    {
+        var (site, claude, _) = await OpenAsync();
+        await using var open = site;
+        await site.MeetingAsync("old", "Tom Weber", "", change: b => b.CreatedAt = "");
+
+        Assert.Equal("meeting tom exact, meeting old exact", Found(await AskAsync(claude, new { words = new[] { "Tom Weber" } })));
+    }
+
+    [Fact]
     public async Task The_answer_says_where_it_looked_why_it_fits_and_what_nobody_wrote()
     {
         var (site, claude, _) = await OpenAsync();

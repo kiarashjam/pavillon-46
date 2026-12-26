@@ -59,7 +59,8 @@ public static class LookSearch
         SearchRecord Record(object row, string? phone, params SearchField[] fields)
         {
             var card = club.CardOf(row);
-            return new(card.Kind, card.Id, card.Title, card.Detail, fields, new[] { phone }, Date: card.Date is null ? null : DateTime.Parse(card.Date, CultureInfo.InvariantCulture));
+            // One entry without a day must not stop the search in all the others.
+            return new(card.Kind, card.Id, card.Title, card.Detail, fields, new[] { phone }, Date: DateTime.TryParse(card.Date, CultureInfo.InvariantCulture, out var day) ? day : null);
         }
         // As one word: "P46-7KQ" has to fit whole, not by its first half.
         static SearchField Code(string code) => new("code", code.Replace("-", ""), Exactly);
